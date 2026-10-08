@@ -281,8 +281,13 @@ def run(out, xplane, log=print):
                                                 or (Path(xplane) / "Airfoils" / a).exists()))
         # X-Plane's Airbus FMGS (acf/_autopilot_logic 12) refuses to load without an MCDU cockpit
         # device [measured: Log.txt 2026-10-08, "missing a pilot MCDU"].
+        # Trigger [measured over sim runs 1-2]: not _autopilot_logic alone; the A330's embedded panel
+        # instruments. Fail if the .acf carries Airbus panel instruments or FMGS logic and no object
+        # provides an MCDU device.
         logic = re.search(r"^P acf/_autopilot_logic (\S+)", text, re.M)
-        fmgs = bool(logic) and logic.group(1) == "12"
+        panel = text.split("PROPERTIES_END", 1)[1] if "PROPERTIES_END" in text else ""
+        airbus_panel = bool(re.search(r"rad_DCDU|MCDU", panel))
+        fmgs = airbus_panel or (bool(logic) and logic.group(1) == "12")
         mcdu = any("ATTR_cockpit_device\tMCDU" in o.read_text(errors="replace") for o in objects) if fmgs else True
         result("assembly", not missing and not no_afl and mcdu,
                f"{acfs[0].name} attaches {len(attached)} objects, {len(afls)} airfoils resolve"

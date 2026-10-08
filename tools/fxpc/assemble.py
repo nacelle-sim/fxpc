@@ -83,11 +83,14 @@ def assemble(out, xplane, interior_parts, eye_xp_m, overlays, log=print):
             "acf/_descrip": "Unofficial FBW A380X conversion; CC BY-NC 4.0 models; not for distribution",
             "acf/_ICAO": "A388"}
     if shell:
-        # The A330's acf/_autopilot_logic 12 (only Laminar aircraft with 12) runs X-Plane's Airbus
-        # FMGS, which refuses to load without an MCDU cockpit device ("missing a pilot MCDU",
-        # Log.txt 2026-10-08) [measured]; the A330 provides it in FMS.obj, which the shell drops.
-        # 0 is what e.g. the Citation X uses [measured]; meaning [inferred].
+        # acf/_autopilot_logic 12 is unique to the A330 among Laminar aircraft; 0 is what the
+        # Citation X uses [measured]. Run 2 showed it is not what triggers the MCDU check, but the
+        # shell has no Airbus autopilot to offer either, so it stays 0 [inferred].
         sets["acf/_autopilot_logic"] = 0
+        # acf/_airbus_FBW 3 is A330-only (every other Laminar aircraft has 0) [measured]. The shell
+        # is for rendering and cockpit tests, so it flies with conventional controls (0), which also
+        # removes the last Airbus-only switch that could ask for the FMGS [inferred].
+        sets["acf/_airbus_FBW"] = 0
     out_lines = []
     inserted = False
     for ln in keep:
@@ -101,6 +104,13 @@ def assemble(out, xplane, interior_parts, eye_xp_m, overlays, log=print):
         out_lines.append(ln)
     if not inserted:
         raise ValueError(f"no PROPERTIES_END in {base}")
+    if shell:
+        # Drop the A330's embedded 2D/3D panels (after PROPERTIES_END): its Airbus instruments
+        # (e.g. rad_DCDU) make X-Plane require the FMGS and its MCDU devices. Sim run 2 showed
+        # _autopilot_logic 0 alone does not help [measured]. Empty panel sections are the form
+        # Laminar ships in A330_AI.acf [measured].
+        end = out_lines.index("PROPERTIES_END")
+        out_lines = out_lines[:end + 1] + ["PANEL_2D_BEGIN", "PANEL_2D_END", "PANEL_3D_BEGIN", "PANEL_3D_END"]
     if shell:   # the A330's own airfoils (Laminar files; local test only)
         shutil.copytree(base.parent / "airfoils", root / "airfoils", dirs_exist_ok=True)
     name = "FXPC_A380X_testshell.acf" if shell else "FXPC_A380X.acf"
