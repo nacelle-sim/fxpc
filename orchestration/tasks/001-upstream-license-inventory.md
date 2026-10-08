@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Revision | 1 (2026-10-07) |
+| Revision | 2 (2026-10-07) |
 | Suggested model | gemini-3.1-pro-high |
 | Rough runtime | 10–30 min [guess] |
 | Extra flags | none |
@@ -148,3 +148,7 @@ Third-party licenses: "not in repo" unless found in the repo.
 - The pins in F match this brief.
 
 *Every factual claim must cite path:line or a URL; mark anything else [inferred].*
+
+## Revision 2 (2026-10-07)
+
+Revision 1 ended with no report: a command outside the allow-list was denied (001: `xargs`; 002: a heredoc writing a shell script). Body unchanged. Follow PROTOCOL rules 14–15: create the report first and update it after each question, and run one simple allow-listed command at a time (no `xargs`, loops, `$(…)`, heredocs, redirection or scripts).

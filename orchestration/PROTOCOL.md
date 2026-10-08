@@ -112,6 +112,14 @@ explicitly), follow the rule and note the conflict in the report.
 13. **Write early, fetch last.** Do the local part of the brief first and write the report. Only then
     do web fetches, and update the report afterwards. If a fetch is denied and the run ends, the
     local findings survive.
+14. **Write as you go.** Create the report (with the schema's headings) before running any search,
+    and update it after each question or table. A denied command ends the run, and only what is
+    already in the report survives.
+15. **One simple command at a time.** No `xargs`, no `for`/`while` loops, no `$(…)` or backticks, no
+    variables, no heredocs, no `>`/`>>`, no scripts. All of these were denied in real runs (001 and
+    002 revision 1). To process many files, use rg's own options instead: several `-e` patterns,
+    `-l`/`-c`/`--count-matches`, `-g` globs, explicit paths, and `--files-with-matches` with
+    `--files-without-match`. Or run several separate commands.
 
 ## Report rules
 
@@ -174,8 +182,10 @@ and git keeps both.
 From `/mnt/data/fxpc` (works in bash and fish):
 
 ```
-agy -p "Read orchestration/PROTOCOL.md, section 'Rules for agy', and orchestration/tasks/NNN-slug.md, then carry out the task exactly." --model gemini-3.1-pro-high --output-format json --print-timeout 30m > orchestration/logs/NNN-slug.json 2> orchestration/logs/NNN-slug.stderr.txt
+agy -p "Read orchestration/PROTOCOL.md, section 'Rules for agy', and orchestration/tasks/NNN-slug.md, then carry out the task exactly. Hard limits for this headless run: create the report file first and update it after each question. Run one simple command at a time, using only rg, grep, wc, sort, uniq, head, tail, cat, sed -n, ls, du, stat, file, cut, tr, basename, dirname, diff, echo, printf (pipes between these are fine). Never use xargs, find, git, awk, python, for/while loops, \$(...) substitution, heredocs, > or >> redirection, or scripts: any of these is denied and ends the run immediately." --model gemini-3.1-pro-high --output-format json --print-timeout 30m > orchestration/logs/NNN-slug.json 2> orchestration/logs/NNN-slug.stderr.txt
 ```
+
+(`\$` stops the shell from expanding `$(...)` inside the double quotes; this works in both bash and fish.)
 
 - No terminal output is expected. The run is over when the command returns.
 - `--model`: each brief suggests one; Yosh may override (`agy models` lists them). `agy -p "/usage"`
