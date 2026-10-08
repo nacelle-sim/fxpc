@@ -34,6 +34,18 @@ KNOWN = {
 NUM = re.compile(r"^-?\d+(\.\d+)?(e-?\d+)?$")
 
 
+_SIZES = {}
+
+
+def _png_size(path):
+    """Width/height from the PNG header (cached)."""
+    if path not in _SIZES:
+        with open(path, "rb") as f:
+            head = f.read(24)
+        _SIZES[path] = (int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big"))
+    return _SIZES[path]
+
+
 def lint_obj8(path):
     errs = []
     lines = Path(path).read_text().splitlines()
@@ -126,8 +138,13 @@ def lint_obj8(path):
             if count % 3 or start < 0 or start + count > counts[3]:
                 errs.append(f"{no}: TRIS {start} {count} out of range or not a multiple of 3")
     for tex in refs["textures"]:
-        if not (Path(path).parent / tex).exists():
+        tp = Path(path).parent / tex
+        if not tp.exists():
             errs.append(f"missing texture {tex}")
+            continue
+        w, h = _png_size(tp)
+        if w & (w - 1) or h & (h - 1):
+            errs.append(f"texture {tex} is {w}x{h}: X-Plane wants powers of two")
     return errs, refs
 
 
@@ -262,9 +279,16 @@ def run(out, xplane, log=print):
         afls = set(m.strip() for m in re.findall(r"_afl_file_\d+ (.+\.afl)", text))
         no_afl = sorted(a for a in afls if not ((root / "airfoils" / a).exists()
                                                 or (Path(xplane) / "Airfoils" / a).exists()))
-        result("assembly", not missing and not no_afl, f"{acfs[0].name} attaches {len(attached)} objects, "
-               f"{len(afls)} airfoils resolve" + (f"; not attached: {missing[:5]}" if missing else "")
-               + (f"; missing airfoils: {no_afl}" if no_afl else ""))
+        # X-Plane's Airbus FMGS (acf/_autopilot_logic 12) refuses to load without an MCDU cockpit
+        # device [measured: Log.txt 2026-10-08, "missing a pilot MCDU"].
+        logic = re.search(r"^P acf/_autopilot_logic (\S+)", text, re.M)
+        fmgs = bool(logic) and logic.group(1) == "12"
+        mcdu = any("ATTR_cockpit_device\tMCDU" in o.read_text(errors="replace") for o in objects) if fmgs else True
+        result("assembly", not missing and not no_afl and mcdu,
+               f"{acfs[0].name} attaches {len(attached)} objects, {len(afls)} airfoils resolve"
+               + (f"; not attached: {missing[:5]}" if missing else "")
+               + (f"; missing airfoils: {no_afl}" if no_afl else "")
+               + ("; Airbus FMGS logic without an MCDU device (X-Plane will refuse to load)" if not mcdu else ""))
 
     # coverage
     rep = Path(out) / "reports/models.json"

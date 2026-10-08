@@ -173,3 +173,9 @@ Yosh tests in X-Plane only after `./fxpc check` passes every line (decided 2026-
 What the gate cannot prove, and the sim test must: that X-Plane loads every object without errors in
 `Log.txt`; that the cockpit/click object flags (copied from the A330) make clicks work; normal-map
 direction and MAT gloss; that `ATTR_poly_os` decals don't flicker; LOD switching; light placement.
+
+### 10.1 Sim test log
+
+| Run | Result | Fix |
+|---|---|---|
+| 1 (Yosh, 2026-10-08 01:26, X-Plane 12.4.4-b4; `xplane-log-runs/128@oct08.txt`) | Test shell and XLua 1.5.0r1 loaded, `fxpc.lua` ran with no Lua errors, no OBJ8 errors. Load stopped: "missing a pilot MCDU that is needed to run the Airbus FMGS" (`init_pln.cpp:1515`) — the A330's `acf/_autopilot_logic 12` needs the MCDU devices of its `FMS.obj`. Also 3 warnings: flat-colour atlases not power-of-two. | Shell sets `_autopilot_logic 0`; atlases padded to powers of two; the gate now fails on both conditions (re-run on the old output reproduced both). |

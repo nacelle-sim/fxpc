@@ -82,6 +82,12 @@ def assemble(out, xplane, interior_parts, eye_xp_m, overlays, log=print):
             "acf/_studio": "FXPC (conversion of FlyByWire Simulations A380X)",
             "acf/_descrip": "Unofficial FBW A380X conversion; CC BY-NC 4.0 models; not for distribution",
             "acf/_ICAO": "A388"}
+    if shell:
+        # The A330's acf/_autopilot_logic 12 (only Laminar aircraft with 12) runs X-Plane's Airbus
+        # FMGS, which refuses to load without an MCDU cockpit device ("missing a pilot MCDU",
+        # Log.txt 2026-10-08) [measured]; the A330 provides it in FMS.obj, which the shell drops.
+        # 0 is what e.g. the Citation X uses [measured]; meaning [inferred].
+        sets["acf/_autopilot_logic"] = 0
     out_lines = []
     inserted = False
     for ln in keep:

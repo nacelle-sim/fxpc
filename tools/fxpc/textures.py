@@ -116,7 +116,10 @@ def flat_palette(colors, out_path, cell=8, alpha=False):
     n = max(1, len(colors))
     cols = int(np.ceil(np.sqrt(n)))
     rows = int(np.ceil(n / cols))
-    size_w, size_h = cols * cell, rows * cell
+    # X-Plane warns on non-power-of-two textures ("may not render correctly") [measured: Log.txt,
+    # 2026-10-08 run], so the atlas is padded up to powers of two.
+    size_w = 1 << max(0, (cols * cell - 1).bit_length())
+    size_h = 1 << max(0, (rows * cell - 1).bit_length())
     img = np.zeros((size_h, size_w, 4 if alpha else 3), np.uint8)
     uvs = []
     for k, c in enumerate(colors):
