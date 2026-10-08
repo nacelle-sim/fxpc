@@ -1,0 +1,96 @@
+# 10 — Licensing audit
+
+Status: **draft 1, 2026-10-07.** Built from accepted briefs 001, 002 and 005 (`orchestration/reports/`),
+FBW's one reply, and the conservative defaults recorded in `docs/sources.md`. Brief 005 covers
+the A32NX flight management code used by the A380X.
+
+> **Not legal advice.** This is an engineering reading of the license texts, written by Claude and
+> reviewed by Yosh. Where a text is unclear, the conservative reading is used and the question is
+> listed in section 6.
+
+Tags: **[measured]** from files (path:line) or commands; **[sourced]** from cited text;
+**[inferred]**; **[unverified]**.
+
+## 1. The license texts
+
+| Source | What it says | Evidence |
+|---|---|---|
+| FBW main repo | Original source code: **GPLv3**. Original 3D assets: **CC BY-NC 4.0**. Assets made under Microsoft's "Game Content Usage Rules" (sentence names the A32NX): under those rules. | `fbw-aircraft/README.md:114-125` [measured]; full GPLv3 text in `fbw-aircraft/LICENSE` |
+| FBW large-files repo (models, textures, sounds) | Same split as above. Its `LICENSE` file is GPLv3, but the README assigns **CC BY-NC 4.0 to original 3D assets**. | `fbw-aircraft/large-files/README.md:21-32`, `large-files/LICENSE:1-2` [measured] |
+| msfs-avionics-mirror (`@microsoft/msfs-sdk`) | MIT **plus an addendum**: the Software "and any derivative works thereof are licensed only for usage in Microsoft Flight Simulator. Licensing is strictly prohibited otherwise." | `helpful-repos/msfs-avionics-mirror/LICENSE:1-6` [measured] |
+| FBW A380X dev team | Model conversion "would work"; some code is under incompatible terms (pointed to the mirror's LICENSE); "We also have some code from msfs-sdk in our tree", marked by SPDX headers and directory license files. | `docs/sources.md`, Communications [sourced: Discord via Yosh] |
+| Bundled third-party code | fmt (MIT), tinyxml2 (zlib), nlohmann/json (MIT), inih (MIT), zlib (zlib), nanovg (zlib) | report 001 §A and §C [measured] |
+
+## 2. Classes
+
+- **PORTABLE**: may be converted or translated. Our derived work carries the same license and its
+  obligations (section 4).
+- **REIMPLEMENT**: may not be translated. Rebuild clean-room from public or real-aircraft sources,
+  or observed sim behaviour. Read the original only as metadata (paths, imports, names).
+- **EXCLUDED**: not used at all; replaced or omitted.
+- **NOT NEEDED**: allowed, but MSFS-specific, so the X-Plane build replaces it with new code.
+
+## 3. Component classification
+
+| # | Component | Where | License evidence | Class | Notes |
+|---|---|---|---|---|---|
+| 1 | 3D models (glTF/bin), cockpit, cabin, exterior | `large-files/fbw-a380x/…` (22 gltf, ~455 MB); `fbw-a380x/src/base/…` (2 gltf) | CC BY-NC 4.0 (§1) | **PORTABLE** | Non-commercial; attribution; state changes. Exported with Asobo's Blender tool, which does not make them Asobo's [inferred]. |
+| 2 | Textures (410 KTX2, 5.0 GB) and the 2 liveries | `large-files/fbw-a380x/…` | Not named explicitly | **PORTABLE (default)** | Default: textures are part of "original 3D assets" [inferred; FBW did not answer]. |
+| 3 | FBW behaviour XML (`FBW_*` templates, cockpit behaviour files) | `fbw-a380x/src/base/…/model/` | GPLv3 (source) | **PORTABLE** | The factory reads template parameters only. |
+| 4 | Asobo templates and includes (`ASOBO_*`, `Asobo\*.xml`) | not in the repo; part of MSFS | MSFS SDK / game content | **EXCLUDED** | Never available to us; convert semantically from parameters. 50+ distinct ASOBO templates are referenced (report 002 Q7). |
+| 5 | Rust systems core: `systems`, `a380_systems` | `fbw-common/src/wasm/systems/systems`, `fbw-a380x/src/wasm/systems/a380_systems` | GPLv3 (SPDX) | **PORTABLE** | No MSFS dependency or MSFS-specific code (report 002 Q5, verified). Port with a new X-Plane bridge. |
+| 6 | Rust MSFS bridges: `systems_wasm`, `a380_systems_wasm`, msfs-rs | `…/systems_wasm`, `…/a380_systems_wasm` | GPLv3 | **NOT NEEDED** | Replaced by an XPLM bridge, new code. |
+| 7 | C++ fly-by-wire control laws (generated `model/`, 101 files) | `fbw-a380x/src/wasm/fbw_a380/src/model/` | GPLv3 | **PORTABLE** | No MSFS includes (verified). |
+| 8 | C++ MSFS interface code (files including `SimConnect.h`, `MSFS/*.h`) | `fbw_a380/src/FlyByWireInterface.*`, `main.cpp`, `cpp-msfs-framework/`, `fadec_a380x/`, `extra-backend*/`, `terronnd/`, `fbw_common/` (report 002 Q6) | GPLv3 for FBW's code; the MSFS SDK headers are not in the repo | **PORTABLE (logic) / NOT NEEDED (glue)** | FBW's logic may be ported. The SimConnect/MSFS glue is replaced by XPLM calls. The MSFS headers themselves are never used. |
+| 9 | Bundled C/C++ libraries: fmt, tinyxml2, nlohmann, inih, zlib, nanovg | `fbw-common/src/wasm/…` | MIT / zlib (§1) | **PORTABLE** | Keep their notices (section 4). |
+| 10 | **Microsoft-copyright files** (6): `ArincEventBus.ts`, `ArincConsumer.ts`, `Arinc429ConsumerSubject.ts`, `ArincEventBusSubscriber.ts`, `ObjectUtils.ts`, `navdata/…/Msfs/Msfs.ts` | `fbw-common/src/systems/shared/src/`, `…/navdata/client/backends/Msfs/` | Tagged `SPDX: MIT`, but copied from msfs-sdk, whose license adds the MSFS-only clause | **EXCLUDED** | Used by 26 A380X files and 18 shared files (review 002). The A380X files that depend on them need replacements. |
+| 11 | **Working Title files** (4): `FsTypes.ts`, `navdata.d.ts` (fbw-common); `wtsdk.ts`, `utils/LzUtf8.js` (A32NX fmgc) | `fbw-common/src/systems/navdata/…/Msfs/`, `fbw-common/src/typings/…`, `fbw-a32nx/src/systems/fmgc/src/` | "Working Title, FlyByWire Simulations" (2020–2021). The fbw-common pair are tagged `SPDX: MIT`; the fmgc pair carry full MIT License text. **None contains the MSFS-only clause** (checked by Claude). | **EXCLUDED (default; may be relaxable)** | Plain MIT from 2020–2021 may genuinely be MIT, which would make them PORTABLE with the MIT notice [unverified]. Small impact: `wtsdk.ts` has 6 importers in fmgc; `LzUtf8.js` has none. |
+| 12 | `@microsoft/msfs-sdk` itself (2.3.3) | npm, `package.json:143` | §1 addendum | **EXCLUDED** | No part of it may be used outside MSFS. |
+| 13 | FBW instruments built on msfs-sdk (FSComponent): Clock, EWD, FCU, MFD, ND, OIT, PFD, RMP, SDv2, popup, plus `MsfsAvionicsCommon` and the msfs-sdk-importing parts of `fbw-common` (ND, OANC, Clock, …) | `fbw-a380x/src/systems/instruments/src/…` (213 files import msfs-sdk across these 10) | GPLv3 for FBW's code, but built on an MSFS-only framework | **REIMPLEMENT** (default) | FBW did not answer whether this is a derivative work. Displays get rebuilt from real-aircraft references; FBW's code is read as metadata only. |
+| 14 | FBW React instruments: BAT, ISISlegacy, RTPI, SD (no msfs-sdk imports); EFB and OITlegacy (1 and 2 files import it) | same tree | GPLv3 | **PORTABLE, except files that import msfs-sdk or use rows 10–11** | They still call MSFS runtime APIs (`SimVar`, `Coherent`, …), which need X-Plane replacements. Per-file check needed before porting [inferred]. |
+| 15 | Other TypeScript systems: `systems-host`, `extras-host`, `shared`, `datalink`, `navdata`, `oans`, … | `fbw-a380x/src/systems/`, `fbw-common/src/systems/` | GPLv3 | **Split per file** | Files importing msfs-sdk → REIMPLEMENT; files using rows 10–11 → need replacements; the rest → PORTABLE. Counts in report 002 Q2. |
+| 16 | A32NX flight management (`@fmgc/*`), used by 46 A380X files; simbridge client (no A380X imports) | `fbw-a32nx/src/systems/fmgc/`, `simbridge-client/` (244 source files) | GPLv3: 203 files tagged; 204 name FlyByWire. **93 files are co-copyrighted by Synaptic Simulations and FlyByWire, all GPL-3.0.** (report 005) | **Split per file** | Files without msfs-sdk imports → PORTABLE; credit Synaptic Simulations as well as FBW. The 57 files importing `@microsoft/*` → REIMPLEMENT (default). The 2 Working Title files → row 11. |
+| 17 | Sounds: Wwise banks `FBW_A320_NEO_1/2/3.PC.PCK` (204 MB) + `sound.xml` | `large-files/…/common/sound/` | **None found** | **EXCLUDED** (default) | Origin unknown; replace with new sounds (FMOD) unless their license is shown. |
+| 18 | FBW-named cockpit fonts (FBW-Display-*, Airbus*, NDChrono, …) | `fbw-a380x/src/base/…/html_ui/Fonts/fbw-a380x/` | **None found** | **EXCLUDED** (default) | Fonts are not assumed to be "3D assets"; replace or obtain permission. |
+| 19 | `A380X_FCU.ttf` (internal family name `S4F_A350_AFSCP_display`) | same | None; origin unclear | **EXCLUDED** | |
+| 20 | Open-source EFB fonts (Inter, JetBrains Mono, Manrope, Noto Sans, Poppins) | `…/Fonts/fbw-a380x/EFB/` | No license file bundled | **PORTABLE under their own licenses** [inferred, unverified] | Get each font from its upstream project with its license (typically OFL); don't copy FBW's copies without the license. |
+| 21 | Flight model and config `.cfg`/`.flt` (53 + 8) | `…/FlyByWire_A380X/common/config/`, `presets/…` | GPLv3 if source (default) | **PORTABLE (reference data)** | X-Plane builds its flight model from geometry in Plane Maker; values are used as reference. |
+| 22 | MSFS runtime files referenced by path (`/JS/dataStorage.js`, `/Pages/VCockpit/Instruments/Shared/Map/MapInstrument.html`) | not in the repo | MSFS | **EXCLUDED** | Not available; replaced. |
+| 23 | Airbus names and trademarks | A32NX `Notice.txt`: "Airbus … marks are protected trademarks of Airbus … Officially licensed by Airbus." (report 001 §A6) | Trademark, not copyright | **Open** | That notice is in the A32NX tree; no A380X equivalent was found. Whether FBW's Airbus licence covers a third-party X-Plane conversion is unknown; it almost certainly does not transfer [inferred]. Use "A380" descriptively and avoid Airbus logos. |
+
+## 4. Obligations for anything PORTABLE
+
+- **GPLv3 code** (rows 3, 5, 7, 8, 14, 15, 21): our derived code is GPLv3; publish its source;
+  keep FBW's copyright and SPDX headers; add prominent notices of our changes with dates (GPLv3 §5(a))
+  [sourced: `fbw-aircraft/LICENSE`].
+- **Co-authors:** GPLv3 code co-copyrighted by Synaptic Simulations (row 16) keeps their notice and
+  credit.
+- **CC BY-NC 4.0 assets** (rows 1, 2): credit FlyByWire Simulations; link the license; say that the
+  assets were modified; no commercial use [sourced: CC BY-NC 4.0 legal code; to cite precisely in the
+  final version].
+- **MIT / zlib libraries** (row 9): keep their copyright and license notices.
+- **Mixing:** each part keeps its own license in one package, as FBW's own packages do
+  (`fbw-aircraft/README.md:121-125`).
+
+## 5. What this means for the conversion
+
+- Nothing here blocks the conversion. The cost of the cautious defaults falls on the **displays**
+  (row 13), the **sounds** (row 17) and the **cockpit fonts** (rows 18–19), all of which are rebuilt.
+- The models, the behaviour logic, the Rust systems core and the C++ control laws are portable.
+- Every A380X file that touches rows 10–13 needs a replacement. Report 002 gives the counts; a
+  per-file list is a factory input (docs/60).
+- FXPC's own licensing (proposal for Yosh): code **GPLv3** (required for anything derived from FBW
+  code); converted models and textures **CC BY-NC 4.0** (required); our original docs CC BY 4.0 or
+  GPLv3 (Yosh's choice).
+
+## 6. Open questions
+
+Asked to FBW on 2026-10-07; only the msfs-sdk point was answered. The defaults in section 3 apply
+until better information arrives.
+
+1. Do textures, sounds, fonts and liveries count as "original 3D assets" (CC BY-NC 4.0)?
+2. Is any A380X asset MSFS-derived (Game Content Usage Rules)?
+3. Is FBW's own code built on msfs-sdk a derivative work under the mirror's addendum?
+4. Attribution and use of the FlyByWire name and logo.
+5. Origin and license of the `FBW_A320_NEO_*` sound banks and of `A380X_FCU.ttf`.
+6. Airbus trademark position for a third-party conversion (row 23).
