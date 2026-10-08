@@ -20,3 +20,13 @@ pattern.**
 
 Open: the latest GitHub release's stated Blender pairing (the web fetch was denied). From `gh` on
 2026-10-07, the "Latest" release is v4.4.0-rc-1 (`docs/sources.md`).
+
+### Second spot-check pass (while writing docs/50)
+
+agy's line numbers drift. Corrections, applied in docs/50:
+- headless tests: `tests.py:198,211`, not `:140-150`;
+- `NORMAL_METALNESS`: written at `xplane_header.py:103-104,136`, not `:430` (the v1200 requirement is
+  unverified);
+- `isExportableRoot`: `xplane_props.py:2180`, not `:2178`.
+
+The facts stand; only the line numbers were off. docs/ always cite Claude-verified lines.
