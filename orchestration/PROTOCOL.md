@@ -182,7 +182,13 @@ and git keeps both.
 
 ## Invocation
 
-From `/mnt/data/fxpc` (works in bash and fish):
+Use the launcher, which holds the canonical prompt and prints the outcome and the safety check:
+
+```
+orchestration/run.sh NNN-slug [model]
+```
+
+What it runs, from `/mnt/data/fxpc` (works in bash and fish):
 
 ```
 agy -p "Read orchestration/PROTOCOL.md, section 'Rules for agy', and orchestration/tasks/NNN-slug.md, then carry out the task exactly. Hard limits for this headless run: create the report file first and update it after each question. Run one simple command at a time, using only rg, grep, wc, sort, uniq, head, tail, cat, sed -n, ls, du, stat, file, cut, tr, basename, dirname, diff, echo, printf (pipes between these are fine). sed only as sed -n '<range>p' (no s/// edits; use rg -r, cut or tr instead). For rg without file names use -I, never -h (-h prints help). Never use xargs, find, git, awk, python, for/while loops, \$(...) substitution, heredocs, > or >> redirection, or scripts: any of these is denied and ends the run immediately." --model gemini-3.1-pro-high --output-format json --print-timeout 30m > orchestration/logs/NNN-slug.json 2> orchestration/logs/NNN-slug.stderr.txt
