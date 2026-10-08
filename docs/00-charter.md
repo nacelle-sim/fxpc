@@ -42,7 +42,7 @@ Full list in `CLAUDE.md`. The essentials:
 
 | Phase | Goal | Exit criterion |
 |---|---|---|
-| **1. Documentation and planning** (current, since 2026-10-07) | Understand both simulators, audit licensing, survey tools, plan the factory | Definition of done below |
+| **1. Documentation and planning** (closed 2026-10-08) | Understand both simulators, audit licensing, survey tools, plan the factory | Definition of done below |
 | **2. Proving tests** | Small hands-on tests that settle the factory's open choices: glTF import routes, one hand-built button, invisible click zones, the Panel Graphics API, a Rust bridge stub | Each test recorded with its result in `docs/` |
 | **3. Factory build** | The repeatable pipeline from `docs/60`: ingest → normalise → convert per subsystem → assemble `.acf` → validate in the sim | One cockpit panel converts end-to-end with no per-node special cases |
 | **4. Scale-up** | Full cockpit, then exterior, cabin, systems, displays, sound | A flyable aircraft in X-Plane |
@@ -74,3 +74,5 @@ Plus: every brief behind these docs is accepted in `orchestration/LEDGER.md`.
 | 2026-10-07 | Conservative licensing defaults for questions FBW did not answer | `docs/sources.md`, `docs/10` |
 | 2026-10-07 | agy runs headless with read-only allow-rules; no `find`; six allow-listed doc sites | `orchestration/PROTOCOL.md` |
 | 2026-10-07 | "Python writes OBJ8 directly vs Blender route" reopened; decided in `docs/60` after phase-2 tests | `docs/50` §5 |
+| 2026-10-08 | Yosh accepted `docs/10` and `docs/60`; phase 1 closed, factory build started | `CLAUDE.md` |
+| 2026-10-08 | Factory starts on route A (Python writes OBJ8 directly); Blender stays an option if the in-sim checks fail | `docs/60` §4 |

@@ -9,13 +9,10 @@ scope, because a study-level one already exists for X-Plane (ToLiss).
 models, animations, systems, displays, flight model, sound. Repo: https://github.com/Yosh145/fxpc
 (private; to go public once `docs/10` is accepted).
 
-**Current phase (since 2026-10-07): documentation and planning only. No converter code.** Goals:
-1. Understand, with sources, how MSFS and X-Plane 12 differ in simulating an aircraft.
-2. Audit licensing, to know what may and may not be converted.
-3. Survey and verify the tools that could help.
-4. Plan a repeatable conversion "factory" that turns the FBW A380X source into an X-Plane 12 aircraft.
-
-The definition of done for this phase belongs in `docs/00-charter.md`.
+**Current phase (since 2026-10-08): factory build (phases 2–3 of `docs/00`).** Phase 1 (docs and
+planning) is closed: Yosh accepted the licensing audit (`docs/10`) and the factory plan (`docs/60`) on
+2026-10-08. The factory lives in `tools/fxpc/` and is run with `./fxpc` (see "Factory" below).
+Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.
 
 ## Licensing is gate zero
 
@@ -31,8 +28,9 @@ The definition of done for this phase belongs in `docs/00-charter.md`.
   - **REIMPLEMENT**: clean room. Document behaviour from public or real-aircraft sources, or observed
     sim behaviour. Never read restricted source and rewrite it in another language.
   - **EXCLUDED**: cannot be used at all.
-- Until the audit is accepted, commit **no** upstream code or assets. Read the license texts; never
-  rely on memory or summaries. Anything unclear becomes a question for FBW, never a guess. Claude is
+- The audit is accepted (2026-10-08) and is encoded as data in `overlays/classes.toml`; the factory
+  converts only PORTABLE files. Still commit **no** upstream code or assets, and no factory output
+  (`out/` is CC BY-NC material). Read the license texts; never rely on memory or summaries. Anything unclear becomes a question for FBW, never a guess. Claude is
   not a lawyer.
 
 ## Orchestration (Claude + agy)
@@ -127,11 +125,35 @@ fxpc/
   CLAUDE.md
   docs/            new docs (00, 10, … 60, sources.md) and archive/ (pre-revamp)
   orchestration/   Claude↔agy loop: PROTOCOL, LEDGER, tasks, reports, reviews (logs/ ignored)
-  tools/           empty until the factory phase
+  fxpc             factory launcher (uses toolchain/pyenv)
+  tools/fxpc/      the factory: upstream, ingest/classify, parts, msfs_gltf, models, obj8, textures, preview
+  overlays/        versioned factory inputs: classes.toml (docs/10 as rules), models.toml (skip rules, …)
   blender/         empty; whether it is needed is decided in docs/50–60
   out/             build output (ignored)
 ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, xplane-sdk/, fxpc-context/ (stale copy), orchestration/logs/
 ```
+
+## Factory
+
+```
+./fxpc build  --parts 'A380_FUSELAGE,A380_WINGS,A380_GEAR_*'   # ingest + classify + models + preview
+./fxpc ingest | classify | models [--parts GLOB] [--no-textures] | preview
+```
+Defaults: upstream = `$FBW_UPSTREAM` or `./fbw-aircraft`; output `out/`: `work/` (manifest, classes),
+`FXPC_A380X/objects/` (OBJ8 + PNG), `reports/` (models coverage), `preview/` (renders of the output).
+Fix conversions in `overlays/` or the factory code, never in `out/`.
+
+Measured while building it (2026-10-08; details in the module docstrings):
+- **Package merge:** FBW's build copies the source tree, then large-files over it; on a clash the
+  large-files copy wins (`igniter.config.mjs:143-145`). The resolver does the same.
+- **Axes:** glTF +X = aircraft left, +Y up, +Z forward → X-Plane (−x, y, −z). Left verified against
+  Laminar's red nav light at −X. OBJ8 fronts are clockwise, so triangles are reversed.
+- **Assembly:** all parts hang off attach nodes with no transform → one shared origin.
+- **Skins:** 12 stabiliser primitives store vertices in the frame of an ancestor (`Bone`), not world
+  space as glTF requires; the reader detects this per primitive [inferred rule, reported].
+  `WEIGHTS_0` is sometimes SCALAR; a joint index equal to the joint count occurs (→ node transform).
+- **Materials:** COMP = glTF metal-rough (G rough, B metal); NORM is DirectX (`ASOBO_normal_map_convention`).
+  X-Plane MAT = R metal, G gloss [inferred from Laminar A330]; normal green convention [unverified].
 
 ## Key measured facts (details in `docs/archive/01` and `04`)
 

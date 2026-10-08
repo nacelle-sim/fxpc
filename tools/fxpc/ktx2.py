@@ -1,4 +1,4 @@
-"""Minimal KTX2 reader for FBW's MSFS textures (proof of concept, phase 2).
+"""Minimal KTX2 reader for FBW's MSFS textures.
 
 Reads one mip level of an uncompressed-container KTX2 (supercompression NONE) holding BC1/BC3/BC4/BC5/BC7
 blocks and returns RGBA uint8 pixels. Layout per the KTX 2.0 spec: a 12-byte identifier, then

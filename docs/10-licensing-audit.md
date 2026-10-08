@@ -1,6 +1,6 @@
 # 10 — Licensing audit
 
-Status: **draft 1, 2026-10-07.** Built from accepted briefs 001, 002 and 005 (`orchestration/reports/`),
+Status: **accepted by Yosh 2026-10-08** (draft 1 of 2026-10-07). Encoded as rules in `overlays/classes.toml`. Built from accepted briefs 001, 002 and 005 (`orchestration/reports/`),
 FBW's one reply, and the conservative defaults recorded in `docs/sources.md`. Brief 005 covers
 the A32NX flight management code used by the A380X.
 
@@ -105,3 +105,11 @@ until better information arrives.
 5. Origin and license of the `FBW_A320_NEO_*` sound banks and of `A380X_FCU.ttf`.
 6. Airbus trademark position for a third-party conversion (row 23).
 7. msfs-sdk's license: plain MIT (npm metadata, the mirror's package.json) or MIT plus the MSFS-only clause (the mirror's LICENSE)? The conservative reading (with the clause) applies.
+8. **Files no row covers (for Yosh, 2026-10-08).** The factory's classifier (`overlays/classes.toml`)
+   leaves these UNCLASSIFIED, so they are never converted: MSFS effect files `common/effects/*.fx` (79),
+   display artwork `html_ui/Images/fbw-a380x/*` (32), Localazy translation packs
+   `src/localization/*` (21), preset thumbnails (8), OANS SVGs (2). Counts from `out/work/classes.md`
+   at `0a808f0` [measured].
+9. **Found by the classifier:** every file that uses the Microsoft-copyright Arinc classes (row 10) also
+   imports msfs-sdk (39 files, all already REIMPLEMENT) [measured]; only 11 PORTABLE files import a row
+   10–11 module directly (`out/work/classes.md`). Row 10 therefore costs nothing beyond row 13.

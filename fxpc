@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# FXPC factory entry point: ./fxpc build --upstream /path/to/flybywiresim/aircraft
+# Uses the local venv in toolchain/pyenv (numpy, Pillow, texture2ddecoder; see tools/requirements.txt).
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+py="$here/toolchain/pyenv/bin/python"
+[ -x "$py" ] || py=python3
+PYTHONPATH="$here/tools${PYTHONPATH:+:$PYTHONPATH}" exec "$py" -m fxpc "$@"

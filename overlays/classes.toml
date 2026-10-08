@@ -1,0 +1,338 @@
+# FXPC overlay: licence classification rules = docs/10-licensing-audit.md §3 as data (docs/60 stage 2).
+# Accepted by Yosh 2026-10-08. Change docs/10 first, then this file; a change here is a re-run.
+#
+# Classes: PORTABLE | REIMPLEMENT | EXCLUDED | NOT_NEEDED   (docs/10 §2)
+# Paths are repo-relative; large-files paths start with "large-files/". Globs are fnmatch-style
+# ("*" crosses "/"). Path rules: first match wins. Content rules (code files only) then override
+# a PORTABLE/split result, strictest first. Anything that matches no rule is UNCLASSIFIED and is
+# listed for human review; the factory never converts it.
+
+[ingest]
+aircraft_roots = ["fbw-a380x", "fbw-common", "fbw-a32nx/src/systems/fmgc",
+                  "fbw-a32nx/src/systems/simbridge-client"]
+large_files_roots = ["fbw-a380x"]
+
+# ---- content rules (code: .ts .tsx .js .mjs .jsx) ----
+[[content]]
+pattern = "Copyright (c) Microsoft"
+class = "EXCLUDED"
+row = 10
+note = "copied from msfs-sdk (MSFS-only clause)"
+
+[[content]]
+pattern = "Working Title"
+class = "EXCLUDED"
+row = 11
+note = "Working Title file; default EXCLUDED, may be relaxable (docs/10 open question)"
+
+[[content]]
+regex = '''['"]@microsoft/msfs-sdk['"/]'''
+class = "REIMPLEMENT"
+row = 13
+note = "imports msfs-sdk: clean-room reimplementation"
+
+# Files that import an EXCLUDED row-10/11 module stay PORTABLE but are flagged for a replacement.
+# Heuristic on import specifiers (docs/10 §5 "per-file list is a factory input").
+[needs_replacement]
+# Imported names, wherever they are imported from (most code uses the @flybywiresim/fbw-sdk re-export).
+symbols = ["ArincEventBus", "ArincConsumer", "Arinc429ConsumerSubject", "ArincEventBusSubscriber",
+           "ObjectUtils", "MsfsBackend", "wtsdk"]
+modules = ["ArincEventBus", "ArincConsumer", "Arinc429ConsumerSubject", "ArincEventBusSubscriber",
+           "ObjectUtils", "backends/Msfs/Msfs", "FsTypes", "navdata.d", "wtsdk", "LzUtf8"]
+
+# ---- path rules, first match wins ----
+[[path]]
+glob = "large-files/fbw-a380x/*/sound/*"
+class = "EXCLUDED"
+row = 17
+note = "Wwise banks of unknown origin; sound.xml also references Asobo_A320_NEO"
+
+[[path]]
+glob = "fbw-a380x/src/base/*/sound/*"
+class = "EXCLUDED"
+row = 17
+note = "sound.xml: event names may be read as metadata only"
+
+[[path]]
+glob = "fbw-a380x/src/base/*/soundai/*"
+class = "EXCLUDED"
+row = 17
+
+[[path]]
+glob = "fbw-a380x/src/base/*/html_ui/Fonts/fbw-a380x/EFB/*"
+class = "PORTABLE"
+row = 20
+note = "open fonts: take them from their upstream projects with their licences, not FBW's copies"
+
+[[path]]
+glob = "fbw-a380x/src/base/*/html_ui/Fonts/*"
+class = "EXCLUDED"
+row = 18
+note = "cockpit fonts of unknown licence (incl. A380X_FCU.ttf, row 19); replaced by B612"
+
+[[path]]
+glob = "large-files/fbw-a380x/*.gltf"
+class = "PORTABLE"
+row = 1
+note = "CC BY-NC 4.0: attribute, mark as modified, non-commercial"
+
+[[path]]
+glob = "large-files/fbw-a380x/*.bin*"
+class = "PORTABLE"
+row = 1
+
+[[path]]
+glob = "fbw-a380x/src/base/*.gltf"
+class = "PORTABLE"
+row = 1
+
+[[path]]
+glob = "fbw-a380x/src/base/*.bin"
+class = "PORTABLE"
+row = 1
+
+[[path]]
+glob = "large-files/fbw-a380x/*.KTX2*"
+class = "PORTABLE"
+row = 2
+note = "default: textures count as original 3D assets (FBW did not answer)"
+
+[[path]]
+glob = "large-files/fbw-a380x/*.png"
+class = "PORTABLE"
+row = 2
+
+[[path]]
+glob = "fbw-a380x/src/base/*/SimObjects/*/liveries/*"
+class = "PORTABLE"
+row = 2
+
+[[path]]
+glob = "fbw-a380x/src/base/*/SimObjects/*.xml"
+class = "PORTABLE"
+row = 3
+note = "behaviour XML (GPLv3): template parameters are read, ASOBO templates never expanded"
+
+[[path]]
+glob = "fbw-a380x/src/base/*/ModelBehaviorDefs/*"
+class = "PORTABLE"
+row = 3
+
+[[path]]
+glob = "fbw-a380x/src/base/*/SimObjects/*.cfg"
+class = "PORTABLE"
+row = 21
+note = "reference data for Plane Maker"
+
+[[path]]
+glob = "fbw-a380x/src/base/*/SimObjects/*.flt"
+class = "PORTABLE"
+row = 21
+
+[[path]]
+glob = "fbw-a380x/src/base/*/SimObjects/*.FLT"
+class = "PORTABLE"
+row = 21
+
+[[path]]
+glob = "fbw-a380x/src/fonts/*"
+class = "EXCLUDED"
+row = 18
+note = "font sources of the excluded cockpit fonts (rows 18-19)"
+
+[[path]]
+glob = "fbw-common/msfs-avionics-mirror/*"
+class = "EXCLUDED"
+row = 12
+
+[[path]]
+glob = "fbw-a380x/src/base/*/config/a380x/*.json5"
+class = "PORTABLE"
+row = 15
+note = "flyPad data (GPLv3 source tree)"
+
+[[path]]
+glob = "fbw-common/src/wasm/systems/systems_wasm/*"
+class = "NOT_NEEDED"
+row = 6
+
+[[path]]
+glob = "fbw-a380x/src/wasm/systems/a380_systems_wasm/*"
+class = "NOT_NEEDED"
+row = 6
+
+[[path]]
+glob = "fbw-common/src/wasm/systems/systems/*"
+class = "PORTABLE"
+row = 5
+
+[[path]]
+glob = "fbw-a380x/src/wasm/systems/a380_systems/*"
+class = "PORTABLE"
+row = 5
+
+[[path]]
+glob = "fbw-a380x/src/wasm/fbw_a380/src/model/*"
+class = "PORTABLE"
+row = 7
+
+[[path]]
+glob = "fbw-common/src/wasm/cpp-msfs-framework/lib/*"
+class = "PORTABLE"
+row = 9
+note = "bundled MIT/zlib library: keep its notice"
+
+[[path]]
+glob = "fbw-common/src/wasm/fbw_common/src/inih/*"
+class = "PORTABLE"
+row = 9
+
+[[path]]
+glob = "fbw-common/src/wasm/fbw_common/src/nlohmann/*"
+class = "PORTABLE"
+row = 9
+
+[[path]]
+glob = "fbw-common/src/wasm/fbw_common/src/zlib/*"
+class = "PORTABLE"
+row = 9
+
+[[path]]
+glob = "fbw-common/src/wasm/terronnd/src/nanovg/*"
+class = "PORTABLE"
+row = 9
+
+[[path]]
+glob = "fbw-a380x/src/wasm/*"
+class = "PORTABLE"
+row = 8
+note = "FBW logic portable; SimConnect/MSFS glue replaced by XPLM"
+
+[[path]]
+glob = "fbw-common/src/wasm/*"
+class = "PORTABLE"
+row = 8
+note = "FBW logic portable; SimConnect/MSFS glue replaced by XPLM"
+
+# Row 13: instruments built on msfs-sdk FSComponent -> REIMPLEMENT as a whole
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/Clock/*"
+class = "REIMPLEMENT"
+row = 13
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/EWD/*"
+class = "REIMPLEMENT"
+row = 13
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/FCU/*"
+class = "REIMPLEMENT"
+row = 13
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/MFD/*"
+class = "REIMPLEMENT"
+row = 13
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/ND/*"
+class = "REIMPLEMENT"
+row = 13
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/OIT/*"
+class = "REIMPLEMENT"
+row = 13
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/PFD/*"
+class = "REIMPLEMENT"
+row = 13
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/RMP/*"
+class = "REIMPLEMENT"
+row = 13
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/SDv2/*"
+class = "REIMPLEMENT"
+row = 13
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/popup/*"
+class = "REIMPLEMENT"
+row = 13
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/MsfsAvionicsCommon/*"
+class = "REIMPLEMENT"
+row = 13
+
+# Row 14: React instruments -> PORTABLE except msfs-sdk importers (content rules)
+[[path]]
+glob = "fbw-a380x/src/systems/instruments/src/*"
+class = "PORTABLE"
+row = 14
+note = "per file: msfs-sdk importers are REIMPLEMENT; MSFS runtime calls need X-Plane replacements"
+
+# Rows 15-16: other TypeScript systems, split per file by the content rules
+[[path]]
+glob = "fbw-a380x/src/systems/*"
+class = "PORTABLE"
+row = 15
+[[path]]
+glob = "fbw-common/src/systems/*"
+class = "PORTABLE"
+row = 15
+[[path]]
+glob = "fbw-common/src/typings/*"
+class = "PORTABLE"
+row = 15
+[[path]]
+glob = "fbw-a32nx/src/systems/fmgc/*"
+class = "PORTABLE"
+row = 16
+note = "GPLv3; 93 files co-copyrighted by Synaptic Simulations: credit them too"
+[[path]]
+glob = "fbw-a32nx/src/systems/simbridge-client/*"
+class = "PORTABLE"
+row = 16
+
+# MSFS-only packaging and build tooling: replaced by FXPC's own
+[[path]]
+glob = "fbw-a380x/src/base/*/ContentInfo/*"
+class = "NOT_NEEDED"
+note = "MSFS marketplace metadata"
+[[path]]
+glob = "fbw-a380x/src/base/*/html_ui/Pages/*"
+class = "NOT_NEEDED"
+note = "MSFS VCockpit page shells"
+[[path]]
+glob = "fbw-a380x/src/base/*/html_ui/JS/*"
+class = "NOT_NEEDED"
+note = "MSFS html_ui loader"
+[[path]]
+glob = "fbw-a380x/src/base/manifest-base.json"
+class = "NOT_NEEDED"
+[[path]]
+glob = "fbw-a380x/mach.config.js"
+class = "NOT_NEEDED"
+note = "MSFS instrument bundler config (read as metadata)"
+
+[[path]]
+glob = "*.md"
+class = "NOT_NEEDED"
+note = "FBW documentation: reference only (simvar and L:var lists are useful metadata)"
+[[path]]
+glob = "*/.eslintrc.js"
+class = "NOT_NEEDED"
+[[path]]
+glob = "*/.eslintignore"
+class = "NOT_NEEDED"
+[[path]]
+glob = "fbw-a380x/.env"
+class = "NOT_NEEDED"
+[[path]]
+glob = "fbw-common/src/jest/*"
+class = "NOT_NEEDED"
+[[path]]
+glob = "*/.keep"
+class = "NOT_NEEDED"
+
+# Deliberately NOT classified (no docs/10 row; Yosh to decide, 2026-10-08):
+#   SimObjects/*/common/effects/*.fx (79)   MSFS effect definitions
+#   html_ui/Images/fbw-a380x/* (32)         display artwork (SD backgrounds, FCU)
+#   src/localization/* (21)                 Localazy translation packs
+#   presets/*/thumbnail/* (8), src/images/oans/*.svg (2)

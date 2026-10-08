@@ -1,0 +1,31 @@
+# FXPC overlay: model conversion rules (docs/60 §1, "hand-made parts become versioned inputs").
+# The factory applies these on every build. Fix conversions here, never in generated output.
+# Patterns are fnmatch-style, case-sensitive, matched against glTF node / material names.
+
+[textures]
+max_size = 4096          # largest texture edge written; bigger sources use a smaller mip
+# FBW normal maps are DirectX convention (ASOBO_normal_map_convention, measured). Whether X-Plane wants
+# the green channel flipped is [unverified]; "keep" until the in-sim test (docs/60 §4) settles it.
+normal_green = "keep"
+
+[lods]
+# Only the first (most detailed) LOD of each part is converted for now; ATTR_LOD comes with the
+# LOD-distance rule (docs/60 §7, "LOD strategy decided in M3").
+convert = "first"
+
+# Geometry that is not part of the visible aircraft at rest.
+[[skip]]
+node = "A380_BOUNDS_*"
+reason = "MSFS bounds helper (1 km box, ASOBO_material_invisible)"
+
+[[skip]]
+material_extension = "ASOBO_material_invisible"
+reason = "invisible in MSFS (ASOBO_material_invisible)"
+
+[[skip]]
+material = "A380X_FAN_BLUR*"
+reason = "fan blur disc: shown by behaviour at high N1, hidden at rest (needs behaviour rules)"
+
+[[skip]]
+material = "A380_EXTERIOR_RAT_BLUR"
+reason = "RAT blur disc: shown by behaviour when the RAT spins (needs behaviour rules)"

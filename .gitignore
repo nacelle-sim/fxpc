@@ -16,3 +16,6 @@ orchestration/logs/
 
 # Local tools (KTX-Software, …): not committed
 toolchain/
+
+# Python bytecode
+__pycache__/

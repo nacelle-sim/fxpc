@@ -1,6 +1,6 @@
 # 60 — Factory plan: a repeatable FBW A380X → X-Plane 12 conversion
 
-Status: **draft 1, 2026-10-07.** The plan for phases 2–4 (`docs/00`). Built on `docs/10` (what may be
+Status: **accepted by Yosh 2026-10-08** (draft 1 of 2026-10-07); implementation in `tools/fxpc/`. The plan for phases 2–4 (`docs/00`). Built on `docs/10` (what may be
 converted), `docs/20` (how the sims differ), `docs/30` (what the A380X contains), `docs/40` (the
 X-Plane SDK) and `docs/50` (tools). Everything here is a plan [inferred] unless it cites a measurement.
 
@@ -126,3 +126,20 @@ about 270 uses, `docs/archive/01`) wait for the display work.
 The outside systems developer has ported the ISIS (`docs/00`). When FXPC's results are complete, the
 hand-off package is the factory itself, its mapping spec (datarefs and commands), and the coverage
 reports, so their systems work and ours meet at the same dataref and command names.
+
+## 9. Implementation status (2026-10-08)
+
+`./fxpc build` runs stages 1, 2, 4a, 4e and the static half of 6 (code in `tools/fxpc/`, rules in
+`overlays/`). Measured on `0a808f0`/`5f07408`:
+
+| Stage | State |
+|---|---|
+| 1 Ingest | Done: 3,336 files from `git ls-tree` (no hashing); SHAs pinned in `out/work/manifest.json` and `out/FXPC_A380X/fxpc_build.json`. Split buffers are joined in memory by the reader, so no work copy is needed. |
+| 2 Classify | Done: `docs/10` as rules; PORTABLE 2,500 · REIMPLEMENT 607 · EXCLUDED 36 · NOT_NEEDED 51 · UNCLASSIFIED 142 (open question 8). Conversion reads only PORTABLE files (licence gate per glTF, buffer and texture). |
+| 3 Normalise | glTF part: MSFS vertex packing, node hierarchy, skinning at rest pose, part discovery from `attached_objects.cfg`. Behaviour XML and the mapping spec: not started. |
+| 4a Models | Exterior done at LOD0: 7 parts, 2.94M → 2.91M triangles (skipped: bounds helpers, fan/RAT blur discs), 50 OBJ8 files, one per texture set; static rest pose. LODs, animations, LIT/emissive: not yet. |
+| 4e Textures | ALB/NRM/MAT PNGs from KTX2 (86 for the exterior). MAT layout [inferred]; normal-map green channel [unverified]. |
+| 6 Validate (static) | `fxpc preview` renders the written OBJ8 files (winding, UVs, axes, texture paths) to `out/preview/`. |
+
+In-sim checks now due (Yosh): the objects load without errors in `Log.txt`; normal-map direction
+(bumps vs dents on the rivet decals); `ATTR_poly_os` decals don't z-fight; MAT gloss looks right.
