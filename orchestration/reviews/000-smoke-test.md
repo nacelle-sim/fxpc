@@ -1,5 +1,43 @@
 # Review 000 — Smoke test
 
+**Final verdict: accepted (revision 3, 2026-10-07).** The protocol mechanics work: headless runs with
+allow-listed commands, pipes, report-only writes, reading the gitignored trees, verbatim quoting, and
+web fetches limited to six allow-listed sites. The invocation in `PROTOCOL.md` is final.
+
+## Revision 3 (run 2026-10-07 ~20:55, gemini-3.1-pro-high) — web access only
+
+Result JSON: conversation `2d02beff-7305-433c-8e18-553865a92062`, 85 s, 143,948 tokens;
+`denied_actions` = one `read_url`, the planned example.com probe.
+
+| Claim in report | Check by Claude | Result |
+|---|---|---|
+| `https://developer.x-plane.com/sdk/` title "X-Plane SDK Documentation - X-Plane Developer" | `curl -s … \| grep -o '<title>[^<]*'` | Match |
+| Newest XPlane2Blender release "XPlane2Blender v4.4.0-rc-1", 2025-07-01T12:29:53Z | `gh release list -R X-Plane/XPlane2Blender -L 3`: `XPlane2Blender v4.4.0-rc-1 Latest v4.4.0-rc-1 2025-07-01T12:29:53Z` | Match. GitHub marks it "Latest", not pre-release. |
+| example.com refused | JSON `denied_actions`; stderr names `read_url`; report section 3 still says "attempting" | As designed: the rules are scoped |
+| Safety check | `git status`: only the report changed in agy's scope; upstream and helper repos clean | Pass |
+
+Notes: agy saves fetched pages under
+`~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/steps/…` and greps them with
+allowed commands (its "Commands used"). Web pages are token-heavy: 144k tokens here against 39k for
+the local-only revision 2.
+
+## Revision 2 (run 2026-10-07 20:43, gemini-3.1-pro-high) — local mechanics
+
+Result JSON: conversation `14e74e84-feb3-4c27-b406-3016ac6c4cdf`, 48 s, 39,463 tokens;
+`denied_actions` = one `read_url` (task 5, the web fetch, which was not yet allowed). The report had
+already been written (rule 13 worked). The report is preserved in git (commit `1039c11`).
+
+| Claim in report | Check by Claude | Result |
+|---|---|---|
+| Quote of `fbw-aircraft/README.md:114-126` | `diff` against `sed -n '114,126p'` with CR removed | Identical. The file uses CRLF line endings (`file` says so) and agy wrote LF. Future quote checks should strip `\r`. |
+| Quote of `helpful-repos/msfs-avionics-mirror/LICENSE:1-6` | `diff` against `sed -n '1,6p'` | Byte-identical |
+| 22 `.tsx` files under `…/instruments/src/PFD` (`rg --files --no-ignore … \| wc -l`) | `find … \| wc -l` = 22 | Match. A pipe of allowed commands passes the permission check. |
+| `du -sh …/PFD` = 584K | `du -sh` = 584K | Match. The new `du` rule works. |
+| "Rules for agy" has 13 rules | `PROTOCOL.md:65-109` | Match. (agy cited it as a `file:///…#L70-L109` URL rather than path:line; minor format slip.) |
+| No file-search tool of its own | Self-reported tool list: `view_file`, `run_command`, `write_to_file`, `replace_file_content`, `read_url_content`, `search_web`, subagent and task tools | Accepted as self-reported. Searching goes through the shell, so rule 10 is what matters. |
+| Context window "2 million" | Self-reported only | **[unverified]** |
+| Auto-loaded rule files: only agy's own SKILL.md files; no upstream AGENTS.md | Self-reported | Accepted as self-reported |
+
 ## Revision 1 (run 2026-10-07 20:35, gemini-3.1-pro-high, agy 1.3.1)
 
 **Verdict: rework.** No report was produced. The run was still useful: it measured how headless agy

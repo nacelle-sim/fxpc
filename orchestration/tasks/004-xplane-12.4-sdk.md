@@ -32,17 +32,24 @@ as "brief 004"):
 - `Resources/plugins/Commands.txt`: no header line; 3,165 non-empty entry lines.
 - No `XPLM*.h` headers anywhere under `Resources/` (searched to depth 5).
 
-Local (read-only), inside the repo:
-- If present, `helpful-repos/xplane-sdk/` (an SDK download Yosh may add): `CHEADERS/XPLM/*.h`, its
-  readme and license, and the `#if defined(XPLM…)` version guards that show which API version each
-  function belongs to. Also search `helpful-repos/` for any other `XPLM*.h` or `XPWidgets*.h`
-  (`rg --files --no-ignore helpful-repos | grep -E 'XP(LM|Widgets)[^/]*\.h$'`).
+Local (read-only), inside the repo: **`xplane-sdk/`**, the X-Plane plugin SDK that Yosh downloaded
+on 2026-10-07 (gitignored; files dated 2026-02-24):
+- `xplane-sdk/README.txt`: the per-release notes for every SDK version. The newest entry is
+  "X-Plane SDK Release 4.3.0 2/21/2026" (requires X-Plane 12.4.0 or newer), followed by 4.2.0
+  (10/31/2025) and older ones. This is the primary source for question 2.
+- `xplane-sdk/license.txt`: the SDK license.
+- `xplane-sdk/CHeaders/XPLM/*.h` (16 headers, e.g. `XPLMDisplay.h`, `XPLMDataAccess.h`,
+  `XPLMNavigation.h`, `XPLMPlanes.h`, `XPLMSound.h`, `XPLMWeather.h`), plus `CHeaders/Widgets/` and
+  `CHeaders/Wrappers/`. Use the `#if defined(XPLM…)` version guards to say which API version each
+  function belongs to.
+- This SDK predates the 12.4.4 betas. Anything newer must come from the web sources below.
 
-Web, if you can fetch URLs:
-- https://developer.x-plane.com/sdk/: the SDK reference and download pages, plus any "what's new" or
-  changelog page for the SDK.
-- The official X-Plane 12 release notes covering 12.1 through 12.4.x (find Laminar Research's page and
-  give its URL).
+Web (last, per rule 13; only the allow-listed sites in rule 3; no web search):
+- https://developer.x-plane.com/sdk/: the SDK reference and download pages. Check whether an SDK
+  newer than 4.3.0 (or a beta SDK) is offered.
+- The official X-Plane 12 release notes for 12.4.x, betas included. Start from https://www.x-plane.com/
+  and https://developer.x-plane.com/, follow links within those sites, and give the exact URL you
+  used.
 - The X-Plane Web API documentation on developer.x-plane.com (REST/WebSocket, and the versions in which
   dataref/command access and flight start/update were added).
 
@@ -120,7 +127,7 @@ Relevance: displays / systems / FMS / sound / weather / web API.
 - Every feature row has exact API names and a citation. Nothing without a source appears outside
   "Unconfirmed".
 - Every 12.4.x item says whether it is beta-only (yes / no / unknown).
-- If the web was unreachable and no SDK is on disk, the report says so and lists exactly which files
-  Yosh should download, and from where.
+- Every SDK 4.x release in `xplane-sdk/README.txt` appears in section 2 or 3, cited by line.
+- If a web page could not be fetched, the report says so and gives the URL tried.
 
 *Every factual claim must cite path:line or a URL; mark anything else [inferred].*
