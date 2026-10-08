@@ -180,7 +180,7 @@ def _axis_angle(R):
     return ax / n, math.degrees(ang)
 
 
-def anim_ops(reader, scene, binding, notes):
+def anim_ops(reader, scene, binding, notes, offset=np.zeros(3)):
     """{node index: [AnimTrans|AnimRotate]} for one AnimBinding, in X-Plane axes."""
     chans = reader.animation(binding.anim)
     if chans is None:
@@ -225,7 +225,7 @@ def anim_ops(reader, scene, binding, notes):
                         notes.append(f"{binding.anim}: node {node.get('name')} rotates about more than one axis; "
                                      "keys projected onto the main axis")
                     keys.append((v, ang * (1 if d >= 0 else -1)))
-                pivot = tuple(scene.world[ni][:3, 3] * AXES)
+                pivot = tuple(scene.world[ni][:3, 3] * AXES + offset)
                 ops.append(AnimRotate(binding.dataref, tuple(ref[1]), pivot, keys))
         if "scale" in paths:
             sv = paths["scale"][1]
@@ -256,7 +256,7 @@ def lod_ranges(part, extremes, rules):
 
 
 def convert_part(up, part, out_objects, rules, log=print, textures=True, force=False, gate=None,
-                 bindings=None):
+                 bindings=None, offset=None):
     """Convert one part (all its LODs). Returns its coverage record."""
     rec = {"part": part.name, "xml": part.xml_rel, "lods": [], "lods_total": len(part.lods),
            "objects": [], "skipped": defaultdict(lambda: {"primitives": 0, "triangles": 0}),
@@ -264,6 +264,7 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
            "moving_triangles": 0, "animated_triangles": 0, "emissive_materials": [],
            "bindings": {"anims": 0, "lights": 0, "clicks": 0}}
     lods = part.lods if rules.lod_mode == "all" else part.lods[:1]
+    offset = np.zeros(3, dtype=np.float32) if offset is None else np.asarray(offset, dtype=np.float32)
     groups = defaultdict(list)       # material key -> [Batch]
     plans_by_key = {}
     flat_colors, flat_index = [], {}
@@ -283,13 +284,16 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
         ops_by_node = {}
         lights, clicks = {}, {}
         if bindings is not None and li == 0:
-            for nname, ab in bindings.anims.items():
-                if nname in name_to_idx:
-                    for ni, ops in anim_ops(reader, scene, ab, rec["notes"]).items():
+            anim_names = {a.get("name") for a in g.get("animations", [])}
+            for key, ab in bindings.anims.items():
+                # Push buttons name the animation after the node; ASOBO_GT_Anim names it directly.
+                if ab.anim in anim_names:
+                    for ni, ops in anim_ops(reader, scene, ab, rec["notes"], offset).items():
                         ops_by_node.setdefault(ni, []).extend(ops)
             lights = {name_to_idx[n]: d for n, d in bindings.lights.items() if n in name_to_idx}
             clicks = {name_to_idx[n]: c for n, c in bindings.clicks.items() if n in name_to_idx}
-            missing = [n for n in list(bindings.anims) + list(bindings.lights) if n not in name_to_idx]
+            missing = ([b.anim for b in bindings.anims.values() if b.anim not in anim_names]
+                       + [n for n in bindings.lights if n not in name_to_idx])
             rec["bindings_missing_nodes"] = sorted(set(missing))
         moving = scene.animated_nodes
         for prim in reader.primitives(scene):
@@ -325,7 +329,7 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                 if anims:
                     rec["animated_triangles"] += ntri
 
-            pos = prim.positions * AXES
+            pos = prim.positions * AXES + offset       # placement baked in (placement.py)
             nrm = prim.normals * AXES
             tri = prim.indices.reshape(-1, 3)
             if not prim.mirrored:

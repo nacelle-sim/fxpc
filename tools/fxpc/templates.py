@@ -120,14 +120,40 @@ def fbw_push_toggle(use, glue):
     return b
 
 
-RULES = {"FBW_Push_Toggle": fbw_push_toggle}
+def asobo_gt_anim(use, glue):
+    """ASOBO_GT_Anim: the glTF animation ANIM_NAME follows ANIM_CODE.
+
+    The template is Asobo's (not available); reading used [inferred, consistent with 3 measured gear
+    animations]: ANIM_CODE 0..ANIM_LENGTH (default 100) spans the animation's first to last key.
+    E.g. l_b_gear = gear position x 0.5 + compression x 0.5: at gear 100 / compression 0 the body gear
+    is fully extended at half the animation (wheel lowest point -4.76 m), and compresses after.
+    """
+    p = use.params
+    name, code = p.get("ANIM_NAME"), p.get("ANIM_CODE")
+    if not name or not code:
+        raise Unsupported("ANIM_NAME or ANIM_CODE missing")
+    length = float(p.get("ANIM_LENGTH", 100))
+    b = Bindings()
+    b.anims[name] = AnimBinding(name, glue.value_dataref(code, name, "anim"), 0.0, length)
+    return b
 
 
-def apply(uses, glue, only_nodes=None):
-    """Run every rule; returns merged Bindings. `only_nodes` limits output (e.g. M2's one button)."""
+RULES = {"FBW_Push_Toggle": fbw_push_toggle, "ASOBO_GT_Anim": asobo_gt_anim}
+
+
+def apply(uses, glue, only_nodes=None, allow=None):
+    """Run every rule; returns merged Bindings. `only_nodes` limits output (e.g. M2's one button);
+    `allow` = {template: [ANIM_NAME/NODE_ID patterns]} limits templates enabled per overlay."""
+    import fnmatch
     out = Bindings()
     for use in uses:
         rule = RULES.get(use.template)
+        if rule is not None and allow is not None:
+            pats = allow.get(use.template)
+            ident = use.params.get("ANIM_NAME") or use.node_id or ""
+            if pats is None or not any(fnmatch.fnmatchcase(ident, q) for q in pats):
+                out.uses.append((use, "not enabled", ""))
+                continue
         if rule is None:
             out.uses.append((use, "no rule", ""))
             continue

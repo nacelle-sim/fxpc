@@ -177,6 +177,10 @@ Measured while building it (2026-10-08; details in the module docstrings):
   - its `.bin` is split on disk into `.part01` and `.part02`
   - exported with Asobo MSFS2024 Blender I/O 6.4.4; requires `MSFT_texture_dds`; ~15 `ASOBO_*`
     extensions
+- **Shared buffers:** some primitives share vertex/index buffers; `extras.ASOBO_primitive` gives each
+  its slice (`StartIndex`, `PrimitiveCount` triangles, `BaseVertexIndex`, `VertexCount`), like a D3D
+  DrawIndexed call (cockpit LOD00: 9 of 3,558 primitives). Ignoring it draws the whole buffer.
+- **Rest pose:** gear is retracted in the glTF rest pose; the factory poses it via `ASOBO_GT_Anim`.
 - **Vertex data:** MSFS packs it off-spec. Normals are int8 (divide by 127), UVs and colours are
   float16 stored in integer fields, and strides are interleaved.
 - **Behaviour XML:**

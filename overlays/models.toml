@@ -6,10 +6,11 @@
 max_size = 4096          # largest texture edge written; bigger sources use a smaller mip
 # FBW normal maps are DirectX convention (ASOBO_normal_map_convention, measured). Whether X-Plane wants
 # the green channel flipped is [unverified]; "keep" until the in-sim test (docs/60 §4) settles it.
-normal_green = "keep"
+normal_green = "flip"     # sim run 3: "keep" gave warped, chrome-like reflections; OBJ8 t is flipped vs glTF v [inferred]
 
 [lods]
-convert = "all"          # "all" | "first"
+convert = "first"        # "all" | "first". Laminar: 476 of 486 aircraft objects have no ATTR_LOD and no
+                         # cockpit object has LODs [measured]; sim run 3 showed overlapping LOD geometry
 # MSFS minSize (% of screen height covered by the bounding sphere) -> distance needs a field of view.
 # 60° vertical is an assumption, not a measurement; X-Plane's own LOD bias scales the result anyway.
 vertical_fov_deg = 60.0
@@ -40,3 +41,11 @@ reason = "RAT blur disc: shown by behaviour when the RAT spins (needs behaviour 
 [[skip]]
 material_extension = "ASOBO_material_windshield_v3"
 reason = "MSFS rain/wiper overlay layer; X-Plane 12 draws rain on glass itself [inferred]"
+
+# Which template rules run, per part type: {template = [ANIM_NAME / NODE_ID globs]}.
+# Exterior: only the gear extension so far (sim run 3: gear showed retracted; glTF rest pose = retracted).
+[behaviour.interior]
+FBW_Push_Toggle = ["*"]
+
+[behaviour.exterior]
+ASOBO_GT_Anim = ["l_b_gear", "r_b_gear", "l_w_gear", "r_w_gear", "c_gear"]

@@ -14,6 +14,10 @@ when all of them pass.
   scenario-M2    PUSH_OVHD_ELEC_COMMERCIAL2: pressing the command flips the L:var, the animation
                  dataref follows and the OFF lamp (SEQ2) goes 1 -> 0 (FBW_Push_Toggle semantics)
   assembly       an .acf exists in the output and attaches every generated object
+  scenario-gear  with the gear down (deploy_ratio = 1), our gear OBJ8 animations evaluated with the
+                 glue's derived values put the lowest wheel at the ground height placement.py aimed
+                 for (within 5 cm) — an end-to-end test of glue, keyframes, pivots and axes
+  lod-policy     no aircraft object has more than one ATTR_LOD (Laminar practice; sim run 3)
   coverage       models report exists; LOD0 triangles out >= 99% of in for every part
 """
 import json
@@ -21,6 +25,8 @@ import math
 import re
 import subprocess
 from pathlib import Path
+
+import numpy as np
 
 KNOWN = {
     "I", "800", "OBJ", "A", "TEXTURE", "TEXTURE_LIT", "TEXTURE_NORMAL", "TEXTURE_MAP", "NORMAL_METALNESS",
@@ -166,7 +172,7 @@ def _xp_names(xplane):
 STUB = r"""
 local drefs, cmds = {}, {}
 function create_dataref(name, typ) drefs[name] = true; return 0 end
-function find_dataref(name) return 0 end
+function find_dataref(name) return setmetatable({}, {__index = function() return 1 end}) end
 function create_command(name, desc, fn) cmds[name] = fn; return name end
 function find_command(name) return { once = function() end } end
 SIM_PERIOD = 0.05
@@ -194,6 +200,73 @@ for name in pairs(cmds) do print("FXPC_CMD", name) end
 """ + scenario_lua
     p = subprocess.run(["luajit", "-"], input=harness, capture_output=True, text=True, timeout=60)
     return p.returncode, p.stdout, p.stderr
+
+
+DUMP = r"""
+for k, v in pairs(_G) do
+  if type(k) == "string" and (k:sub(1,3) == "dv_" or k:sub(1,3) == "lv_") and type(v) == "number" then
+    print("FXPC_VAL", k, v)
+  end
+end
+"""
+
+
+def _rot(axis, deg):
+    a = np.asarray(axis, float)
+    a = a / np.linalg.norm(a)
+    t = math.radians(deg)
+    K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+    M = np.eye(4)
+    M[:3, :3] = np.eye(3) + math.sin(t) * K + (1 - math.cos(t)) * K @ K   # right-hand rule [inferred]
+    return M
+
+
+def _interp(keys, v):
+    keys = sorted(keys, key=lambda k: k[0])
+    if v <= keys[0][0]:
+        return np.asarray(keys[0][1], float)
+    for (v0, a), (v1, b) in zip(keys, keys[1:]):
+        if v <= v1:
+            w = (v - v0) / (v1 - v0) if v1 > v0 else 0.0
+            return np.asarray(a, float) * (1 - w) + np.asarray(b, float) * w
+    return np.asarray(keys[-1][1], float)
+
+
+def animated_min_y(path, values):
+    """Lowest Y of an OBJ8 after evaluating its ANIM blocks with dataref `values` (default 0)."""
+    lines = Path(path).read_text().splitlines()
+    V = np.array([l.split()[1:4] for l in lines if l.startswith("VT")], float)
+    I = np.array([t for l in lines if l.startswith("IDX") for t in l.split()[1:]], int)
+    stack, cur, low = [np.eye(4)], None, np.inf
+    for ln in lines:
+        t = ln.split()
+        if not t or t[0].startswith("#"):
+            continue
+        k = t[0]
+        if k == "ANIM_begin":
+            stack.append(stack[-1].copy())
+        elif k == "ANIM_end":
+            stack.pop()
+        elif k == "ANIM_trans" and len(t) >= 7:
+            M = np.eye(4); M[:3, 3] = list(map(float, t[1:4])); stack[-1] = stack[-1] @ M
+        elif k in ("ANIM_trans_begin", "ANIM_rotate_begin"):
+            cur = (k, t[1:4] if k == "ANIM_rotate_begin" else None, t[-1], [])
+        elif k in ("ANIM_trans_key", "ANIM_rotate_key"):
+            cur[3].append((float(t[1]), list(map(float, t[2:])) if k == "ANIM_trans_key" else float(t[2])))
+        elif k in ("ANIM_trans_end", "ANIM_rotate_end"):
+            kind, axis, dref, keys = cur
+            v = values.get(dref, 0.0)
+            if kind == "ANIM_trans_begin":
+                M = np.eye(4); M[:3, 3] = _interp(keys, v)
+            else:
+                M = _rot(list(map(float, axis)), float(_interp([(a, [b]) for a, b in keys], v)[0]))
+            stack[-1] = stack[-1] @ M
+        elif k == "TRIS":
+            s0, c = int(t[1]), int(t[2])
+            P = V[I[s0:s0 + c]]
+            P = P @ stack[-1][:3, :3].T + stack[-1][:3, 3]
+            low = min(low, P[:, 1].min())
+    return low
 
 
 M2 = r"""
@@ -251,6 +324,25 @@ def run(out, xplane, log=print):
             result("scenario-M2", False, "scenario did not run")
     else:
         result("glue-lua", not all_refs["commands"], "no XLua script generated")
+
+    # scenario-gear
+    pl = Path(out) / "work" / "placement.json"
+    gear_objs = [o for o in objects if o.name.startswith(("A380_GEAR_BODY", "A380_GEAR_WING"))]
+    if script.exists() and pl.exists() and gear_objs:
+        rc, so, se = run_glue(script, DUMP)
+        names = dict(re.findall(r'^(\w+) = create_dataref\("([^"]+)"', script.read_text(), re.M))
+        vals = {names[l.split()[1]]: float(l.split()[2]) for l in so.splitlines()
+                if l.startswith("FXPC_VAL") and l.split()[1] in names}
+        target = json.loads(pl.read_text())["base"]["ground_y_m"]
+        low = min(animated_min_y(o, vals) for o in gear_objs)
+        result("scenario-gear", abs(low - target) < 0.05,
+               f"gear down: lowest wheel {low:.3f} m, ground {target:.3f} m (difference {low - target:+.3f} m)")
+    else:
+        result("scenario-gear", False, "no glue, placement or gear objects")
+
+    # lod-policy
+    multi = [o.name for o in objects if o.read_text(errors="replace").count("\nATTR_LOD") > 1]
+    result("lod-policy", not multi, f"{len(multi)} objects with several LODs" + (f": {multi[:3]}" if multi else ""))
 
     # names
     xp_d, xp_c = _xp_names(xplane)

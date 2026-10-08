@@ -72,7 +72,7 @@ def _classify(d, x_xp):
     return None
 
 
-def build(up, parts, out_objects, log=print):
+def build(up, parts, out_objects, log=print, offset=(0.0, 0.0, 0.0)):
     cfg = up.resolve("attachments/flybywire/Part_Interior_Cockpit/config/systems.cfg")
     defs = parse_lightdefs(cfg.read_text(errors="replace")) if cfg else []
     node_pos = {}
@@ -98,9 +98,9 @@ def build(up, parts, out_objects, log=print):
             if node not in node_pos:
                 report["no_node"].append(node)
                 continue
-            pos = (node_pos[node] + off_gltf) * AXES
+            pos = (node_pos[node] + off_gltf) * AXES + np.asarray(offset)
         else:
-            pos = off_gltf * AXES
+            pos = off_gltf * AXES + np.asarray(offset)
         kind = _classify(d, pos[0])
         if kind is None:
             report["effect_layers"] += 1

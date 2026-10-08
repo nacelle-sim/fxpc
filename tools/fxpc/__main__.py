@@ -93,6 +93,26 @@ def cmd_models(args, classes=None):
     def gate(path):
         return stage12.allowed(classes, up.rel(path))
 
+    # Behaviour for every part (template rules enabled per part type in overlays/models.toml).
+    allow = rules.data.get("behaviour", {})
+    uses_by_part, problems_by_part = {}, {}
+    for part in parts:
+        pr = []
+        uses_by_part[part.name] = collect_behaviour(up, part.xml_rel, templates.RULES.keys(), pr)
+        problems_by_part[part.name] = pr
+
+    # Placement: where the aircraft sits in the base .acf, baked into all geometry.
+    from .assemble import base_acf_path
+    from .placement import compute as compute_placement
+    gear_uses = [u for part in parts if not part.interior for u in uses_by_part[part.name]
+                 if u.template == "ASOBO_GT_Anim"
+                 and any(fnmatch.fnmatchcase(u.params.get("ANIM_NAME", ""), q)
+                         for q in allow.get("exterior", {}).get("ASOBO_GT_Anim", []))]
+    offset, pinfo = compute_placement(base_acf_path(XPLANE, OVERLAYS), parts, gear_uses, rules.skip_reason)
+    (out / "work").mkdir(parents=True, exist_ok=True)
+    (out / "work" / "placement.json").write_text(json.dumps({"offset_m": [float(x) for x in offset], **pinfo},
+                                                            indent=1, default=str))
+
     for part in sel:
         lod = part.lods[0]
         gl = up.rel(lod.path)
@@ -103,21 +123,21 @@ def cmd_models(args, classes=None):
             records.append({"part": part.name, "blocked": blocked})
             continue
         bindings = None
-        if part.interior and not args.no_behaviour:
-            problems = []
-            uses = collect_behaviour(up, part.xml_rel, templates.RULES.keys(), problems)
-            bindings = templates.apply(uses, glue, only)
-            behaviour_lines += _behaviour_summary(part.name, bindings, problems)
+        if not args.no_behaviour:
+            kind = "interior" if part.interior else "exterior"
+            bindings = templates.apply(uses_by_part[part.name], glue, only, allow.get(kind, {}))
+            if any(status == "converted" for _, status, _ in bindings.uses):
+                behaviour_lines += _behaviour_summary(part.name, bindings, problems_by_part[part.name])
         t0 = time.time()
         print(f"{part.name}: {', '.join(l.rel.rsplit('/', 1)[-1] for l in part.lods)}")
         rec = convert_part(up, part, objects, rules, textures=not args.no_textures, force=args.force,
-                           gate=gate, bindings=bindings)
+                           gate=gate, bindings=bindings, offset=offset)
         rec["seconds"] = round(time.time() - t0, 1)
         records.append(rec)
 
     if any(not p.interior for p in sel):
         from .lights import build as build_lights
-        build_lights(up, parts, objects)
+        build_lights(up, parts, objects, offset=offset)
 
     if glue.lvars or glue.commands:
         root = out / "FXPC_A380X" / "plugins" / "xlua"
@@ -137,7 +157,7 @@ def _behaviour_summary(part, b, problems):
     lines = [f"## {part}", "", "| Template | uses | converted | skipped | no rule |", "|---|---:|---:|---:|---:|"]
     for t in rows[:40]:
         lines.append(f"| {t} | {sum(v for (tt, _), v in st.items() if tt == t)} | {st[(t, 'converted')]} "
-                     f"| {st[(t, 'skipped')]} | {st[(t, 'no rule')]} |")
+                     f"| {st[(t, 'skipped')]} | {st[(t, 'no rule')] + st[(t, 'not enabled')]} |")
     skipped = [(u, d) for u, status, d in b.uses if status == "skipped"]
     if skipped:
         lines += ["", "Skipped uses:"] + [f"- {u.template} {u.node_id}: {d}" for u, d in skipped[:50]]

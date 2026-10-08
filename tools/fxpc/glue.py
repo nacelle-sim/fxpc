@@ -25,7 +25,9 @@ def _ident(name):
 class Glue:
     def __init__(self, mapping):
         self.avars = mapping.get("avars", {})
+        self.avar_constants = {k.upper(): v for k, v in mapping.get("avar_constants", {}).items()}
         self.defaults = mapping.get("lvar_defaults", {})
+        self.from_sim = mapping.get("lvar_from_sim", {})
         self.lvars = {}          # name -> lua global
         self.derived = {}        # dataref -> (lua global, expr, statements-before)
         self.commands = {}       # name -> (description, lua handler body)
@@ -47,6 +49,8 @@ class Glue:
             return self.lvar(name)
         if kind == "A":
             key = name.strip().upper()
+            if key in self.avar_constants:
+                return repr(float(self.avar_constants[key]))
             if key in self.avars:
                 self.used_avars.add(key)
                 return "av_" + _ident(key)
@@ -98,7 +102,22 @@ class Glue:
                 L.append("  if phase == 2 then " + "; ".join(end) + " end")
             L.append("end")
             L.append(f'create_command("{name}", "{desc}", {fn})')
+        sim_refs, sim_lines = {}, []
+        for name, expr in sorted(self.from_sim.items()):
+            if name not in self.lvars:
+                continue
+            ref = expr.split()[0]
+            base = re.sub(r"\[(\d+)\]$", "", ref)
+            idx = re.search(r"\[(\d+)\]$", ref)
+            var = sim_refs.setdefault(base, "sv_" + _ident(base))
+            lua_ref = f"{var}[{idx.group(1)}]" if idx else var
+            rest = expr[len(ref):]
+            # XLua array datarefs are indexed from 0 [measured: A330 scripts, gear_deploy_ratio[0..2]]
+            sim_lines.append(f"  {self.lvars[name]} = {lua_ref}{rest}")
+        for base, var in sorted(sim_refs.items()):
+            L.append(f'{var} = find_dataref("{base}")')
         L += ["", "function update_derived()"]
+        L += sim_lines
         for ref, (var, expr) in sorted(self.derived.items()):
             L.append(f"  {var} = {expr}")
         L += ["end", "", "function aircraft_load()"]

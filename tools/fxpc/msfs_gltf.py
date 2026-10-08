@@ -250,8 +250,24 @@ class Reader:
                       else np.zeros((cnt, 2), np.float32))
                 idx = (self.accessor(prim["indices"]) if "indices" in prim
                        else np.arange(cnt, dtype=np.uint32))
+                # MSFS packs some primitives into shared buffers; extras.ASOBO_primitive gives each
+                # its slice like a D3D DrawIndexed call: indices [StartIndex, +3*PrimitiveCount),
+                # local to BaseVertexIndex, VertexCount vertices [measured: A380_COCKPIT_LOD00 9 of
+                # 3,558 primitives, A380_FUSELAGE 4 of 697; local index max < VertexCount in all].
+                ap = prim.get("extras", {}).get("ASOBO_primitive")
+                vsel = None
+                if ap and "PrimitiveCount" in ap:
+                    s0, n = int(ap.get("StartIndex", 0)), int(ap["PrimitiveCount"])
+                    b, vc = int(ap.get("BaseVertexIndex", 0)), int(ap.get("VertexCount", cnt))
+                    if not (s0 == 0 and b == 0 and 3 * n == len(idx)):
+                        idx = idx[s0:s0 + 3 * n].astype(np.int64)
+                        vsel = slice(b, b + vc)
+                        pos, nrm, uv = pos[vsel], nrm[vsel], uv[vsel]
+                        cnt = len(pos)
                 if jm is not None and "JOINTS_0" in attrs:
                     joints, weights = self.skin_weights(attrs)
+                    if vsel is not None:
+                        joints, weights = joints[vsel], weights[vsel]
                     frame, fname = self.bind_frame(scene, i, node["skin"], pos, joints, weights)
                     if fname:
                         yield ("note", i, f"skinned vertices read in the frame of ancestor {fname} [inferred]")

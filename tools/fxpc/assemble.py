@@ -15,6 +15,7 @@ Base aircraft, in order of preference:
 Object flags copy the A330's measured roles: exterior 24, cockpit visual 13, click object 2053 (the
 A330's only clickable cockpit object) [inferred meaning; measured values].
 """
+import json
 import re
 import shutil
 from pathlib import Path
@@ -51,15 +52,10 @@ def assemble(out, xplane, interior_parts, eye_xp_m, overlays, log=print):
         shell = True
     lines = base.read_text(errors="replace").splitlines()
 
-    offset = np.zeros(3)                       # metres, X-Plane axes, applied to every object
-    if shell:
-        a330 = Path(xplane) / "Aircraft/Laminar Research/Airbus A330-300/objects/A330_main_gear.obj"
-        ours = [o for o in objects if o.name.startswith(("A380_GEAR_BODY", "A380_GEAR_WING"))]
-        if a330.exists() and ours:
-            g330 = _vt_extent(a330)
-            g380 = np.concatenate([_vt_extent(o) for o in ours])
-            offset[1] = g330[:, 1].min() - g380[:, 1].min()          # wheel bottoms level
-            offset[2] = g330[:, 2].mean() - g380[:, 2].mean()        # main gear centroids aligned
+    # Placement is baked into the geometry (placement.py); objects attach at 0.
+    offset = np.zeros(3)
+    pl = Path(out) / "work" / "placement.json"
+    placed = np.array(json.loads(pl.read_text())["offset_m"]) if pl.exists() else np.zeros(3)
     off_ft = offset / FT
 
     keep = [ln for ln in lines if not ln.startswith("P _obja/")]
@@ -74,7 +70,7 @@ def assemble(out, xplane, interior_parts, eye_xp_m, overlays, log=print):
                   "_v10_steers_with_gear": 0}
         entries += [f"P _obja/{i}/{k} {v}" for k, v in fields.items()]
     entries.append(f"P _obja/count {len(objects)}")
-    eye_ft = (np.asarray(eye_xp_m) + offset) / FT
+    eye_ft = (np.asarray(eye_xp_m) + placed) / FT
     sets = {"acf/_pe_xyz/0": eye_ft[0], "acf/_pe_xyz/1": eye_ft[1], "acf/_pe_xyz/2": eye_ft[2],
             "acf/_pe_xyz_copilot/0": -eye_ft[0], "acf/_pe_xyz_copilot/1": eye_ft[1],
             "acf/_pe_xyz_copilot/2": eye_ft[2],
@@ -118,5 +114,10 @@ def assemble(out, xplane, interior_parts, eye_xp_m, overlays, log=print):
         old.unlink()
     (root / name).write_text("\n".join(out_lines) + "\n")
     log(f"assemble: {name} from {'A330 TEST SHELL' if shell else base}; {len(objects)} objects; "
-        f"object offset {np.round(offset, 2).tolist()} m; eye {np.round(eye_ft, 2).tolist()} ft")
-    return {"acf": name, "shell": shell, "offset_m": offset.tolist(), "objects": len(objects)}
+        f"placement {np.round(placed, 2).tolist()} m (baked); eye {np.round(eye_ft, 2).tolist()} ft")
+    return {"acf": name, "shell": shell, "placement_m": placed.tolist(), "objects": len(objects)}
+
+
+def base_acf_path(xplane, overlays):
+    base = Path(overlays) / "base.acf"
+    return base if base.exists() else Path(xplane) / "Aircraft/Laminar Research/Airbus A330-300/A330.acf"
