@@ -50,7 +50,16 @@ row when a pin changes, and keep the old pin in git history. Unless noted, rows 
 |---|---|---|---|---|---|
 | FBW A380X dev team | Yosh | TODO(Yosh) | TODO(Yosh) | Model conversion "would work"; for code, "be quite careful, as some is licensed under terms not compatible with such a conversion e.g. https://github.com/microsoft/msfs-avionics-mirror/blob/main/LICENSE#L4" | Quoted as Yosh relayed it on 2026-10-07 |
 | Yosh | FBW A380X dev team | 2026-10-07 | Discord | Follow-up with 4 questions: asset licensing scope; MSFS-derived assets; code built on msfs-sdk; credit and naming | Sent |
-| FBW A380X dev team | Yosh | 2026-10-07 | Discord | "We also have some code from msfs-sdk in our tree. A lot of the source files have SPDX headers, and some have license files in the directory" | Partial answer to question 3. Brief 001 now hunts for these files. Questions 1, 2, 4 still open. |
+| FBW A380X dev team | Yosh | 2026-10-07 | Discord | "We also have some code from msfs-sdk in our tree. A lot of the source files have SPDX headers, and some have license files in the directory" | Partial answer to question 3. Brief 001 now hunts for these files. **This was FBW's only answer (Yosh, 2026-10-07); no further reply is expected.** Questions 1, 2, 4 and the rest of 3 fall back to conservative defaults (below). |
+
+### Conservative defaults for the unanswered questions (decided 2026-10-07; input for `docs/10`)
+
+| Question | Default |
+|---|---|
+| 1. Scope of CC BY-NC 4.0 | Textures and liveries count as "original 3D assets" [inferred]. Sounds and fonts are not assumed covered: keep them only if brief 001 finds a covering license, otherwise replace them. Flight-model `.cfg` files count as GPLv3 source and are used only as reference data. |
+| 2. MSFS-derived assets | Any asset brief 001 flags as non-FBW in origin is EXCLUDED and replaced. Everything else is treated as FBW-original. |
+| 3. Code built on msfs-sdk | Files with Microsoft or Working Title copyright are EXCLUDED, whatever their SPDX tag says. FBW's own code built on msfs-sdk (the FSComponent instruments) is REIMPLEMENT: clean room, metadata-only reading, displays rebuilt from real-aircraft references. Rust systems, C++ fly-by-wire and models are unaffected unless brief 002 shows otherwise. |
+| 4. Credit and naming | Attribution exactly as GPLv3 and CC BY-NC 4.0 require; the name says "unofficial"; no FBW logo. |
 
 ## Commands used (2026-10-07, from `/mnt/data/fxpc`)
 
