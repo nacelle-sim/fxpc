@@ -91,6 +91,11 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 - `helpful-repos/` (gitignored): msfs2blend, msfs-avionics-mirror, XPlane2Blender.
   msfs-avionics-mirror has a restricted license, so clean-room rules apply: read only what a brief
   allows.
+- `xplane-sdk/` (gitignored): X-Plane plugin SDK **4.3.0** (BSD-style license; requires X-Plane
+  12.4.0+). Its `README.txt` holds the release notes for every SDK version.
+- agy's permission rules live in `~/.gemini/antigravity-cli/settings.json`, which is global and
+  outside this repo; changes need Yosh's OK. What was added, and why: `orchestration/PROTOCOL.md`,
+  section "agy permissions".
 
 ## Working conventions
 
@@ -120,7 +125,7 @@ fxpc/
   tools/           empty until the factory phase
   blender/         empty; whether it is needed is decided in docs/50–60
   out/             build output (ignored)
-ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, fxpc-context/ (stale copy), orchestration/logs/
+ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, xplane-sdk/, fxpc-context/ (stale copy), orchestration/logs/
 ```
 
 ## Key measured facts (details in `docs/archive/01` and `04`)
