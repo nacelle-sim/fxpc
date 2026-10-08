@@ -129,17 +129,47 @@ reports, so their systems work and ours meet at the same dataref and command nam
 
 ## 9. Implementation status (2026-10-08)
 
-`./fxpc build` runs stages 1, 2, 4a, 4e and the static half of 6 (code in `tools/fxpc/`, rules in
-`overlays/`). Measured on `0a808f0`/`5f07408`:
+`./fxpc build` runs stages 1–6 (code in `tools/fxpc/`, rules in `overlays/`). Measured on
+`0a808f0`/`5f07408`:
 
 | Stage | State |
 |---|---|
-| 1 Ingest | Done: 3,336 files from `git ls-tree` (no hashing); SHAs pinned in `out/work/manifest.json` and `out/FXPC_A380X/fxpc_build.json`. Split buffers are joined in memory by the reader, so no work copy is needed. |
-| 2 Classify | Done: `docs/10` as rules; PORTABLE 2,500 · REIMPLEMENT 607 · EXCLUDED 36 · NOT_NEEDED 51 · UNCLASSIFIED 142 (open question 8). Conversion reads only PORTABLE files (licence gate per glTF, buffer and texture). |
-| 3 Normalise | glTF part: MSFS vertex packing, node hierarchy, skinning at rest pose, part discovery from `attached_objects.cfg`. Behaviour XML and the mapping spec: not started. |
-| 4a Models | Exterior done at LOD0: 7 parts, 2.94M → 2.91M triangles (skipped: bounds helpers, fan/RAT blur discs), 50 OBJ8 files, one per texture set; static rest pose. LODs, animations, LIT/emissive: not yet. |
-| 4e Textures | ALB/NRM/MAT PNGs from KTX2 (86 for the exterior). MAT layout [inferred]; normal-map green channel [unverified]. |
-| 6 Validate (static) | `fxpc preview` renders the written OBJ8 files (winding, UVs, axes, texture paths) to `out/preview/`. |
+| 1 Ingest | Done: 3,336 files from `git ls-tree` (no hashing); SHAs pinned in `out/work/manifest.json` and `out/FXPC_A380X/fxpc_build.json`. Split buffers are joined in memory. |
+| 2 Classify | Done: `docs/10` as rules; PORTABLE 2,500 · REIMPLEMENT 607 · EXCLUDED 36 · NOT_NEEDED 51 · UNCLASSIFIED 142. Conversion reads only PORTABLE files. |
+| 3 Normalise | glTF: MSFS packing, hierarchy, skinning, animations, part discovery. Behaviour XML: FBW template expansion (defaults, overrides, inherited scope, `#PARAM#`, simple conditions) to 1,805 leaf uses in the cockpit. Mapping spec: naming in `tools/fxpc/glue.py`, exceptions in `overlays/mapping.toml`. |
+| 4a Models | Exterior (7 parts) and cockpit, all LODs as OBJ8 `ATTR_LOD` (distances from MSFS `minSize`, §9.1); one OBJ per texture set; `baseColorFactor` baked into the albedo (glass alpha). |
+| 4b Behaviour | `FBW_Push_Toggle` rule: 135 of 205 uses converted (the rest call MSFS `K:` events or use parameters the rule does not cover; listed in `out/reports/models.md`). Animations become `ANIM_trans/rotate` keyframes; lamps get `ATTR_light_level` from derived datarefs; clicks are hidden zones in `A380_COCKPIT_CLICK.obj`. |
+| 4c Glue | Generated XLua script (Laminar XLua, MIT/X11): 261 L:var datarefs, 256 derived values, 137 commands; RPN translated to Lua (`tools/fxpc/rpn.py`). |
+| 4e Textures | ALB/NRM/MAT/LIT PNGs from KTX2; LIT = emissive × emissiveFactor. |
+| 4g Lights | 21 exterior lights (`A380_LIGHTS.obj`) from FBW's 99 exterior lightdef layers. 51 interior lights not yet. |
+| 5 Assemble | **Test shell only**: Laminar's A330 `.acf` with our objects, A380 eye point, objects aligned to the A330 gear (local, never shared). The real base is a Plane Maker job. |
+| 6 Validate | `fxpc check` (§10) and `fxpc preview` (renders of the written OBJ8, incl. the captain's view). |
 
-In-sim checks now due (Yosh): the objects load without errors in `Log.txt`; normal-map direction
-(bumps vs dents on the rivet decals); `ATTR_poly_os` decals don't z-fight; MAT gloss looks right.
+### 9.1 Decisions made while building (2026-10-08)
+
+- **Clicks:** all manipulators on hidden geometry in one cockpit object, as in Laminar's A330
+  (`A330_cockpit.obj`: all 800 manipulators on `ATTR_draw_disable` geometry) [measured]. Settles the
+  §4 "click zones" question in favour of invisible zones.
+- **Glue:** XLua for now (bundled from the local X-Plane install). The Rust/C++ bridge question stays open.
+- **LOD distances:** faithful to MSFS `minSize` with a 60° vertical FOV [assumption]. FBW's 1 km bounds
+  helpers inflate every exterior sphere to 707 m, which keeps LOD0 to 13–40 km. Per-part overrides
+  can go in `overlays/models.toml` once the sim shows the cost.
+- **Glass:** FBW glass transparency lives in `baseColorFactor` alpha (windshield 0.10, display glass
+  0.01) [measured]; MSFS rain/wiper overlay materials are skipped.
+
+## 10. Static readiness gate (sim testing starts when it is green)
+
+Yosh tests in X-Plane only after `./fxpc check` passes every line (decided 2026-10-08):
+
+| Check | What it proves |
+|---|---|
+| obj8-lint | Every object is well-formed: header, counts, index and TRIS ranges, balanced ANIM, LOD rules, ascending key tables, known directives, LIGHT_PARAM arity, textures present |
+| names | Every dataref, command and light name an object uses exists (X-Plane's DataRefs.txt, Commands.txt, lights.txt, or created by our XLua script) |
+| glue-lua | The generated XLua script runs under LuaJIT with an XLua API stub: load, aircraft_load, after_physics and both phases of every command, with finite values throughout |
+| scenario-M2 | Pressing `fxpc/cockpit/PUSH_OVHD_ELEC_COMMERCIAL2` flips the L:var and turns the OFF lamp from 1 to 0 |
+| assembly | An `.acf` attaches every object; every airfoil it names resolves |
+| coverage | The models report exists and no part loses triangles unexpectedly |
+
+What the gate cannot prove, and the sim test must: that X-Plane loads every object without errors in
+`Log.txt`; that the cockpit/click object flags (copied from the A330) make clicks work; normal-map
+direction and MAT gloss; that `ATTR_poly_os` decals don't flicker; LOD switching; light placement.

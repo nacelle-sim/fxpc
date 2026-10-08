@@ -1,0 +1,12 @@
+# FXPC overlay: the mapping spec (docs/60 §2 stage 3). Names other developers meet us at (docs/60 §8).
+# Conventions are documented in tools/fxpc/glue.py; this file holds the exceptions and stand-ins.
+
+# MSFS A:vars (sim variables) -> X-Plane datarefs. Uses of unmapped A:vars are skipped and reported.
+[avars]
+
+# Stand-in values for L:vars that FBW's systems compute, until the systems port (M4) drives them.
+# Each one is listed in the build report so none of them is mistaken for real behaviour.
+[lvar_defaults]
+A32NX_ELEC_DC_2_BUS_IS_POWERED = 1   # DC bus 2 powered, so annunciators can light
+A32NX_ELEC_DC_1_BUS_IS_POWERED = 1
+A32NX_OVHD_INTLT_ANN = 1             # ANN LT switch: 0 TEST, 1 BRT, 2 DIM [inferred from FBW_Push_Toggle]

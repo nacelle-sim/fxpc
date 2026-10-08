@@ -9,9 +9,16 @@ max_size = 4096          # largest texture edge written; bigger sources use a sm
 normal_green = "keep"
 
 [lods]
-# Only the first (most detailed) LOD of each part is converted for now; ATTR_LOD comes with the
-# LOD-distance rule (docs/60 §7, "LOD strategy decided in M3").
-convert = "first"
+convert = "all"          # "all" | "first"
+# MSFS minSize (% of screen height covered by the bounding sphere) -> distance needs a field of view.
+# 60° vertical is an assumption, not a measurement; X-Plane's own LOD bias scales the result anyway.
+vertical_fov_deg = 60.0
+max_distance = 30000.0   # metres; LODs beyond this are not written
+
+[lighting]
+# ATTR_light_level for emissive (LIT) geometry that no behaviour rule drives yet.
+interior_default = "sim/cockpit2/electrical/instrument_brightness_ratio[0]"
+# exterior: no default -> ATTR_light_level_reset (X-Plane default: lit at night)
 
 # Geometry that is not part of the visible aircraft at rest.
 [[skip]]
@@ -29,3 +36,7 @@ reason = "fan blur disc: shown by behaviour at high N1, hidden at rest (needs be
 [[skip]]
 material = "A380_EXTERIOR_RAT_BLUR"
 reason = "RAT blur disc: shown by behaviour when the RAT spins (needs behaviour rules)"
+
+[[skip]]
+material_extension = "ASOBO_material_windshield_v3"
+reason = "MSFS rain/wiper overlay layer; X-Plane 12 draws rain on glass itself [inferred]"

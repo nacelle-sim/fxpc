@@ -7,12 +7,15 @@ scope, because a study-level one already exists for X-Plane (ToLiss).
 
 **Solo project:** Yosh, Claude (Claude Code) and Google Antigravity (`agy`). Yosh owns every part:
 models, animations, systems, displays, flight model, sound. Repo: https://github.com/Yosh145/fxpc
-(private; to go public once `docs/10` is accepted).
+(**private**: Yosh, 2026-10-08, keeps it private because the project is being handed off to someone else;
+do not make it public without a new decision).
 
 **Current phase (since 2026-10-08): factory build (phases 2–3 of `docs/00`).** Phase 1 (docs and
 planning) is closed: Yosh accepted the licensing audit (`docs/10`) and the factory plan (`docs/60`) on
 2026-10-08. The factory lives in `tools/fxpc/` and is run with `./fxpc` (see "Factory" below).
 Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.
+**Sim testing:** Yosh tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by
+`./fxpc check`) passes. Claude owns that gate and says when it is green.
 
 ## Licensing is gate zero
 
@@ -137,8 +140,14 @@ ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, xplane-sdk/, fxpc-co
 
 ```
 ./fxpc build  --parts 'A380_FUSELAGE,A380_WINGS,A380_GEAR_*'   # ingest + classify + models + preview
-./fxpc ingest | classify | models [--parts GLOB] [--no-textures] | preview
+./fxpc ingest | classify | models [--parts GLOB] [--no-textures] [--only-nodes IDS] | assemble | preview
+./fxpc check    # static readiness gate (docs/60 §10); sim testing starts only when it prints READY
 ```
+Pipeline modules: `behaviour.py` (FBW template expansion) → `templates.py` (one rule per template;
+`FBW_Push_Toggle` so far) → `glue.py` + `rpn.py` (XLua datarefs/commands; RPN→Lua) → `models.py`
+(LODs, ANIM, light levels, click object) → `lights.py` (exterior LIGHT_PARAMs) → `assemble.py`.
+The `.acf` is an A330-based **test shell** (local only) until a Plane Maker base exists in
+`overlays/base.acf`.
 Defaults: upstream = `$FBW_UPSTREAM` or `./fbw-aircraft`; output `out/`: `work/` (manifest, classes),
 `FXPC_A380X/objects/` (OBJ8 + PNG), `reports/` (models coverage), `preview/` (renders of the output).
 Fix conversions in `overlays/` or the factory code, never in `out/`.
@@ -152,6 +161,11 @@ Measured while building it (2026-10-08; details in the module docstrings):
 - **Skins:** 12 stabiliser primitives store vertices in the frame of an ancestor (`Bone`), not world
   space as glTF requires; the reader detects this per primitive [inferred rule, reported].
   `WEIGHTS_0` is sometimes SCALAR; a joint index equal to the joint count occurs (→ node transform).
+- **Behaviour XML:** most FBW behaviour files *define* templates the main file uses; template
+  parameters are inherited by nested templates [inferred]. Cockpit: 1,805 leaf uses after expansion.
+- **Glass:** transparency is in `baseColorFactor` alpha (windshield 0.10); it is baked into the albedo.
+- **LODs:** MSFS `minSize` = % of screen height of the bounding sphere [sourced]; FBW's 1 km bounds
+  helpers make exterior spheres 707 m.
 - **Materials:** COMP = glTF metal-rough (G rough, B metal); NORM is DirectX (`ASOBO_normal_map_convention`).
   X-Plane MAT = R metal, G gloss [inferred from Laminar A330]; normal green convention [unverified].
 

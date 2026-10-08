@@ -131,6 +131,23 @@ class Reader:
             return np.maximum(raw.astype(np.float32) / info.max, -1.0)
         return raw.astype(np.float32)
 
+    def animation(self, name):
+        """{node index: {path: (times, values)}} for the glTF animation called `name`, or None."""
+        for anim in self.gltf.get("animations", []):
+            if anim.get("name") != name:
+                continue
+            out = {}
+            for ch in anim.get("channels", []):
+                tgt = ch.get("target", {})
+                if "node" not in tgt:
+                    continue
+                smp = anim["samplers"][ch["sampler"]]
+                times = self.accessor(smp["input"]).reshape(-1)
+                vals = self.accessor(smp["output"])
+                out.setdefault(tgt["node"], {})[tgt["path"]] = (times, vals, smp.get("interpolation", "LINEAR"))
+            return out
+        return None
+
     def scene(self):
         g = self.gltf
         nodes = g.get("nodes", [])

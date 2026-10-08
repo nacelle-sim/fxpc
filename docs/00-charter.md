@@ -28,7 +28,7 @@ developer once they are complete. For the record: the A380X ISIS (`ISISlegacy`) 
 with no msfs-sdk imports, so it is in the portable group of the audit (`docs/10`, row 14). How that
 port was made is not known to us.
 
-Repo: https://github.com/Yosh145/fxpc (private until `docs/10` is final).
+Repo: https://github.com/Yosh145/fxpc (private; being handed off, 2026-10-08).
 
 ## Ground rules
 
@@ -75,4 +75,7 @@ Plus: every brief behind these docs is accepted in `orchestration/LEDGER.md`.
 | 2026-10-07 | agy runs headless with read-only allow-rules; no `find`; six allow-listed doc sites | `orchestration/PROTOCOL.md` |
 | 2026-10-07 | "Python writes OBJ8 directly vs Blender route" reopened; decided in `docs/60` after phase-2 tests | `docs/50` §5 |
 | 2026-10-08 | Yosh accepted `docs/10` and `docs/60`; phase 1 closed, factory build started | `CLAUDE.md` |
+| 2026-10-08 | Repo stays private: the project is being handed off to someone else | `CLAUDE.md` |
+| 2026-10-08 | Sim testing starts when the static readiness gate passes (`docs/60` §10) | `docs/60` |
+| 2026-10-08 | Files no `docs/10` row covers stay UNCLASSIFIED (never converted) | `docs/10` §6 Q8 |
 | 2026-10-08 | Factory starts on route A (Python writes OBJ8 directly); Blender stays an option if the in-sim checks fail | `docs/60` §4 |

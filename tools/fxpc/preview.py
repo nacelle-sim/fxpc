@@ -65,15 +65,23 @@ def view_matrix(cam):
 
 
 def render(obj_paths, out_png, *, cam=(-1.0, 0.45, -1.0), width=2400, height=1350, title=None,
-           seed=7, light=(-0.4, 0.8, 0.45)):
+           seed=7, light=(-0.4, 0.8, 0.45), eye=None, look=(0.0, -0.25, -1.0), hfov=95.0):
+    """Orthographic overview from direction `cam`, or (with `eye`) a perspective view from that
+    point looking along `look` with horizontal field of view `hfov` degrees."""
     rng = np.random.default_rng(seed)
-    R = view_matrix(cam)
     meshes = [load_obj8(p) for p in obj_paths]
-    allp = np.concatenate([m[0][:, :3] for m in meshes if len(m[0])]) @ R.T
-    lo, hi = allp.min(0), allp.max(0)
-    margin = 0.06
-    scale = min(width * (1 - 2 * margin) / (hi[0] - lo[0]), height * (1 - 2 * margin) / (hi[1] - lo[1]))
-    cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+    if eye is None:
+        R = view_matrix(cam)
+        allp = np.concatenate([m[0][:, :3] for m in meshes if len(m[0])]) @ R.T
+        lo, hi = allp.min(0), allp.max(0)
+        margin = 0.06
+        scale = min(width * (1 - 2 * margin) / (hi[0] - lo[0]), height * (1 - 2 * margin) / (hi[1] - lo[1]))
+        cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+        E = np.zeros(3)
+    else:
+        R = view_matrix(-np.asarray(look, dtype=np.float64))
+        E = np.asarray(eye, dtype=np.float64)
+        focal = (width / 2) / math.tan(math.radians(hfov) / 2)
     L = np.array(light, dtype=np.float64)
     L /= np.linalg.norm(L)
 
@@ -84,16 +92,26 @@ def render(obj_paths, out_png, *, cam=(-1.0, 0.45, -1.0), width=2400, height=135
     for v, faces, two_sided, img in meshes:
         if not len(faces):
             continue
-        P = v[:, :3] @ R.T
+        P = (v[:, :3] - E) @ R.T
         N = v[:, 3:6] @ R.T
-        sx = (P[:, 0] - cx) * scale + width / 2
-        sy = height / 2 - (P[:, 1] - cy) * scale
+        if eye is None:
+            sx = (P[:, 0] - cx) * scale + width / 2
+            sy = height / 2 - (P[:, 1] - cy) * scale
+        else:
+            depth = np.maximum(-P[:, 2], 1e-3)
+            sx = P[:, 0] / depth * focal + width / 2
+            sy = height / 2 - P[:, 1] / depth * focal
+            front = -P[:, 2] > 0.05
+            ok_f = front[faces].all(axis=1)
+            faces, two_sided = faces[ok_f], two_sided[ok_f]
+            if not len(faces):
+                continue
         a, b, c = faces[:, 0], faces[:, 1], faces[:, 2]
         # Signed area in a y-up frame: OBJ8 front faces are clockwise as seen -> negative.
         area = ((sx[b] - sx[a]) * (-(sy[c] - sy[a])) - (-(sy[b] - sy[a])) * (sx[c] - sx[a])) / 2
         keep = (area < 0) | two_sided
         faces, area = faces[keep], np.abs(area[keep])
-        n = np.clip(np.ceil(area * 5.0), 3, 60000).astype(np.int64)
+        n = np.clip(np.ceil(area * 5.0), 3, 200000).astype(np.int64)
         # Process in chunks of about 4M samples to bound memory.
         ends = np.searchsorted(np.cumsum(n), np.arange(4_000_000, n.sum() + 4_000_000, 4_000_000))
         start = 0

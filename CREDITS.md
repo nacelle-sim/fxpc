@@ -22,6 +22,7 @@ guidance), under GPLv3, as noted in those files' headers.
 | TinyXML-2 | Lee Thomason | zlib |
 | zlib | Jean-loup Gailly, Mark Adler | zlib |
 | NanoVG | Mikko Mononen | zlib |
+| XLua (plugin, bundled as the glue runtime) | Laminar Research; https://github.com/X-Plane/XLua | MIT/X11 |
 
 ## Fonts
 

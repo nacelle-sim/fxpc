@@ -20,6 +20,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import ingest as stage12
+from . import templates
+from .behaviour import collect as collect_behaviour
+from .glue import Glue
 from .models import Rules, convert_part, write_report
 from .parts import discover
 from .preview import render
@@ -27,6 +30,8 @@ from .upstream import Upstream
 
 REPO = Path(__file__).resolve().parents[2]
 OVERLAYS = REPO / "overlays"
+XPLANE = Path(os.environ.get("XPLANE_ROOT", "/mnt/data/X-Plane 12"))
+XLUA_SRC = XPLANE / "Aircraft/Laminar Research/Airbus A330-300/plugins/xlua"   # MIT/X11 (Laminar)
 
 
 def _load(name):
@@ -81,6 +86,9 @@ def cmd_models(args, classes=None):
         raise SystemExit(f"no parts match {args.parts!r}; known: {', '.join(p.name for p in parts)}")
     objects = out / "FXPC_A380X" / "objects"
     records = []
+    glue = Glue(_load("mapping.toml"))
+    behaviour_lines = []
+    only = set(args.only_nodes.split(",")) if getattr(args, "only_nodes", None) else None
 
     def gate(path):
         return stage12.allowed(classes, up.rel(path))
@@ -94,16 +102,62 @@ def cmd_models(args, classes=None):
             print(f"{part.name}: BLOCKED by licence gate: {blocked}")
             records.append({"part": part.name, "blocked": blocked})
             continue
+        bindings = None
+        if part.interior and not args.no_behaviour:
+            problems = []
+            uses = collect_behaviour(up, part.xml_rel, templates.RULES.keys(), problems)
+            bindings = templates.apply(uses, glue, only)
+            behaviour_lines += _behaviour_summary(part.name, bindings, problems)
         t0 = time.time()
-        print(f"{part.name}: {lod.rel}")
+        print(f"{part.name}: {', '.join(l.rel.rsplit('/', 1)[-1] for l in part.lods)}")
         rec = convert_part(up, part, objects, rules, textures=not args.no_textures, force=args.force,
-                           gate=gate)
+                           gate=gate, bindings=bindings)
         rec["seconds"] = round(time.time() - t0, 1)
         records.append(rec)
 
-    write_report([r for r in records if "blocked" not in r], out / "reports")
+    if any(not p.interior for p in sel):
+        from .lights import build as build_lights
+        build_lights(up, parts, objects)
+
+    if glue.lvars or glue.commands:
+        root = out / "FXPC_A380X" / "plugins" / "xlua"
+        stats = glue.write(root / "scripts" / "fxpc" / "fxpc.lua")
+        _bundle_xlua(root)
+        print(f"glue: {stats['lvars']} L:var datarefs, {stats['derived']} derived, {stats['commands']} commands "
+              f"-> {root / 'scripts/fxpc/fxpc.lua'}")
+    write_report([r for r in records if "blocked" not in r], out / "reports", behaviour_lines)
     _write_build_manifest(up, out, records)
     return records
+
+
+def _behaviour_summary(part, b, problems):
+    from collections import Counter
+    st = Counter((u.template, status) for u, status, _ in b.uses)
+    rows = sorted({t for t, _ in st}, key=lambda t: -sum(v for (tt, _), v in st.items() if tt == t))
+    lines = [f"## {part}", "", "| Template | uses | converted | skipped | no rule |", "|---|---:|---:|---:|---:|"]
+    for t in rows[:40]:
+        lines.append(f"| {t} | {sum(v for (tt, _), v in st.items() if tt == t)} | {st[(t, 'converted')]} "
+                     f"| {st[(t, 'skipped')]} | {st[(t, 'no rule')]} |")
+    skipped = [(u, d) for u, status, d in b.uses if status == "skipped"]
+    if skipped:
+        lines += ["", "Skipped uses:"] + [f"- {u.template} {u.node_id}: {d}" for u, d in skipped[:50]]
+    if problems:
+        from collections import Counter as C
+        lines += ["", "Behaviour parse problems:"] + [f"- {k} ({v}×)" for k, v in C(problems).most_common(20)]
+    return lines + [""]
+
+
+def _bundle_xlua(root):
+    """Copy Laminar's XLua plugin (MIT/X11) from the local X-Plane install next to our script."""
+    if not XLUA_SRC.is_dir():
+        print(f"glue: XLua not found at {XLUA_SRC}; copy it into {root} by hand")
+        return
+    for item in ("init.lua", "StackTracePlus.lua", "lin_x64", "mac_x64", "win_x64"):
+        src = XLUA_SRC / item
+        if src.is_dir():
+            shutil.copytree(src, root / item, dirs_exist_ok=True)
+        elif src.exists():
+            shutil.copy2(src, root / item)
 
 
 def _write_build_manifest(up, out, records):
@@ -141,10 +195,40 @@ def cmd_preview(args):
         print(f"preview: {png} ({stats['pixels']:,} px covered, {time.time() - t0:.0f} s)")
 
 
+def _eye_point(up):
+    """Captain eye, X-Plane axes (m): FBW cameras.cfg `eyepoint` (feet: longitudinal, lateral,
+    vertical from the reference datum, which flight_model.cfg puts at 0,0,0) plus the "Pilot"
+    camera's InitialXyz (m) [inferred composition; agrees within 0.2 m with the captain seat node
+    SEAT_CPT_MOVE_FWD_AFT plus 0.9 m]."""
+    import re as _re
+    txt = up.resolve("common/config/cameras.cfg").read_text(errors="replace")
+    lon, lat, vert = map(float, _re.search(r"eyepoint\s*=\s*([-\d.]+),\s*([-\d.]+),\s*([-\d.]+)", txt).groups())
+    pilot = txt.split('Title ="Pilot"', 1)[1]
+    cx, cy, cz = map(float, _re.search(r"InitialXyz\s*=\s*([-\d.]+),\s*([-\d.]+),\s*([-\d.]+)", pilot).groups())
+    ft = 0.3048
+    gltf = (-(lat * ft) - cx, vert * ft + cy, lon * ft + cz)      # glTF: +X left, +Z forward
+    return (-gltf[0], gltf[1], -gltf[2])
+
+
+def cmd_assemble(args):
+    from .assemble import assemble
+    up = _upstream(args)
+    parts, _ = discover(up)
+    assemble(args.out, XPLANE, [p.name for p in parts if p.interior], _eye_point(up), OVERLAYS)
+
+
+def cmd_check(args):
+    from .check import run
+    ok, _ = run(args.out, XPLANE)
+    print("READY for the sim test" if ok else "NOT READY: fix the FAIL lines above")
+    return 0 if ok else 1
+
+
 def cmd_build(args):
     m = cmd_ingest(args)
     classes = cmd_classify(args, m)
     cmd_models(args, classes)
+    cmd_assemble(args)
     if not args.no_preview:
         cmd_preview(args)
 
@@ -153,7 +237,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="fxpc", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("build", "ingest", "classify", "models", "preview"):
+    for name in ("build", "ingest", "classify", "models", "preview", "assemble", "check"):
         sp = sub.add_parser(name)
         sp.add_argument("--upstream", help="FBW aircraft checkout (default: $FBW_UPSTREAM or ./fbw-aircraft)")
         sp.add_argument("--out", default=str(REPO / "out"))
@@ -162,11 +246,13 @@ def main(argv=None):
         if name in ("build", "models"):
             sp.add_argument("--no-textures", action="store_true")
             sp.add_argument("--force", action="store_true", help="rewrite textures that already exist")
+            sp.add_argument("--no-behaviour", action="store_true", help="static models only")
+            sp.add_argument("--only-nodes", help="apply behaviour rules to these NODE_IDs only (comma-separated)")
         if name == "build":
             sp.add_argument("--no-preview", action="store_true")
     args = ap.parse_args(argv)
-    {"build": cmd_build, "ingest": cmd_ingest, "classify": cmd_classify, "models": cmd_models,
-     "preview": cmd_preview}[args.cmd](args)
+    return {"build": cmd_build, "ingest": cmd_ingest, "classify": cmd_classify, "models": cmd_models,
+            "preview": cmd_preview, "assemble": cmd_assemble, "check": cmd_check}[args.cmd](args)
 
 
 if __name__ == "__main__":
