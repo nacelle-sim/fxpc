@@ -223,6 +223,8 @@ git status --short; for r in fbw-aircraft helpful-repos/*; echo "== $r"; git -C 
 Expected: the new or changed `orchestration/reports/NNN-slug.md` line, and nothing under any `==`
 heading. Anything else: stop and look before doing anything else.
 
+**Automatic recovery (run.sh):** after a denial, the launcher resumes the same conversation once with "write the report now, no new shell commands". This rescued 003c and 006 by hand before it was automated: agy keeps what it read, and writing the report needs no commands. The first run's logs are kept as `NNN-slug.denied.json` / `.denied.stderr.txt`.
+
 **If a run is denied:** stderr names the allow-rule agy wanted. If the command is read-only and
 needed, ask Yosh before adding it to `settings.json`; otherwise change the brief so agy avoids it.
 Fallbacks Yosh can choose instead: run `agy -i` interactively and approve each step; or use
