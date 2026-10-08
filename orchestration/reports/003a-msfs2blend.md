@@ -18,6 +18,9 @@ Brief: 003a rev 1 · Model: Gemini 3.1 Pro (High) · Date: 2026-10-07 · Repo HE
 | Last commit date | 2022-07-10 | brief 003a |
 | Commits | 67 | brief 003a |
 | Commits since 2024-10-07 | 0 | brief 003a |
+| Open issues | 21 | https://github.com/bestdani/msfs2blend/issues |
+| Closed issues | 8 | https://github.com/bestdani/msfs2blend/issues?q=is%3Aissue+is%3Aclosed |
+| Latest release | v0.4 | https://github.com/bestdani/msfs2blend/releases |
 
 ## 3. Expected inputs
 | Input | Required? | Citation |
@@ -37,11 +40,50 @@ Brief: 003a rev 1 · Model: Gemini 3.1 Pro (High) · Date: 2026-10-07 · Repo HE
 | Textures | KTX2 files (brief 003a) | Reads `MSFT_texture_dds` only, converts DDS to PNG (io_msfs_gltf.py:313, 429-430). KTX2 not handled | No |
 
 ## 5. Blender compatibility
+Uses `ShaderNodeSeparateRGB` (helpful-repos/msfs2blend/io_msfs_gltf.py:353) which was changed/removed in Blender 4.0 [inferred].
+Does not use the mesh normals API (normals are not read) [inferred].
 
 ## Fit verdict [inferred]
+Unfit. The addon ignores critical vertex data (normals, tangents, colors), lacks support for `.bin` splitting and KTX2 textures, and ignores nodes/bones/animations required by FBW's glTF files.
 
 ## Suggested hands-on test (for Yosh, later)
+None recommended since the addon fundamentally cannot parse the provided data correctly.
 
 ## Commands used
+```bash
+rg -n -A 10 "bl_info" helpful-repos/msfs2blend/
+head -n 5 helpful-repos/msfs2blend/LICENSE
+rg -n "AddonPreferences" helpful-repos/msfs2blend/
+sed -n '765,790p' helpful-repos/msfs2blend/io_msfs_gltf.py
+rg -n -i "texconv|fs_base|install|preferences" helpful-repos/msfs2blend/README.md
+rg -n "texture\.cfg" helpful-repos/msfs2blend/io_msfs_gltf.py
+sed -n '510,530p' helpful-repos/msfs2blend/io_msfs_gltf.py
+rg -n "require|Require|must" helpful-repos/msfs2blend/README.md
+rg -n "MSFT_|ASOBO_|extension" helpful-repos/msfs2blend/io_msfs_gltf.py
+ls -l docs/archive/01-upstream-findings.md
+rg -n -A 20 "Cockpit glTF|Vertex data packing" docs/archive/01-upstream-findings.md
+rg -n "MSFT|ASOBO|extension" docs/archive/01-upstream-findings.md
+rg -n "buffer|bin" helpful-repos/msfs2blend/io_msfs_gltf.py
+rg -n "STRUCT_" helpful-repos/msfs2blend/io_msfs_gltf.py
+sed -n '89,120p' helpful-repos/msfs2blend/io_msfs_gltf.py
+rg -n "nodes|skins|bones|transforms" helpful-repos/msfs2blend/io_msfs_gltf.py
+sed -n '237,250p' helpful-repos/msfs2blend/io_msfs_gltf.py
+sed -n '251,270p' helpful-repos/msfs2blend/io_msfs_gltf.py
+rg -n "skin|bone" helpful-repos/msfs2blend/io_msfs_gltf.py
+rg -n -i "animation" helpful-repos/msfs2blend/io_msfs_gltf.py
+rg -n "DDS|dds|KTX2|ktx2" helpful-repos/msfs2blend/io_msfs_gltf.py
+rg -n "normal" helpful-repos/msfs2blend/io_msfs_gltf.py
+sed -n '161,180p' helpful-repos/msfs2blend/io_msfs_gltf.py
+sed -n '181,200p' helpful-repos/msfs2blend/io_msfs_gltf.py
+rg -n "bmesh" helpful-repos/msfs2blend/io_msfs_gltf.py
+sed -n '334,354p' helpful-repos/msfs2blend/io_msfs_gltf.py
+sed -n '355,365p' helpful-repos/msfs2blend/io_msfs_gltf.py
+sed -n '376,381p' helpful-repos/msfs2blend/io_msfs_gltf.py
+grep -i "v0\." /home/.../content.md | head -n 10
+rg -o '"total[^}]*"' /home/.../content.md | head -n 20
+rg -o ".{0,20}\"totalCount\".{0,30}" /home/.../content.md
+```
+*(Note: Some commands truncated for brevity due to web fetch content inspection iterations)*
 
 ## Could not do / open issues
+- The markdown conversion of the GitHub issues page did not contain the raw issue counts easily accessible via simple text parsing, so JSON values within the HTML had to be inspected via `totalCount` parsing instead.
