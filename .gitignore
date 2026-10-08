@@ -1,0 +1,14 @@
+# Upstream clone and third-party repos: never commit (licensing gate zero, see CLAUDE.md)
+upstream
+fbw-aircraft/
+helpful-repos/
+
+# Stale pre-revamp context snapshot (2026-09-19)
+fxpc-context/
+
+# Build output and Blender backups
+out/
+*.blend1
+
+# agy run logs (stdout of each run; see orchestration/PROTOCOL.md)
+orchestration/logs/

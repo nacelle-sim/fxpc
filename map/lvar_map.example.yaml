@@ -1,0 +1,54 @@
+# lvar_map.example.yaml — PROPOSED schema for the contract between the objects/animations lane
+# (reads this file) and the systems dev (owns the xplane_* fields). Copy to lvar_map.yaml.
+#
+# Nothing here is agreed yet. All dataref paths are TODO placeholders — do NOT invent them; the
+# systems dev's naming convention decides. The MSFS-side names below are real, taken from
+# A380_Cockpit_Behavior.xml (PUSH_OVHD_ELEC_COMMERCIAL2, the vertical-slice button).
+
+version: 0
+
+lvars:
+  # MSFS variable name (as written in XML, without the "L:" prefix) -> X-Plane side
+  A32NX_OVHD_ELEC_COMMERCIAL_PB_IS_ON:
+    unit: Bool
+    xplane_dataref: TODO(systems-dev)
+    xplane_type: int            # int | float | double | int_array | float_array
+    writable: true              # the click manipulator writes this state
+    used_by_nodes:              # many nodes -> one variable is valid
+      - PUSH_OVHD_ELEC_COMMERCIAL
+      - PUSH_OVHD_ELEC_COMMERCIAL2
+      - PUSH_OVHD_ELEC_ELMU
+
+  A32NX_ELEC_DC_2_BUS_IS_POWERED:
+    unit: Bool
+    xplane_dataref: TODO(systems-dev)
+    xplane_type: int
+    writable: false
+
+  A32NX_OVHD_INTLT_ANN:         # annunciator light switch: 0 = TEST, 2 = DIM (per template default)
+    unit: number
+    xplane_dataref: TODO(systems-dev)
+    xplane_type: int
+    writable: true
+
+# Pre-computed expressions the systems layer publishes as datarefs (X-Plane animations cannot
+# evaluate expressions). Lamp formula from FBW_Push_Toggle:
+#   lamp_n = ((SEQn_CODE or ANN==0) and SEQn_POWERED and SEQ_POWERED) * dim
+#   dim    = 0.1 if ANN == 2 else 1
+derived:
+  PUSH_OVHD_ELEC_COMMERCIAL2_SEQ2_EMISSIVE:
+    node: PUSH_OVHD_ELEC_COMMERCIAL2
+    kind: lamp                  # drives an ATTR_light_level animation on the lamp mesh
+    # Assembled by hand from the SEQ2_CODE-present branch of the template; SEQ2_POWERED uses its default (1).
+    # Verified 2026-09-19 against A32NX_Interior_Generics.xml line 297 (upstream 0a808f0).
+    # Lamp mesh: PUSH_OVHD_ELEC_COMMERCIAL2_SEQ2 (child of the button node, emissive material).
+    expr_rpn: "(L:A32NX_OVHD_ELEC_COMMERCIAL_PB_IS_ON, Bool) ! (L:A32NX_OVHD_INTLT_ANN) 0 == or 1 and (L:A32NX_ELEC_DC_2_BUS_IS_POWERED, Bool) and (L:A32NX_OVHD_INTLT_ANN, number) 2 == if{ 0.1 } els{ 1 } *"
+    xplane_dataref: TODO(systems-dev)
+    xplane_type: float
+
+# MSFS A: SimVars: command C showed some map to native X-Plane datarefs (e.g. SIM ON GROUND, trim)
+# but others are MSFS system concepts (CIRCUIT SWITCH ON, LIGHT POTENTIOMETER) that need mapping here.
+avars: {}
+
+# Click interactions: commands the systems dev exposes for manipulators.
+commands: {}
