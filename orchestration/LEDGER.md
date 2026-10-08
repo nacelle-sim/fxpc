@@ -11,4 +11,4 @@ One row per task. Statuses and procedure: `PROTOCOL.md`.
 | 003b | Helpful repo: msfs-avionics-mirror (clean room) | brief | gemini-3.1-pro-high | 1 | — | 2026-10-07 | For docs/10 and docs/50. Restricted reads. |
 | 003c | Helpful repo: XPlane2Blender | brief | gemini-3.1-pro-high | 1 | — | 2026-10-07 | For docs/50. |
 | 004 | X-Plane 12.4 SDK and sim changes | brief | gemini-3.1-pro-high | 1 | — | 2026-10-07 | For docs/40. Local SDK 4.3.0 in `xplane-sdk/` plus web release notes for the 12.4.x betas. X-Plane install facts are in the brief. |
-| 005 | A32NX-tree code used by the A380X (`fbw-a32nx/src/systems/fmgc/`, `simbridge-client/`): license + coupling | to brief | — | — | — | 2026-10-07 | Scope gap found by 001 §G / 002. |
+| 005 | A32NX-tree code used by the A380X (fmgc, simbridge-client): license + coupling | running | gemini-3.1-pro-high | 1 | — | 2026-10-07 | Scope gap found by 001 §G / 002. |
