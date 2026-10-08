@@ -1,0 +1,111 @@
+# 60 — Factory plan: a repeatable FBW A380X → X-Plane 12 conversion
+
+Status: **draft 1, 2026-10-07.** The plan for phases 2–4 (`docs/00`). Built on `docs/10` (what may be
+converted), `docs/20` (how the sims differ), `docs/30` (what the A380X contains), `docs/40` (the
+X-Plane SDK) and `docs/50` (tools). Everything here is a plan [inferred] unless it cites a measurement.
+
+## 1. Principles
+
+1. **Re-runnable.** One command turns a pinned upstream commit into an X-Plane aircraft. Fixes go
+   into rules and mapping files, never into generated output.
+2. **License-aware by construction.** Every input file carries its `docs/10` class. EXCLUDED files
+   never enter the pipeline; REIMPLEMENT components come from our own clean-room sources.
+3. **Skip and report, don't fail.** About 40% of behaviour-XML `NODE_ID`s name no node
+   (`docs/archive/01`); the factory records them and carries on.
+4. **Measured coverage.** Every node, animation, template use, variable and file ends in the coverage
+   report as converted / skipped / excluded / unsupported, with a reason. This is the progress metric.
+5. **Verify against X-Plane itself.** Output is checked against the specs and Laminar's own aircraft,
+   and finally in the running sim.
+
+## 2. Pipeline
+
+```
+ pinned FBW commit ─► 1 INGEST ─► 2 CLASSIFY ─► 3 NORMALISE ─► 4 CONVERT (per subsystem) ─► 5 ASSEMBLE ─► 6 VALIDATE
+                      (read-only)  (docs/10)     (scene model,   models · behaviour · systems   (.acf, objects,   (static checks,
+                                                  mapping spec)  · displays · sound · textures  plugin, sounds)   sim + Web API)
+```
+
+| Stage | Does | Inputs | Outputs | Automatable? |
+|---|---|---|---|---|
+| **1. Ingest** | Record the upstream and large-files SHAs; join the split cockpit `.bin` into a work copy **outside** the clone; list every file with size and hash | `fbw-aircraft/` at a pinned tag/SHA | `work/manifest.json` | Fully |
+| **2. Classify** | Tag every file with its `docs/10` class from rules (path globs, header patterns such as `Copyright (c) Microsoft Corporation`, the msfs-sdk import list) | manifest; `docs/10` as rules | `work/classes.json`; a report of unclassified files | Fully, with **human review of anything new** |
+| **3. Normalise** | Decode glTF into a neutral scene model (MSFS vertex packing, hierarchy, keyframes); parse behaviour XML into one config record per `UseTemplate` (never expanding ASOBO templates); build the **mapping spec** (L:var / A:var / O:var → datarefs, clicks → commands) | glTF, XML, `sound.xml`, `panel.cfg` | scene model, template records, `map/mapping.yaml` | Fully for the decoding; the **mapping spec is curated** (names chosen once) |
+| **4a. Models** | Scene model → OBJ8: axis/UV flip, bake static transforms, split by texture set, LODs, triangle budget | scene model | `out/objects/*.obj` | Fully, after the route decision (§4) |
+| **4b. Behaviour** | One translation rule per FBW template (148 templates; the most used first) → `ANIM_*`, manipulators on invisible click zones, `ATTR_light_level` | template records, mapping spec | animation and manipulator sections; derived-dataref list | Rules written by hand once, then applied automatically |
+| **4c. Systems** | Rust core compiled natively behind a new XPLM bridge; C++ control laws behind a new `FlyByWireInterface` on XPLM; PORTABLE TypeScript ported; derived datarefs (lamp formulas etc.) computed in the plugin | `systems`, `a380_systems`, `fbw_a380/src/model`, mapping spec | `out/plugins/fxpc/*.xpl` | Build automated; the bridges and ports are **human-written code** |
+| **4d. Displays** | Clean-room PFD, ND, EWD, SD, MFD, FCU, … on avionics devices + Panel Graphics; EFB in CEF | real-aircraft references (not FBW display code) | display code inside the plugin or XLua 2 | **Human work**; the factory only packages it |
+| **4e. Textures** | KTX2 → PNG/DDS; MSFS channels → X-Plane 12 PBR (albedo, normal, `material_gloss`); size budget | KTX2 + JSON sidecars | `out/textures/` | Fully, once a transcoder and the channel layout are verified |
+| **4f. Sound** | The 416 `WwiseEvent` names and triggers become the FMOD event list; new sounds | `sound.xml` | event list → FMOD project | List automated; **sounds are new content** |
+| **5. Assemble** | `.acf` (from a hand-built Plane Maker base, with object attachments generated), folder layout, `NOTICE.md`, `CREDITS.md` | everything above | `out/FXPC_A380X/` | Attachments and layout automated; the **flight model is hand-tuned** |
+| **6. Validate** | Static: OBJ8 lint, golden files, coverage report. Live: load in X-Plane 12, set datarefs and fire commands through the Web API (datarefs and commands since 12.1.1; flight setup `/api/v3/flight` since 12.4.0, `docs/40`), check results | built aircraft | validation report | Mostly automated, plus flying by hand |
+
+## 3. The translation table (behaviour)
+
+The core idea from the old design (`docs/archive/02-conversion-design.md`) survives. Each FBW
+template is a **configuration record**, and each gets one rule:
+
+| FBW template (uses) | X-Plane output |
+|---|---|
+| `FBW_Push_Toggle` (91) | translate animation on the button node keyed to its state dataref; `ATTR_manip_command` on an invisible zone; two derived lamp datarefs → `ATTR_light_level` on the `_SEQ1`/`_SEQ2` meshes |
+| `FBW_Covered_Push_Toggle` (48) | the same plus the guard's rotate animation and its own command |
+| `FBW_Push_Held` (27) | momentary command (begin/end) |
+| `FBW_Stepless_Potentiometer` (23) | rotate animation + axis or knob manipulator |
+| `FBW_Anim_Interactions` (42) | dispatch on `ANIM_TYPE` (knob, korry button, …) |
+| `ASOBO_LIGHTING_*_Emissive_Template` (65 + 19 + …) | `ATTR_light_level` from the panel-lighting datarefs |
+| …down the histogram (148 FBW + 49 ASOBO templates, report 002 Q7) | |
+
+Counts are from report 002 Q7 [measured]. Buttons that feed instruments (MCDU, KCCU, keyboards, RMP:
+about 270 uses, `docs/archive/01`) wait for the display work.
+
+## 4. Decisions still open, and the phase-2 test that settles each
+
+| Decision | Options | Test (phase 2) | Owner |
+|---|---|---|---|
+| glTF → OBJ8 route | A: direct Python writer; B: Blender + XPlane2Blender via `bpy` | Import the cockpit LOD00 (joined `.bin`) with Blender's stock importer and with Asobo's add-on; hand-build one button and diff its OBJ8 against a direct writer's (`docs/50` §5) | Yosh + Claude |
+| Click zones | invisible zones in one interior object, or clicks on visible geometry | Does a manipulator on `ATTR_draw_disable` geometry register clicks? | Yosh (in the sim) |
+| Display tech | Panel Graphics (C/C++ or XLua 2) vs other | One avionics device drawing a test pattern with Panel Graphics, in 12.4.4-b4 | Claude writes it, Yosh runs it |
+| EFB host | CEF window, or CEF on a cockpit screen if possible | One CEF window loading FBW's built flyPad shell with a stub bridge | Claude + Yosh |
+| Systems bridge | Rust `cdylib` plugin over the XPLM C API | Load `systems` natively, step it, publish 10 datarefs | Claude + Yosh |
+| Texture tools | KTX-Software (`ktx`), `basisu`, … (none installed) | Transcode one cockpit texture and check the channels | Yosh approves the install |
+| Plugin language for glue | C/C++/Rust vs XLua 2.0 | Decided after the two tests above | Claude |
+
+## 5. Milestones
+
+| # | Milestone | Done when |
+|---|---|---|
+| M0 | Phase 1 complete | `docs/00` definition of done met, Yosh signs off |
+| M1 | Proving tests | Every row of §4 has a recorded result |
+| M2 | One button end to end | `PUSH_OVHD_ELEC_COMMERCIAL2` moves, lights and clicks in X-Plane, from the factory (`docs/archive/01` has its full description) |
+| M3 | One panel | The ELEC overhead panel converts with no per-node special cases; coverage report clean |
+| M4 | Systems alive | The Rust core runs in X-Plane and drives the panel's lamps |
+| M5 | Cockpit | All cockpit objects, textures and interactions; first displays |
+| M6 | Flyable | `.acf` tuned; fly-by-wire laws driving surfaces; exterior and cabin |
+| M7 | Release candidate | Sounds, EFB, FMS; licensing review; NOTICE and CREDITS final |
+
+## 6. Re-ingesting upstream releases
+
+- Pin a **tag or SHA** for both repos (`docs/sources.md`); never track a moving branch.
+- To update: fetch the new pin into a fresh clone; run stages 1–2 and **diff the classification**
+  (new files, changed headers, new msfs-sdk imports). A human reviews any change before conversion.
+- Rerun the factory; compare coverage reports old vs new. Hand-written parts (bridges, displays,
+  `.acf` tuning) are reviewed against the upstream diff of the code they mirror.
+- The A380X depends on the A32NX tree (`@fmgc/*`), so A32NX changes count as A380X changes
+  (`docs/30` §3).
+
+## 7. Risks
+
+| Risk | Effect | Mitigation |
+|---|---|---|
+| Displays are the largest job, on a **beta** API with no public headers | schedule; API churn | Prove Panel Graphics early (M1); keep the display code behind our own thin layer |
+| Licensing ambiguity (msfs-sdk MIT vs MIT+clause; Working Title files) | rework if a class changes | Conservative defaults; classification is data, so a change is a re-run (§2 stage 2) |
+| Flight model quality | the aircraft flies wrong | Real-aircraft data; FBW's tables as reference; dedicated tuning milestone (M6) |
+| Triangle and texture budget (2.87M triangles, 5 GB textures) | frame rate, VRAM | Budgets in stage 4a/4e; LOD strategy decided in M3 |
+| Silent OBJ8 errors (sticky attributes) | renders subtly wrong | Golden files; diff against Laminar objects; conservative output |
+| Upstream churn | merge pain | Pinned SHAs; classification diff; coverage diff (§6) |
+| agy reliability (permission denials) | slower research | Auto-resume (`orchestration/run.sh`); Claude verifies every citation |
+
+## 8. Hand-off
+
+The outside systems developer has ported the ISIS (`docs/00`). When FXPC's results are complete, the
+hand-off package is the factory itself, its mapping spec (datarefs and commands), and the coverage
+reports, so their systems work and ours meet at the same dataref and command names.

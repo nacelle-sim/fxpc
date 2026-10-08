@@ -58,7 +58,7 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 | `docs/30-fbw-a380x-inventory.md` | Draft 1 |
 | `docs/40-xplane-12.4-sdk.md` | Draft 1 (briefs 004, 006) |
 | `docs/50-tooling-survey.md` | Draft 1 (briefs 003a–c) |
-| `docs/60-factory-plan.md` | Last |
+| `docs/60-factory-plan.md` | Draft 1 |
 | `docs/sources.md` | Every external repo and doc: URL, SHA or version, license |
 | `docs/archive/` | Pre-revamp docs. Their plans are superseded; their [measured] facts still hold (see its README) |
 

@@ -33,6 +33,12 @@ row when a pin changes, and keep the old pin in git history. Unless noted, rows 
 | OBJ8 file format specification | https://developer.x-plane.com/article/obj8-file-format-specification/ | 2026-09-20 | `docs/archive/04-xplane-target.md` | Laminar Research developer docs |
 | Manipulators | https://developer.x-plane.com/article/manipulators/ | 2026-09-20 | `docs/archive/04-xplane-target.md` | |
 | The X-Plane 12 material model | https://developer.x-plane.com/article/the-x-plane-12-material-model/ | 2026-09-20 | `docs/archive/04-xplane-target.md` | |
+| X-Plane 12.4.4 release notes (SDK 440 beta, CEF, Panel Graphics, XLua 2.0) | https://www.x-plane.com/kb/x-plane-12-4-4-release-notes/ | 2026-10-07 | docs/40, report 004 | Checked by Claude (`curl`) |
+| "What's new in 12.4.4? The SDK Update" (Laminar blog) | https://www.x-plane.com/2026/09/whats-new-in-12-4-4-the-sdk-update/ | 2026-10-07 | docs/40 | Checked by Claude |
+| X-Plane Web API | https://developer.x-plane.com/article/x-plane-web-api/ | 2026-10-07 | docs/40, docs/60 | via report 004 |
+| Plane Maker Manual (ships with X-Plane) | `/mnt/data/X-Plane 12/Instructions/Plane Maker Manual.html` | 2026-10-07 | docs/20, docs/50 | X-Plane 12.4.4-b4 install |
+| Laminar test plugins (SDK 440 usage examples) | `/mnt/data/X-Plane 12/Resources/test_plugins/` (copy in `xplane-sdk/xp1244b4-test_plugins/`, gitignored) | 2026-10-07 | docs/40, report 006 | Laminar's files; not committed |
+| Laminar Airbus A330-300 (reference aircraft) | `/mnt/data/X-Plane 12/Aircraft/Laminar Research/Airbus A330-300/` | 2026-09-20 and 2026-10-07 | docs/20, archive/04, report 008 | X-Plane 12.4.4-b4 |
 | MSFS avionics framework docs (2024) | https://microsoft.github.io/msfs-avionics-mirror/2024/ | not yet | brief 003b | Table of contents only (clean room) |
 | Microsoft "Game Content Usage Rules" | TODO: find the official URL for `docs/10` | — | `fbw-aircraft/README.md:119` | Named by FBW's README; text not yet read |
 

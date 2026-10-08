@@ -60,7 +60,7 @@ All of these exist, are reviewed by Yosh, and cite their sources:
 | `docs/30-fbw-a380x-inventory.md` | what the A380X consists of, with license class and X-Plane strategy per component | draft 1 |
 | `docs/40-xplane-12.4-sdk.md` | what the SDK offers, versions, beta-only features | draft 1 |
 | `docs/50-tooling-survey.md` | tools, fit, tests | draft 1 |
-| `docs/60-factory-plan.md` | the conversion pipeline, milestones, risks, upstream re-ingest | to write last |
+| `docs/60-factory-plan.md` | the conversion pipeline, milestones, risks, upstream re-ingest | draft 1 |
 | `docs/sources.md` | every source pinned | current |
 
 Plus: every brief behind these docs is accepted in `orchestration/LEDGER.md`.
