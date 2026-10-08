@@ -20,3 +20,7 @@
 1. Create the report first and update it after each question, so a late denial keeps partial results.
 2. No `xargs`, loops, `$(…)`, heredocs, redirection or scripts; use rg's own options or separate
    commands. The run prompt now lists these limits explicitly.
+
+## Revision 2 (run 2026-10-07 ~22:00)
+
+**Verdict: rework.** Partial report (54 lines); then `rg … | sed 's/…/' | …` was denied (conversation `966ed6ab-5bbf-45d6-9e9c-9c3985606b15`, 54 s, 50,970 tokens). Plain `sed` is not allow-listed (only `sed -n`). Fixed in PROTOCOL rule 15 and the run prompt.

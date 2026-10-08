@@ -28,3 +28,7 @@ Measured 2026-10-07 with `rg --no-ignore`:
   SDv2 26, popup 1, BAT 0, EFB 1, ISISlegacy 0, OITlegacy 2, RTPI 0, SD 0.
 - `msfs` (msfs-rs) is a dependency only of `systems_wasm` (`Cargo.toml:13`) and
   `a380_systems_wasm` (`Cargo.toml:16`), not of `systems` or `a380_systems`.
+
+## Revision 2 (run 2026-10-07 ~22:00)
+
+**Verdict: rework.** Partial report (54 lines); then `rg -h … | sed 's/…/' | …` was denied (conversation `b3e97bba-ba4e-4b0b-8728-89b13b95300d`, 69 s, 80,938 tokens). Plain `sed` is not allow-listed, and `rg -h` prints help in this rg version. Fixed in PROTOCOL rule 15 and the run prompt.
