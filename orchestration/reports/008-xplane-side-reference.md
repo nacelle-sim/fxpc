@@ -56,6 +56,59 @@ The A330 uses the following airfoils (from `A330.acf` `_afl_file_*` keys):
 There are 814 entries under `sim/operation/failures/` in `DataRefs.txt` (e.g. `sim/operation/failures/rel_conlock`, `sim/operation/failures/rel_door_open`, `sim/operation/failures/rel_ex_power_on`, `sim/operation/failures/rel_pass_o2_on`, `sim/operation/failures/rel_fuelcap`).
 The Plane Maker Manual discusses how the aircraft *responds* to a failure (e.g. maximum throttle with an engine out, gear behavior on hydraulic failure) but does not describe the list of failures themselves.
 ## 7. Navigation data
+- **Resources/default data/**: Contains directories like `CIFP/` (15,911 files) and `airspaces/`, and files like `earth_nav.dat`, `earth_awy.dat`, `earth_fix.dat`.
+- **Custom Data/**: Contains `CIFP/` (14,965 files) and equivalent `earth_*.dat` files overriding defaults.
+- **Source**: `Custom Data/Readme.txt` states that you can get the `FAACIFP18` file from the FAA website. (Note: `Instructions/X-Plane FMS Manual.pdf` could not be searched directly due to binary file rules).
 ## 8. Objects
+- **.acf attachment**: Attached objects use `_obja` keys. They specify the file (`_obja/0/_v10_att_file_stl A330_main_gear.obj`), position (`_v10_att_x_acf_prt_ref`, `y`, `z`), and rendering flags (`_obj_flags`) (`Aircraft/Laminar Research/Airbus A330-300/A330.acf`).
+- **Manual on Cockpit**: "A cockpit object is a 3-d object (OBJ file) that is used to create a 3-d simulation of an entire real airplane cockpit." (`Instructions/Plane Maker Manual.html:2452`). It can use `[ACF file name]_cockpit.obj` or be attached in Misc Objects.
+- **Manual on Misc Objects**: "Miscellaneous objects (all OBJ files which are not [ACF file name]_cockpit.obj) must be stored in your aircraft directory, in a subdirectory called “objects.”" (`Instructions/Plane Maker Manual.html:3313`).
 ## Commands used
+```bash
+rg -c '^P ' "Aircraft/Laminar Research/Airbus A330-300/A330.acf"
+rg -o '^P [^/ ]+' "Aircraft/Laminar Research/Airbus A330-300/A330.acf" | sort | uniq -c | sort -rn | head -n 25
+head -n 5 "Aircraft/Laminar Research/Airbus A330-300/A330.acf"
+rg '^P acf' "Aircraft/Laminar Research/Airbus A330-300/A330.acf" | head -n 10
+rg '^P _wing' "Aircraft/Laminar Research/Airbus A330-300/A330.acf" | head -n 10
+rg -n -i '<h[1-3]' "Instructions/Plane Maker Manual.html" | head -n 30
+sed -n '763,780p' "Instructions/Plane Maker Manual.html"
+rg -n -i 'blade' "Instructions/Plane Maker Manual.html" | head -n 10
+rg -n -i 'element' "Instructions/Plane Maker Manual.html" | head -n 10
+sed -n '1205,1220p' "Instructions/Plane Maker Manual.html"
+rg -i 'blade element' "Instructions/Plane Maker Manual.html"
+rg -n -i 'element' "Instructions/Plane Maker Manual.html" | grep -v 'refresh_toc_element' | grep -v 'list elements' | head -n 20
+rg -n -i 'compute|calculate' "Instructions/Plane Maker Manual.html" | head -n 10
+rg '^P _engn' "Aircraft/Laminar Research/Airbus A330-300/A330.acf" | head -n 20
+rg -c '^P _engn/[0-9]+/_type' "Aircraft/Laminar Research/Airbus A330-300/A330.acf"
+rg -i 'fuel_flow|tsfc|bsfc|ff' "Aircraft/Laminar Research/Airbus A330-300/A330.acf" | head -n 20
+rg -i 'sfc' "Aircraft/Laminar Research/Airbus A330-300/A330.acf"
+rg -i 'elec|hydr|bus' "Aircraft/Laminar Research/Airbus A330-300/A330.acf" | head -n 10
+ls -laR "Aircraft/Laminar Research/Airbus A330-300/plugins/" | grep -E '^[-d]'
+cat "Aircraft/Laminar Research/Airbus A330-300/A330_config.txt"
+ls -1 "Aircraft/Laminar Research/Airbus A330-300/plugins/xlua/scripts/" | head -n 20
+rg '^P acf/_elec' "Aircraft/Laminar Research/Airbus A330-300/A330.acf" | head -n 20
+rg -i '_bus' "Aircraft/Laminar Research/Airbus A330-300/A330.acf" | head -n 10
+rg -i 'hydr' "Aircraft/Laminar Research/Airbus A330-300/A330.acf" | head -n 10
+ls -lh "Aircraft/Laminar Research/Airbus A330-300/fmod/"
+head -n 20 "Aircraft/Laminar Research/Airbus A330-300/fmod/A330.snd"
+grep -A 2 -m 1 'EVENT' "Aircraft/Laminar Research/Airbus A330-300/fmod/A330.snd"
+grep -B 2 -A 3 -m 1 'EVENT_START_COND' "Aircraft/Laminar Research/Airbus A330-300/fmod/A330.snd"
+rg -n -i 'sound' "Instructions/Plane Maker Manual.html" | head -n 10
+rg 'sim/operation/failures/' "Resources/plugins/DataRefs.txt" | wc -l
+rg 'sim/operation/failures/' "Resources/plugins/DataRefs.txt" | grep -v 'REPLACED' | head -n 5
+rg 'sim/operation/failures/rel_' "Resources/plugins/DataRefs.txt" | head -n 5
+rg -n -i 'failure' "Instructions/Plane Maker Manual.html" | head -n 10
+ls -l "Resources/default data/"
+ls -l "Custom Data/"
+ls "Resources/default data/CIFP" | wc -l
+ls "Custom Data/CIFP" | wc -l
+ls -1 "Instructions" | grep -i 'FMS'
+cat "Instructions/FMS files in X-Plane.rtf" | head -n 30
+cat "Custom Data/Readme.txt"
+rg -i -n 'custom data' "Instructions/Plane Maker Manual.html" | head -n 5
+rg '^P _obja/0/' "Aircraft/Laminar Research/Airbus A330-300/A330.acf" | head -n 10
+rg -i -n 'cockpit object|misc object' "Instructions/Plane Maker Manual.html" | head -n 10
+```
 ## Could not do / open issues
+- Did not read `Instructions/X-Plane FMS Manual.pdf` as it is a binary file and headless environment rules strictly forbid parsing it. Extracted Nav Data origin from `Custom Data/Readme.txt`.
+- Some searches (like specific phrase 'blade element theory' or Navigraph) did not yield direct results in the searched HTML manuals. Validated findings from surrounding texts.

@@ -42,7 +42,7 @@ Source: report 003c §6, corrected in review.
 | 4 | Group into a collection or parent to an empty | **Correct** | Both collections and objects can be export roots (`xplane_props.py:1945,2180`). |
 | 5 | Mark the collection/object as exportable and name the .obj | **Correct** | `is_exportable_collection` / `isExportableRoot` and `layer.name` (`xplane_props.py:1262,1945,2180`). |
 | 6 | Export as OBJ8 | **Correct** | `bpy.ops.export.xplane_obj`. |
-| 7 | "Attach the .obj via Plane Maker (under misc objects)" | **Not verified** | Objects are attached in Plane Maker and stored as `_obja` entries in the `.acf` [measured, A330]. The menu name was not checked. Clicks only work in the one interior cockpit object (`docs/archive/04-xplane-target.md:66-75`). |
+| 7 | "Attach the .obj via Plane Maker (under misc objects)" | **Mostly correct** | "Miscellaneous objects" are OBJs stored in the aircraft's `objects/` folder and attached in Plane Maker (`Instructions/Plane Maker Manual.html:3313`); they are stored as `_obja` entries in the `.acf` (560 keys in the A330, report 008). The **cockpit** object is either `<ACF name>_cockpit.obj` or a misc object flagged as the cockpit (`:2452`). Clicks only work in that one interior cockpit object (`docs/archive/04-xplane-target.md:66-75`). |
 | 8 | "XPlane2Blender: X-Plane → Blender" | **Wrong** | It exports Blender → X-Plane. It has no importer in this clone; an experimental importer appeared in a 4.2.0 alpha (`README.md:7`). |
 
 ## 4. Not yet surveyed (candidate briefs)
