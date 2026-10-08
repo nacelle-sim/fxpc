@@ -237,6 +237,11 @@ def cmd_assemble(args):
     assemble(args.out, XPLANE, [p.name for p in parts if p.interior], _eye_point(up), OVERLAYS)
 
 
+def cmd_variant(args):
+    from .variants import build
+    build(args.out, args.kind)
+
+
 def cmd_check(args):
     from .check import run
     ok, _ = run(args.out, XPLANE)
@@ -257,7 +262,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="fxpc", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("build", "ingest", "classify", "models", "preview", "assemble", "check"):
+    for name in ("build", "ingest", "classify", "models", "preview", "assemble", "check", "variant"):
         sp = sub.add_parser(name)
         sp.add_argument("--upstream", help="FBW aircraft checkout (default: $FBW_UPSTREAM or ./fbw-aircraft)")
         sp.add_argument("--out", default=str(REPO / "out"))
@@ -270,9 +275,12 @@ def main(argv=None):
             sp.add_argument("--only-nodes", help="apply behaviour rules to these NODE_IDs only (comma-separated)")
         if name == "build":
             sp.add_argument("--no-preview", action="store_true")
+        if name == "variant":
+            sp.add_argument("kind", choices=["nomat", "nrmkeep"])
     args = ap.parse_args(argv)
     return {"build": cmd_build, "ingest": cmd_ingest, "classify": cmd_classify, "models": cmd_models,
-            "preview": cmd_preview, "assemble": cmd_assemble, "check": cmd_check}[args.cmd](args)
+            "preview": cmd_preview, "assemble": cmd_assemble, "check": cmd_check,
+            "variant": cmd_variant}[args.cmd](args)
 
 
 if __name__ == "__main__":
