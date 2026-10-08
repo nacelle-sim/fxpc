@@ -56,7 +56,7 @@ All of these exist, are reviewed by Yosh, and cite their sources:
 |---|---|---|
 | `docs/00-charter.md` | this file | v1 |
 | `docs/10-licensing-audit.md` + `NOTICE.md`, `CREDITS.md` | every component classified; obligations; open questions | draft 1 |
-| `docs/20-msfs-vs-xplane.md` | subsystem-by-subsystem comparison and difficulty | to write |
+| `docs/20-msfs-vs-xplane.md` | subsystem-by-subsystem comparison and difficulty | draft 1 |
 | `docs/30-fbw-a380x-inventory.md` | what the A380X consists of, with license class and X-Plane strategy per component | draft 1 |
 | `docs/40-xplane-12.4-sdk.md` | what the SDK offers, versions, beta-only features | draft 1 |
 | `docs/50-tooling-survey.md` | tools, fit, tests | draft 1 |
