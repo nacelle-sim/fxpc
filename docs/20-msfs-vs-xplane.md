@@ -49,7 +49,7 @@ Tags: **[measured]**, **[sourced]**, **[inferred]**, **[unverified]**. Difficult
 - **X-Plane:** typed **datarefs** (5,688 built in) and **commands** (3,165 built in). Plugins create
   their own of both (`XPLMRegisterDataAccessor`, `XPLMRegisterCommandHandler`) [measured, `docs/40`].
   Cockpit clicks are bound to commands: 604 of the 834 manipulators across the A330's cockpit objects are
-  `ATTR_manip_command` (`docs/archive/04-xplane-target.md:76-82`).
+  `ATTR_manip_command` (`docs/archive/04-xplane-target.md:79-82`).
 - **Implication:** a single **mapping spec** (the old `lvar_map` idea, now internal): L:var → an FXPC
   dataref; A:var → an X-Plane dataref where one exists, otherwise plugin-computed; every click → a
   command. Many nodes can share one variable (`docs/archive/01`).
