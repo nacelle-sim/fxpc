@@ -12,4 +12,4 @@ One row per task. Statuses and procedure: `PROTOCOL.md`.
 | 003c | Helpful repo: XPlane2Blender | **accepted** | gemini-3.1-pro-high | 1 | — | 2026-10-07 | For docs/50. |
 | 004 | X-Plane 12.4 SDK and sim changes | **accepted** | gemini-3.1-pro-high | 1 | — | 2026-10-07 | For docs/40. Local SDK 4.3.0 in `xplane-sdk/` plus web release notes for the 12.4.x betas. X-Plane install facts are in the brief. |
 | 005 | A32NX-tree code used by the A380X (fmgc, simbridge-client): license + coupling | **accepted** | gemini-3.1-pro-high | 1 | r1 `88bb1829-d12d-4a2a-bf59-10e823a1aa6c` | 2026-10-07 | agy denied on a redirect after 40 s; Claude measured it (small tree). |
-| 006 | X-Plane 12.4.4 test plugins: new SDK APIs (Panel Graphics, CEF, ImGui, XLua 2) | running | gemini-3.1-pro-high | 1 | — | 2026-10-07 | For docs/40. Input: copy of X-Plane Resources/test_plugins in xplane-sdk/. |
+| 006 | X-Plane 12.4.4 test plugins: new SDK APIs (Panel Graphics, CEF, ImGui, XLua 2) | **accepted** | gemini-3.1-pro-high | 1 | r1 `72793c9a-20ed-472a-ae30-4b09bfc91e29` (+ resume) | 2026-10-07 | For docs/40. Input: copy of X-Plane Resources/test_plugins in xplane-sdk/. |
