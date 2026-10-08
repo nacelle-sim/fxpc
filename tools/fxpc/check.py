@@ -19,6 +19,8 @@ when all of them pass.
                  for (within 5 cm) — an end-to-end test of glue, keyframes, pivots and axes
   lod-policy     no aircraft object has more than one ATTR_LOD (Laminar practice; sim run 3)
   coverage       models report exists; LOD0 triangles out >= 99% of in for every part
+  extensions     every glTF extension in the converted models is handled in code or acknowledged in
+                 overlays/models.toml [extensions.acknowledged] with what is lost
 """
 import json
 import math
@@ -387,8 +389,18 @@ def run(out, xplane, log=print):
                + (f"; missing airfoils: {no_afl}" if no_afl else "")
                + ("; Airbus FMGS logic without an MCDU device (X-Plane will refuse to load)" if not mcdu else ""))
 
-    # coverage
+    # extensions
     rep = Path(out) / "reports/models.json"
+    if rep.exists():
+        import tomllib
+        ack = tomllib.loads((Path(__file__).resolve().parents[2] / "overlays/models.toml").read_text()) \
+            .get("extensions", {}).get("acknowledged", {})
+        seen = {e for r in json.loads(rep.read_text()) for e in r.get("extensions", [])}
+        unack = sorted(seen - set(ack))
+        result("extensions", not unack, f"{len(seen)} unhandled-by-code extensions, all acknowledged"
+               if not unack else f"not handled or acknowledged: {unack}")
+
+    # coverage
     if rep.exists():
         recs = json.loads(rep.read_text())
         low = [r["part"] for r in recs if r.get("triangles_in") and r["triangles_out"] < 0.99 * r["triangles_in"]

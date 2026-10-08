@@ -49,3 +49,56 @@ FBW_Push_Toggle = ["*"]
 
 [behaviour.exterior]
 ASOBO_GT_Anim = ["l_b_gear", "r_b_gear", "l_w_gear", "r_w_gear", "c_gear"]
+
+[[skip]]
+material_extension = "ASOBO_material_environment_occluder"
+reason = "MSFS environment occluder: invisible 7 x 55 m box keeping rain/outside light out of the cabin (sim run 4: drawn as black slabs cutting through the cockpit)"
+
+[[skip]]
+material = "COLLISION"
+reason = "MSFS collision proxy (ASOBO_tags Collision, no visual role)"
+
+# Material overrides: applied before conversion. Display render targets (MSFS draws instruments into
+# them) are drawn as switched-off black screens until the display lane exists (docs/60 §4d).
+[[override]]
+material = "SCREEN_*"
+color = [0.005, 0.005, 0.005, 1.0]
+blend = "opaque"
+reason = "display render target: drawn as an unpowered screen until displays exist"
+
+[[override]]
+material = "RTPI"
+color = [0.005, 0.005, 0.005, 1.0]
+blend = "opaque"
+reason = "display render target"
+
+[[override]]
+material = "CLOCK"
+color = [0.005, 0.005, 0.005, 1.0]
+blend = "opaque"
+reason = "display render target"
+
+[[override]]
+material = "BAT"
+color = [0.005, 0.005, 0.005, 1.0]
+blend = "opaque"
+reason = "display render target"
+
+[[override]]
+material = "FCU"
+color = [0.005, 0.005, 0.005, 1.0]
+blend = "opaque"
+reason = "display render target"
+
+# Every glTF extension must be handled in code or acknowledged here with what is lost; `fxpc check`
+# fails on any other (sim run 4: an unhandled occluder extension drew a 55 m box through the aircraft).
+[extensions.acknowledged]
+ASOBO_material_detail_map = "detail textures (tiling micro-detail) not converted yet: some fine surface detail is lost"
+ASOBO_material_glass_v2 = "MSFS glass shader; transparency comes from baseColorFactor alpha, which is baked into the albedo"
+ASOBO_material_pearlescent = "display-coating sheen on screen glass; ignored"
+ASOBO_material_rain_options = "MSFS rain-on-glass parameters; X-Plane 12 draws rain itself [inferred]"
+ASOBO_material_shadow_options = "noCastShadow on display glass; not mapped (X-Plane shadows glass by default)"
+ASOBO_material_windshield_v3 = "MSFS rain/wiper overlay layer; materials skipped by rule"
+ASOBO_material_environment_occluder = "invisible occluder; materials skipped by rule"
+ASOBO_material_disable_motion_blur = "MSFS motion-blur hint; X-Plane has none"
+ASOBO_tags = "Collision tags: screens drawn via overrides, the COLLISION proxy skipped by rule"

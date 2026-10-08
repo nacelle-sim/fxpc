@@ -86,9 +86,15 @@ def convert(ref, out_dir, *, max_size=4096, normal_green="keep", force=False):
         else:
             img = Image.fromarray(rgba[..., :3], "RGB")
     elif ref.kind == "NRM":
+        # X-Plane rebuilds z = sqrt(1 - x^2 - y^2); FBW maps have 0-11% of pixels with x^2 + y^2 > 1
+        # [measured], which MSFS clamps. Scale those back inside the unit circle.
+        xy = rgba[..., :2].astype(np.float32) / 127.5 - 1.0
+        r2 = (xy ** 2).sum(axis=-1, keepdims=True)
+        xy = np.where(r2 > 0.998, xy * (np.sqrt(0.998 / np.maximum(r2, 1e-9))), xy)
+        enc = np.clip(np.round((xy + 1.0) * 127.5), 0, 255).astype(np.uint8)
         rgb = np.zeros(rgba.shape[:2] + (3,), np.uint8)
-        rgb[..., 0] = rgba[..., 0]
-        rgb[..., 1] = 255 - rgba[..., 1] if normal_green == "flip" else rgba[..., 1]
+        rgb[..., 0] = enc[..., 0]
+        rgb[..., 1] = 255 - enc[..., 1] if normal_green == "flip" else enc[..., 1]
         img = Image.fromarray(rgb, "RGB")
     elif ref.kind == "LIT":
         # emissive (sRGB) x emissiveFactor (linear), clamped; X-Plane scales it with ATTR_light_level

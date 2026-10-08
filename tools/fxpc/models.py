@@ -34,6 +34,7 @@ class Rules:
     def __init__(self, data):
         self.data = data
         self.skips = data.get("skip", [])
+        self.overrides = data.get("override", [])
         tex = data.get("textures", {})
         self.max_size = int(tex.get("max_size", 4096))
         self.normal_green = tex.get("normal_green", "keep")
@@ -94,8 +95,14 @@ def _image_uri(g, tex_info):
 class MaterialPlan:
     """How one glTF material becomes OBJ8 state and a texture set."""
 
-    def __init__(self, g, idx, find):
+    def __init__(self, g, idx, find, overrides=()):
         m = g["materials"][idx] if idx >= 0 else {}
+        for ov in overrides:
+            if fnmatch.fnmatchcase(m.get("name", ""), ov["material"]):
+                m = {"name": m.get("name"), "alphaMode": {"opaque": "OPAQUE", "mask": "MASK",
+                                                          "blend": "BLEND"}[ov.get("blend", "opaque")],
+                     "pbrMetallicRoughness": {"baseColorFactor": list(ov["color"])}}
+                break
         self.name = m.get("name", "(default)")
         pbr = m.get("pbrMetallicRoughness", {})
         exts = m.get("extensions", {})
@@ -276,7 +283,7 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
         scene = reader.scene()
         g = reader.gltf
         if scene.unknown_extensions:
-            rec["notes"].append(f"LOD{li}: unhandled glTF extensions: {scene.unknown_extensions}")
+            rec.setdefault("extensions", set()).update(scene.unknown_extensions)
         find = TextureFinder(up, lod.rel, gate)
         plans = {}
         parent = _parents(g)
@@ -317,7 +324,7 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                     rec["skipped"][reason]["triangles"] += ntri
                 continue
             if prim.material not in plans:
-                plans[prim.material] = MaterialPlan(g, prim.material, find)
+                plans[prim.material] = MaterialPlan(g, prim.material, find, rules.overrides)
             plan = plans[prim.material]
             chain = _chain(parent, prim.node)
             anims = [op for a in chain for op in ops_by_node.get(a, [])]
@@ -429,6 +436,7 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
         rec["objects"].append({"file": f"{stem}.obj", **stats, "textures": [click], "role": "click"})
         log(f"  {stem}.obj: {stats['batches']} click zones")
     rec["skipped"] = dict(rec["skipped"])
+    rec["extensions"] = sorted(rec.get("extensions", set()))
     return rec
 
 
