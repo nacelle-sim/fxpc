@@ -55,8 +55,8 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 | `docs/00-charter.md` | v1: scope, solo setup, phases, definition of done |
 | `docs/10-licensing-audit.md`, plus `NOTICE.md` and `CREDITS.md` drafts | Draft 1 |
 | `docs/20-msfs-vs-xplane.md` | To write (unblocked: 001–002 accepted) |
-| `docs/30-fbw-a380x-inventory.md` | After doc 10 |
-| `docs/40-xplane-12.4-sdk.md` | From brief 004 |
+| `docs/30-fbw-a380x-inventory.md` | Draft 1 |
+| `docs/40-xplane-12.4-sdk.md` | Draft 1 (briefs 004, 006) |
 | `docs/50-tooling-survey.md` | Draft 1 (briefs 003a–c) |
 | `docs/60-factory-plan.md` | Last |
 | `docs/sources.md` | Every external repo and doc: URL, SHA or version, license |
