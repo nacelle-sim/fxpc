@@ -15,8 +15,13 @@ A380X glTF files. Facts with citations. A fit verdict is allowed but must be mar
 
 ## Inputs
 
-- `helpful-repos/msfs2blend/`: the whole repo (`io_msfs_gltf.py`, `README.md`, `LICENSE`), plus
-  its history and tags through read-only git commands.
+- `helpful-repos/msfs2blend/`: the whole repo (`io_msfs_gltf.py`, `README.md`, `LICENSE`).
+- Git facts recorded by Claude on 2026-10-07 (agy runs no git; cite these as "brief 003a"):
+  - HEAD `296246a5158766a2f85277c43d87dde35400a36e` (2022-07-10, "Update README.md"); `git describe`
+    gives `v0.4-1-g296246a`;
+  - 67 commits, first 2020-09-02, last 2022-07-10, none since 2024-10-07 (full clone, not shallow);
+  - tags: v0.1.1 (2020-09-03), v0.2 (2020-09-15), v0.3 (2021-08-03), v0.4(exp) and v0.4 (both
+    2022-07-10).
 - For comparison only: `docs/archive/01-upstream-findings.md`, sections "Cockpit glTF" and
   "Vertex data packing". These are measured facts about FBW's files. (If that path does not exist,
   try `docs/01-upstream-findings.md`.)
@@ -29,10 +34,10 @@ A380X glTF files. Facts with citations. A fit verdict is allowed but must be mar
 
 ## Questions
 
-1. **Identity:** `bl_info` (name, version, minimum Blender, category), with path:line; the latest tag
-   (`git describe --tags --always`, `git tag`); the license (first lines of `LICENSE`).
-2. **Maintenance:** dates of the first and last commits; commits in the last 24 months
-   (`git log --format='%cs %s'`); open and closed issues (web, if reachable).
+1. **Identity:** `bl_info` (name, version, minimum Blender, category), with path:line; whether the
+   `bl_info` version matches the latest tag (git facts above); the license (first lines of `LICENSE`).
+2. **Maintenance:** from the git facts above, plus open and closed issues and the latest GitHub
+   release (web, if reachable, done last per rule 13).
 3. **Expected inputs:** what the add-on preferences and import flow require (texconv.exe, MSFS install
    path, `texture.cfg`, …), with path:line in the code and the README.
 4. **glTF handling.** For each item give path:line, or "not handled":

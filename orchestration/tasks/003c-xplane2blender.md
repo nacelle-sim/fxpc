@@ -23,9 +23,19 @@ verdicts marked [inferred].
 ## Inputs
 
 - `helpful-repos/XPlane2Blender/`: the whole repo (`io_xplane2blender/`, `README.md`, `LICENSE`,
-  `tests/`, `tests.py`, `mkbuild.py`), plus history and tags through read-only git commands. This
-  clone's HEAD is a development commit ("Start 4.5.0 development"), not a release. Where it matters
-  for an answer, report what differs from the latest release tag (e.g. `git log <tag>..HEAD --oneline`).
+  `tests/`, `tests.py`, `mkbuild.py`).
+- Git facts recorded by Claude on 2026-10-07 (agy runs no git; cite these as "brief 003c"):
+  - HEAD `ee03ed6a96601199d7bccf3d65fb1378664e828e` (2026-05-27, "Start 4.5.0 development"), a
+    development commit, not a release. `git describe` gives `v4.4.0-rc-1-3-gee03ed6a`.
+  - 1,581 commits since 2010-08-10, 16 of them since 2024-10-07 (full clone).
+  - Newest tags: v4.4.0-rc-1 (2025-07-01), v4.3.3-rc-1 (2024-07-22), v4.3.3-beta-3 (2024-06-24),
+    v4.2.0-rc.3 (2023-02-25), v4.2.0-rc.2 (2022-04-15), v4.1.0-rc.1 (2022-03-16), v4.2.0-rc.1
+    (2022-01-14), v4.1.0-beta.2 (2022-01-06), v4.2.0-alpha.1 (2021-11-03). There is **no**
+    `v4.4.0` tag in the clone, although old notes cite a 4.4.0 release
+    (`docs/archive/01-upstream-findings.md:370-372`). Check the GitHub releases page.
+  - Commits since v4.4.0-rc-1: `0b35adf0` 2025-02-14 "Fixed AttributeError when exporting object
+    with draped normal map decals."; `295c894c` 2025-07-01 "Merge pull request #745 from
+    Connor-Russell/Draped-Normal-Decal-Fix"; `ee03ed6a` 2026-05-27 "Start 4.5.0 development".
 - Web, if reachable: https://github.com/X-Plane/XPlane2Blender/releases (release notes, Blender
   requirements) and https://xp2b-docs.gitbook.io/xplane2blender-docs (manual).
 - For X-Plane facts: `docs/archive/04-xplane-target.md` (measured from X-Plane's own aircraft). If
@@ -38,8 +48,9 @@ verdicts marked [inferred].
 
 ## Questions
 
-1. **Identity:** `bl_info` (version, minimum Blender) with path:line; tags near HEAD; the latest
-   release tag and its Blender requirement (release-notes URL); the license.
+1. **Identity:** `bl_info` (version, minimum Blender) with path:line, compared with the tags above;
+   the latest GitHub release and its Blender requirement (release-notes URL, fetched last per
+   rule 13); the license.
 2. **X-Plane 12 export features.** For each one, give where it is implemented: the path:line of the
    property definition and of the code that writes the OBJ8 directive.
    - animations: `ANIM_*`, dataref keyframes, show/hide, loops

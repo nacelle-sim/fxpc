@@ -49,6 +49,14 @@ All paths are relative to `/mnt/data/fxpc`.
   `package.json` of `@microsoft/*` packages. **Do not open their source files** (clean room).
 - Tests may be counted but report them separately (`*.spec.*`, `*.test.*`).
 
+## Method notes
+
+- Use only the commands in PROTOCOL rule 2 (no `find`, no `git`). The upstream HEAD is
+  `0a808f087932b8c46a022b9d98d35f04151a12a4` (shallow clone, recorded by Claude 2026-10-07).
+- `rg --no-ignore` for every search (the tree is gitignored in this repo), for example
+  `rg --no-ignore -l "from '@microsoft/msfs-sdk'" fbw-aircraft/fbw-a380x/src -g '*.ts' -g '*.tsx'`,
+  and `rg --files --no-ignore <dir> | wc -l` for file counts.
+
 ## Questions
 
 **Q1. Declarations.** Every `package.json` that declares a `@microsoft/*` package, or any other

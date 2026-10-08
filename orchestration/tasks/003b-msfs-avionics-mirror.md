@@ -21,13 +21,22 @@ on this project reads this repo's implementation.
 - `README.md`, `SUPPORT.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md` at the repo root.
 - Every `package.json` in the repo, but only these fields: `name`, `version`, `license`,
   `description`, `private`. Ignore the rest.
-- Directory **names** to depth 3:
-  `find helpful-repos/msfs-avionics-mirror -maxdepth 3 -type d -not -path '*/.git*'`. Also file
-  counts per top-level directory under `src/`.
+- Directory **names** to depth 3, derived from file paths without opening any file:
+  `rg --files --no-ignore helpful-repos/msfs-avionics-mirror | cut -d/ -f3-5 | sort -u`
+  (adjust `-f` to get directories rather than file names). Also file counts per top-level directory
+  under `src/` (`rg --files --no-ignore <dir> | wc -l`).
 - Any file named `LICENSE*`, `NOTICE*` or `COPYING*` anywhere in the repo, to check whether
-  sub-packages carry different terms.
-- Read-only git metadata: `log -1 --format='%H %cs %s'`, `log --format='%cs %s' -20`, `branch -a`,
-  `tag`.
+  sub-packages carry different terms (find them by name with `rg --files --no-ignore | grep -iE …`).
+- Git facts recorded by Claude on 2026-10-07 (agy runs no git; cite these as "brief 003b"):
+  - HEAD `366be5056166c639a2189e09e5af7143174fd910` (2026-04-30, "Update README"), exactly at tag
+    `framework-v2.4.3`; 24 commits since 2021-10-19, 7 of them since 2024-10-07; full clone;
+  - branches on origin: `main`, `v1`, `gh-pages`;
+  - 15 tags; newest: framework-v2.4.3 (2026-04-30), framework-v2.3.3 (2025-12-08),
+    framework-v2.2.3 (2025-08-21), framework-v0.9.0 (2025-08-08), framework-v2.1.1 (2025-05-19),
+    framework-v2.0.7 (2025-03-07), framework-v2.0.5 (2024-11-27), framework-v0.7.1 (2024-01-24);
+  - latest commit subjects: "MSFS 2024 SU5 SDK update." (2026-04-30), "MSFS 2024 SU4 Release"
+    (2025-12-08), "MSFS 2024 SU3 release." (2025-08-21), "SU2 release." (2025-05-19),
+    "2024 SU1 Release" (2025-03-07), "MSFS 2024 Release." (2024-11-27).
 - Web, if reachable:
   - the documentation site named in `README.md` line 19: its navigation and table of contents only
     (page titles and URLs);

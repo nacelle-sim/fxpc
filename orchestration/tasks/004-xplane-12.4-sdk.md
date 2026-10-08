@@ -5,7 +5,7 @@
 | Revision | 1 (2026-10-07) |
 | Suggested model | gemini-3.1-pro-high |
 | Rough runtime | 10–20 min [guess] |
-| Extra flags | `--add-dir '/mnt/data/X-Plane 12'` |
+| Extra flags | none (agy does not read the X-Plane install; the facts are below) |
 | Output | `orchestration/reports/004-xplane-12.4-sdk.md` |
 
 ## Goal
@@ -19,21 +19,24 @@ separate "Unconfirmed" table, with their URL.
 
 ## Inputs
 
-Local (read-only):
-- `/mnt/data/X-Plane 12/Log.txt`: the version and build line(s). **Caution:** this file is written at
-  launch, so it can lag the installed version. On 2026-10-07 it still said `12.4.4-b3-5bfd5a53
-  (build 124413)` from a 2026-10-03 launch, while 12.4.4-b4 was installed on 2026-10-06 (Yosh; the
-  `X-Plane-x86_64` binary's modification date). Report the Log.txt line and the binary's mtime
-  (`ls -la --time-style=full-iso`) side by side, and do not treat Log.txt alone as the installed
-  version.
-- `/mnt/data/X-Plane 12/Resources/plugins/DataRefs.txt` and `Commands.txt`: header/version lines and
-  total entry counts. Do not read them in full; they are long. (DataRefs.txt's first line was
-  `2 1210 Tue Oct  6 15:00:48 2026` on 2026-10-07; Commands.txt has no header line.)
-- Any SDK headers or docs on disk. Search `/mnt/data/X-Plane 12/` and `helpful-repos/` for
-  `XPLM*.h`, `XPWidgets*.h`, and SDK readme or license files.
+X-Plane install facts, recorded by Claude on 2026-10-07 (agy does not read the install; cite these
+as "brief 004"):
+- **Installed version: 12.4.4-b4** (beta). Yosh confirmed it; `X-Plane-x86_64`, `Plane Maker-x86_64`
+  and `Airfoil Maker-x86_64` were all modified 2026-10-06 15:34:08 -0400.
+- `Log.txt` lags because X-Plane has not been launched since the update. Its line 1 reads
+  `Log.txt for X-Plane 12.4.4-b3-5bfd5a53 (build 124413 Intel 64-bit, Vulkan 2405002687eb6dfc5b7754f7e59649ff0cc0f6d9)`,
+  line 2 `Compiled on Sep 30 2026 13:45:45` (from a 2026-10-03 launch).
+- `Resources/plugins/DataRefs.txt`: line 1 is `2 1210 Tue Oct  6 15:00:48 2026`, followed by 5,688
+  non-empty entry lines. Entries by prefix: `sim/cockpit2/` 1,564; `sim/flightmodel/` 752;
+  `sim/operation/override/` 68; `sim/aircraft/` 570; `sim/graphics/` 205.
+- `Resources/plugins/Commands.txt`: no header line; 3,165 non-empty entry lines.
+- No `XPLM*.h` headers anywhere under `Resources/` (searched to depth 5).
+
+Local (read-only), inside the repo:
 - If present, `helpful-repos/xplane-sdk/` (an SDK download Yosh may add): `CHEADERS/XPLM/*.h`, its
   readme and license, and the `#if defined(XPLM…)` version guards that show which API version each
-  function belongs to.
+  function belongs to. Also search `helpful-repos/` for any other `XPLM*.h` or `XPWidgets*.h`
+  (`rg --files --no-ignore helpful-repos | grep -E 'XP(LM|Widgets)[^/]*\.h$'`).
 
 Web, if you can fetch URLs:
 - https://developer.x-plane.com/sdk/: the SDK reference and download pages, plus any "what's new" or
@@ -46,12 +49,14 @@ Web, if you can fetch URLs:
 ## Exclusions
 
 - No third-party plugin source. No forums, except in "Unconfirmed".
-- Do not install, run or launch anything, including X-Plane.
+- Do not install, run or launch anything, including X-Plane. Do not read `/mnt/data/X-Plane 12/`:
+  it is outside the workspace, and its facts are above.
+- Do the local part first and write the report; web fetches come last (rule 13).
 
 ## Questions
 
-1. **Versions:** the X-Plane version and build from `Log.txt`; the latest SDK version on the download
-   page; whether a beta SDK exists for 12.4.x; the SDK license.
+1. **Versions:** the installed X-Plane version (from the facts above); the latest SDK version on the
+   download page; whether a beta SDK exists for 12.4.x; the SDK license.
 2. **Feature table, by API version** (XPLM 3.x → 4.x and anything newer). Cover every feature that
    matters for aircraft systems and avionics:
    - custom avionics devices and glass displays
@@ -67,9 +72,8 @@ Web, if you can fetch URLs:
    Give exact function and type names as written in the headers or docs, with path:line or URL.
 3. **What changed in 12.4.x specifically** (release notes), especially anything mentioning the SDK,
    plugins, avionics, systems, electrical, FMS or displays. Mark beta-only items.
-4. **DataRefs.txt / Commands.txt:** the header line(s), total entry counts, and how many entries
-   start with each of these prefixes: `sim/cockpit2/`, `sim/flightmodel/`, `sim/operation/override/`,
-   `sim/aircraft/`, `sim/graphics/`.
+4. **DataRefs.txt / Commands.txt:** copy the facts above into section 4. If the release notes or SDK
+   docs explain the DataRefs.txt header format (`2 1210 …`), cite that.
 5. **Plugin hosting options named in official Laminar sources** (C/C++ XPLM plugins, Lua through
    XLua, others): only what those sources say, with the URL.
 
@@ -78,7 +82,7 @@ Web, if you can fetch URLs:
 ~~~markdown
 # 004 — X-Plane 12.4 SDK and sim changes
 
-Brief: 004 rev 1 · Model: … · Date: … · X-Plane: <version/build from Log.txt> · SDK seen: <version, or "none on disk">
+Brief: 004 rev 1 · Model: … · Date: … · X-Plane: 12.4.4-b4 installed (Log.txt still b3) · SDK seen: <version, or "none on disk">
 
 ## 1. Versions and license
 | Item | Value | Citation |

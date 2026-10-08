@@ -32,8 +32,17 @@ All paths are relative to `/mnt/data/fxpc`.
      `large-files/fbw-a380x/`;
    - a listing of `large-files/fbw-a380x/`, **aggregated** by directory and file extension (counts
      and total sizes, with no per-file list).
-5. Read-only git metadata: `git -C fbw-aircraft rev-parse HEAD`, `git -C fbw-aircraft submodule
-   status`, `git -C fbw-aircraft/large-files rev-parse HEAD`.
+5. Pins, recorded by Claude on 2026-10-07 (do not re-derive; agy runs no git):
+   - upstream `fbw-aircraft` HEAD `0a808f087932b8c46a022b9d98d35f04151a12a4` (2026-09-16); the clone
+     is shallow (depth 1), so there is no history to inspect;
+   - `fbw-aircraft/large-files` HEAD `5f07408bfec09c66dd6b5c5e484027f64664fb43` (2026-06-27),
+     matching the pointer the main repo records;
+   - tracked license-ish files (`git ls-files` + filter): `fbw-aircraft/LICENSE`,
+     `fbw-aircraft/fbw-a32nx/src/base/flybywire-aircraft-a320-neo/SimObjects/AirPlanes/FlyByWire_A320_NEO/Notice.txt`,
+     `fbw-aircraft/fbw-common/src/wasm/cpp-msfs-framework/lib/fmt/LICENSE`,
+     `fbw-aircraft/fbw-common/src/wasm/cpp-msfs-framework/lib/tinyxml2/LICENSE.txt`, and
+     `fbw-aircraft/large-files/LICENSE`. Your own search may find more (e.g. untracked or
+     differently named files); report any extra ones.
 
 ## Exclusions
 
@@ -47,9 +56,10 @@ All paths are relative to `/mnt/data/fxpc`.
 
 ## Method notes
 
-- License-ish files: `find <tree> \( -iname 'licen*' -o -iname 'copying*' -o -iname 'notice*' -o -iname '*third*party*' \) -not -path '*/.git/*'`.
-- Header census: `grep -rIl 'SPDX-License-Identifier'` and `grep -rIin 'copyright'` over source
-  files (`*.ts *.tsx *.js *.mjs *.jsx *.rs *.cpp *.c *.h *.hpp *.css *.scss *.html *.xml *.py *.sh
+- Use only the commands in PROTOCOL rule 2 (no `find`, no `git`).
+- License-ish files: `rg --files --no-ignore <tree> | grep -iE '(^|/)(licen[cs]e|copying|notice|[^/]*third[^/]*party)[^/]*$'`.
+- Header census: `rg --no-ignore -l 'SPDX-License-Identifier'` and `rg --no-ignore -n -i 'copyright'`
+  (or `grep -rIl` / `grep -rIin`) over source files (`*.ts *.tsx *.js *.mjs *.jsx *.rs *.cpp *.c *.h *.hpp *.css *.scss *.html *.xml *.py *.sh
   *.cmake CMakeLists.txt`) in `fbw-a380x/` and `fbw-common/`. Group by distinct SPDX identifier and
   by distinct copyright holder text.
 - Non-FBW holders: any copyright line that does not name FlyByWire / FlyByWire Simulations. Report
@@ -100,8 +110,8 @@ panel/gauge/effects files · other (name it).
 Flag = `@microsoft/*`, Working Title, Asobo or other Microsoft-related; otherwise blank.
 Third-party licenses: "not in repo" unless found in the repo.
 
-## F. Pins
-| Repo | Command | Output |
+## F. Pins (copied from this brief)
+| Repo | HEAD | Date |
 |---|---|---|
 
 ## G. Paths outside fbw-a380x/ that the A380X build pulls in
@@ -120,9 +130,9 @@ Third-party licenses: "not in repo" unless found in the repo.
 ## Acceptance criteria
 
 - Every row has a path:line, URL or command as its citation.
-- Table C is complete and can be reproduced from the stated command (Claude will have Yosh re-run it).
+- Table C is complete and can be reproduced from the stated command (Claude will re-run it).
 - Table D covers every asset type present, with "none found" wherever no license statement applies.
 - No license classification and no recommendations.
-- The pins in F match what Yosh gets from `git -C fbw-aircraft rev-parse HEAD`.
+- The pins in F match this brief.
 
 *Every factual claim must cite path:line or a URL; mark anything else [inferred].*
