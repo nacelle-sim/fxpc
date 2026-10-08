@@ -51,12 +51,22 @@ Tags: **[measured]** from files (path:line) or commands; **[sourced]** from cite
 | 15 | Other TypeScript systems: `systems-host`, `extras-host`, `shared`, `datalink`, `navdata`, `oans`, … | `fbw-a380x/src/systems/`, `fbw-common/src/systems/` | GPLv3 | **Split per file** | Files importing msfs-sdk → REIMPLEMENT; files using rows 10–11 → need replacements; the rest → PORTABLE. Counts in report 002 Q2. |
 | 16 | A32NX flight management (`@fmgc/*`), used by 46 A380X files; simbridge client (no A380X imports) | `fbw-a32nx/src/systems/fmgc/`, `simbridge-client/` (244 source files) | GPLv3: 203 files tagged; 204 name FlyByWire. **93 files are co-copyrighted by Synaptic Simulations and FlyByWire, all GPL-3.0.** (report 005) | **Split per file** | Files without msfs-sdk imports → PORTABLE; credit Synaptic Simulations as well as FBW. The 57 files importing `@microsoft/*` → REIMPLEMENT (default). The 2 Working Title files → row 11. |
 | 17 | Sounds: Wwise banks `FBW_A320_NEO_1/2/3.PC.PCK` (204 MB) + `sound.xml` | `large-files/…/common/sound/` | **None found** | **EXCLUDED** | Origin unknown. **Both `sound.xml` files also reference Asobo's own Wwise package `Asobo_A320_NEO`** (`…/common/sound/sound.xml:9`, `…/Part_Interior_Cockpit/sound/sound.xml:9`; report 007): part of the A380X's sound comes from MSFS game content. Replace everything with new FMOD sounds; `sound.xml`'s 416 events list what is needed. |
-| 18 | FBW-named cockpit fonts (FBW-Display-*, Airbus*, NDChrono, …) | `fbw-a380x/src/base/…/html_ui/Fonts/fbw-a380x/` | **None found** | **EXCLUDED** (default) | Fonts are not assumed to be "3D assets"; replace or obtain permission. |
+| 18 | FBW-named cockpit fonts (FBW-Display-*, Airbus*, NDChrono, …) | `fbw-a380x/src/base/…/html_ui/Fonts/fbw-a380x/` | **None found** | **EXCLUDED** (default) | Fonts are not assumed to be "3D assets". **Replacement: B612** (below). |
 | 19 | `A380X_FCU.ttf` (internal family name `S4F_A350_AFSCP_display`) | same | None; origin unclear | **EXCLUDED** | |
 | 20 | Open-source EFB fonts (Inter, JetBrains Mono, Manrope, Noto Sans, Poppins) | `…/Fonts/fbw-a380x/EFB/` | No license file bundled | **PORTABLE under their own licenses** [inferred, unverified] | Get each font from its upstream project with its license (typically OFL); don't copy FBW's copies without the license. |
 | 21 | Flight model and config `.cfg`/`.flt` (53 + 8) | `…/FlyByWire_A380X/common/config/`, `presets/…` | GPLv3 if source (default) | **PORTABLE (reference data)** | X-Plane builds its flight model from geometry in Plane Maker; values are used as reference. |
 | 22 | MSFS runtime files referenced by path (`/JS/dataStorage.js`, `/Pages/VCockpit/Instruments/Shared/Map/MapInstrument.html`) | not in the repo | MSFS | **EXCLUDED** | Not available; replaced. |
 | 23 | Airbus names and trademarks | A32NX `Notice.txt`: "Airbus … marks are protected trademarks of Airbus … Officially licensed by Airbus." (report 001 §A6) | Trademark, not copyright | **Open** | That notice is in the A32NX tree; no A380X equivalent was found. Whether FBW's Airbus licence covers a third-party X-Plane conversion is unknown; it almost certainly does not transfer [inferred]. Use "A380" descriptively and avoid Airbus logos. |
+
+### Replacement font: B612
+
+**B612** is "an highly legible open source font family designed and tested to be used on aircraft
+cockpit screens", started by Airbus with ENAC and Université de Toulouse III, designed by Intactile
+DESIGN [sourced: https://github.com/polarsys/b612 README, commit `48ac6ba6`, 2019-03-18]. It is offered
+under **EPL-2.0, EDL-1.0 and SIL OFL 1.1**; `OFL.txt` declares no Reserved Font Name. "PolarSys,
+PolarSys B612 and B612 are trademarks of The Eclipse Foundation" (`TRADEMARKS.md`). Use it
+**unmodified**, bundle `OFL.txt`, and credit "The B612 Project Authors". It replaces FBW's cockpit
+display fonts (rows 18–19). Eight files: B612 and B612 Mono, Regular/Bold/Italic/BoldItalic.
 
 ## 4. Obligations for anything PORTABLE
 

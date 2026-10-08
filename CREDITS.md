@@ -23,6 +23,12 @@ guidance), under GPLv3, as noted in those files' headers.
 | zlib | Jean-loup Gailly, Mark Adler | zlib |
 | NanoVG | Mikko Mononen | zlib |
 
+## Fonts
+
+| Font | Authors | License |
+|---|---|---|
+| B612 / B612 Mono (cockpit displays) | The B612 Project Authors (Airbus, Intactile DESIGN, ENAC, Université de Toulouse III); https://github.com/polarsys/b612 | SIL OFL 1.1 (also EPL-2.0 / EDL-1.0). B612 is a trademark of The Eclipse Foundation |
+
 ## Tools
 
 | Tool | Use | License |

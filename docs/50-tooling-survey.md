@@ -51,9 +51,35 @@ Source: report 003c §6, corrected in review.
 |---|---|---|
 | Asobo MSFS Blender I/O (the exporter FBW used, 6.4.4) | Its importer, if any, is the most likely way into Blender; its code documents the vertex packing | Yosh clones it into `helpful-repos/`; brief 007 |
 | Blender's built-in glTF importer | Must cope with a *required* `MSFT_texture_dds` extension and the split `.bin` | Hands-on test (section 5) |
-| KTX2 transcoders (KTX-Software `ktx`/`toktx`, `basisu`) | 5.0 GB of KTX2 textures must become PNG/DDS; none is installed (`docs/archive/04-xplane-target.md:104-108`) | Brief or a quick install test (needs Yosh's OK) |
+| KTX2 tools | **Done, see §6** | — |
 | X-Plane MCP servers (`xplane-ai-mcp`, X-Plane Control) | Live dataref and command checks while validating | Brief 008 |
 | X-Plane Web API | Validation without a plugin (datarefs/commands since 12.1.1, flight start/update since 12.4.0) | Covered in report 004 |
+
+## 6. Texture tooling: installed and tested (2026-10-07, approved by Yosh)
+
+| Tool | Version | Where | License | Evidence |
+|---|---|---|---|---|
+| KTX-Software (`ktx`, `toktx`, …) | v4.4.2 (latest stable, 2025-10-04) | `toolchain/ktx-4.4.2/` (run with `LD_LIBRARY_PATH=toolchain/ktx-4.4.2/lib`) | Apache-2.0 for its own files; bundled third-party parts under other open-source licenses (`toolchain/ktx-4.4.2/share/doc/KTX-Software/html/license.html`). A build tool only, never shipped | SHA-1 `c6b08c81…` matched the release's `.sha1` |
+| texture2ddecoder | 1.0.6 | `toolchain/pyenv/` (Python venv, with numpy and Pillow) | MIT (`pip show`) | — |
+
+Test on one cockpit texture set, `A380X_COCKPIT_AFT_MISC01_{ALBD,COMP,NORM}` [measured, `ktx info`]:
+
+| Map | Format | Size | MSFS sidecar flags |
+|---|---|---|---|
+| ALBD | `BC3_UNORM` (DXT5), 13 mips | 4096² | compression, mipmap, `HasTransp` |
+| COMP | `BC7_UNORM`, 12 mips | 2048² | `FL_BITMAP_METAL_ROUGH_AO_DATA`, no gamma |
+| NORM | `BC5_SNORM`, 12 mips | 2048² | `FL_BITMAP_TANGENT_DXT5N`, no gamma |
+
+- `ktx extract` cannot write PNG from BC blocks; `ktx extract --raw` extracts the blocks, and
+  texture2ddecoder decodes them. All three decode to correct-looking images (`out/tests/textures/`,
+  gitignored).
+- **BC5 is signed.** A plain BC5 decode gives garbage normals. XOR-ing each block's endpoint bytes with
+  `0x80` (an order-preserving signed → unsigned mapping) before decoding gives a flat-normal mean of
+  (130, 135, 251). The factory must do this.
+- COMP's channel order is consistent with occlusion / roughness / metallic in R / G / B [inferred from
+  the image statistics; to confirm against MSFS documentation].
+- Untested idea: X-Plane loads DDS, and DDS can hold the same BC blocks, so some maps might be
+  rewrapped without re-encoding [inferred]. Whether X-Plane accepts BC5/BC7 DDS is [unverified].
 
 ## 5. What this means for the factory (input to docs/60)
 

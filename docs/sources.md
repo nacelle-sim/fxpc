@@ -24,7 +24,9 @@ row when a pin changes, and keep the old pin in git history. Unless noted, rows 
 | GitHub CLI (`gh`) | — | `gh auth status` | — | Logged in as `Yosh145`; used for https://github.com/Yosh145/fxpc. |
 | Python | 3.14.7 | `python3 --version` | PSF | Pillow and numpy present (`docs/archive/04-xplane-target.md:101`). |
 | ImageMagick | — | `command -v magick` | — | Cannot decode KTX2 (`docs/archive/04-xplane-target.md:104-108`). |
-| Blender, `ktx`, `toktx`, `basisu` | **absent** | `command -v` | — | Unchanged since 2026-09-20. |
+| Blender, `basisu` | **absent** | `command -v` | — | Unchanged since 2026-09-20. |
+| KTX-Software (`ktx`, `toktx`, …) | **4.4.2** | `ktx --version`; SHA-1 `c6b08c817f8c8dd299deccae4f2fbb8d55e9acd2` matched the release | Apache-2.0 (own files) + others | `toolchain/ktx-4.4.2/` (gitignored); from https://github.com/KhronosGroup/KTX-Software/releases/tag/v4.4.2. Installed 2026-10-07 with Yosh's OK. |
+| texture2ddecoder (+ numpy, Pillow) | 1.0.6 | `pip show` | MIT | `toolchain/pyenv/` venv (gitignored). Installed 2026-10-07. |
 
 ## Documentation
 
@@ -41,6 +43,12 @@ row when a pin changes, and keep the old pin in git history. Unless noted, rows 
 | Laminar Airbus A330-300 (reference aircraft) | `/mnt/data/X-Plane 12/Aircraft/Laminar Research/Airbus A330-300/` | 2026-09-20 and 2026-10-07 | docs/20, archive/04, report 008 | X-Plane 12.4.4-b4 |
 | MSFS avionics framework docs (2024) | https://microsoft.github.io/msfs-avionics-mirror/2024/ | not yet | brief 003b | Table of contents only (clean room) |
 | Microsoft "Game Content Usage Rules" | TODO: find the official URL for `docs/10` | — | `fbw-aircraft/README.md:119` | Named by FBW's README; text not yet read |
+
+## Fonts
+
+| Name | URL | Pinned commit (date) | License | Notes |
+|---|---|---|---|---|
+| B612 / B612 Mono | https://github.com/polarsys/b612 | `48ac6ba67ecab8123e8e36d6aa05367db0c7b638` (2019-03-18) | SIL OFL 1.1 / EPL-2.0 / EDL-1.0 (README); `OFL.txt` declares no Reserved Font Name | Airbus-commissioned cockpit display font. "B612" is a trademark of The Eclipse Foundation (`TRADEMARKS.md`). Not downloaded yet. |
 
 ## Tools noted but not yet evaluated
 

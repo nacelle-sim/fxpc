@@ -85,7 +85,12 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 - agy **1.3.1** at `~/.local/bin/agy`. Its version can change between sessions, so check
   `agy --version`. `agy models` lists the models; briefs default to `gemini-3.1-pro-high`.
 - `gh` is logged in as `Yosh145`. Python 3.14 with Pillow and numpy, and ImageMagick, are installed.
-  No KTX2 decoder yet. Blender is not installed; whether to use it is under evaluation (`docs/50`).
+  Blender is not installed; whether to use it is under evaluation (`docs/50`).
+- `toolchain/` (gitignored): KTX-Software 4.4.2 (`toolchain/ktx-4.4.2/bin`, needs
+  `LD_LIBRARY_PATH=toolchain/ktx-4.4.2/lib`) and a Python venv `toolchain/pyenv/` (texture2ddecoder,
+  numpy, Pillow). Yosh approved installing needed tools there (2026-10-07); ask first for anything heavy.
+  FBW's BC5 normal maps are **signed**: see `docs/50` §6.
+- Cockpit display font replacement: **B612** (OFL 1.1, `docs/10` §3).
 - Upstream clone: `/mnt/data/fxpc/fbw-aircraft` (depth 1, with submodules), main `0a808f0`,
   large-files `5f07408`. `fbw-a380x/src/base` is 100 MB; `large-files/fbw-a380x/src/base` is 5.3 GB.
 - `helpful-repos/` (gitignored): msfs2blend, msfs-avionics-mirror, XPlane2Blender.

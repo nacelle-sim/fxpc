@@ -16,6 +16,21 @@ X-Plane SDK) and `docs/50` (tools). Everything here is a plan [inferred] unless 
    report as converted / skipped / excluded / unsupported, with a reason. This is the progress metric.
 5. **Verify against X-Plane itself.** Output is checked against the specs and Laminar's own aircraft,
    and finally in the running sim.
+6. **Zero-touch target (Yosh, 2026-10-07).** The end state is: point the factory at an FBW checkout,
+   including `main`, and it converts with no manual steps:
+   `fxpc build --upstream /path/to/flybywiresim/aircraft` → `out/FXPC_A380X/`.
+   What makes that possible:
+   - **Hand-made parts become versioned FXPC inputs ("overlays")**, not manual steps: the mapping
+     spec, the per-template rules, the XPLM bridges, the clean-room displays, the base `.acf`, the
+     FMOD project. The factory applies them automatically on every build.
+   - **Graceful degradation on upstream drift:** anything new or changed that no rule covers (a new
+     template, node, L:var or file) is reported and skipped, never fatal; the build still completes.
+   - **Every build pins what it used:** the resolved upstream and large-files SHAs go in the build
+     manifest, so a build from `main` is reproducible.
+   - **A drift report** compares each build with the last one (coverage, classification, new
+     msfs-sdk imports), so you see exactly which overlays need updating.
+   Parts that will always need a human when upstream changes them: licensing re-classification of new
+   files, the clean-room displays, and flight-model tuning. The factory flags them; it does not guess.
 
 ## 2. Pipeline
 
@@ -66,7 +81,7 @@ about 270 uses, `docs/archive/01`) wait for the display work.
 | Display tech | Panel Graphics (C/C++ or XLua 2) vs other | One avionics device drawing a test pattern with Panel Graphics, in 12.4.4-b4 | Claude writes it, Yosh runs it |
 | EFB host | CEF window, or CEF on a cockpit screen if possible | One CEF window loading FBW's built flyPad shell with a stub bridge | Claude + Yosh |
 | Systems bridge | Rust `cdylib` plugin over the XPLM C API | Load `systems` natively, step it, publish 10 datarefs | Claude + Yosh |
-| Texture tools | KTX-Software (`ktx`), `basisu`, … (none installed) | Transcode one cockpit texture and check the channels | Yosh approves the install |
+| Texture tools | **Done:** KTX-Software 4.4.2 + texture2ddecoder; BC3/BC7/BC5-signed decode verified (`docs/50` §6). Still open: X-Plane's DDS support for BC5/BC7 | Load one rewrapped DDS in X-Plane | Yosh (in the sim) |
 | Plugin language for glue | C/C++/Rust vs XLua 2.0 | Decided after the two tests above | Claude |
 
 ## 5. Milestones
@@ -84,7 +99,9 @@ about 270 uses, `docs/archive/01`) wait for the display work.
 
 ## 6. Re-ingesting upstream releases
 
-- Pin a **tag or SHA** for both repos (`docs/sources.md`); never track a moving branch.
+- For releases, pin a **tag or SHA** for both repos (`docs/sources.md`). Building from `main` is
+  supported (principle 6), but the build manifest records the resolved SHAs. A scheduled build against
+  `main` gives an early drift report.
 - To update: fetch the new pin into a fresh clone; run stages 1–2 and **diff the classification**
   (new files, changed headers, new msfs-sdk imports). A human reviews any change before conversion.
 - Rerun the factory; compare coverage reports old vs new. Hand-written parts (bridges, displays,

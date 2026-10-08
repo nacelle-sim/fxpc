@@ -13,3 +13,6 @@ out/
 
 # agy run logs (stdout of each run; see orchestration/PROTOCOL.md)
 orchestration/logs/
+
+# Local tools (KTX-Software, …): not committed
+toolchain/
