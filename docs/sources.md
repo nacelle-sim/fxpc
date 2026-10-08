@@ -49,6 +49,8 @@ row when a pin changes, and keep the old pin in git history. Unless noted, rows 
 | From | To | Date | Channel | Content | Status |
 |---|---|---|---|---|---|
 | FBW A380X dev team | Yosh | TODO(Yosh) | TODO(Yosh) | Model conversion "would work"; for code, "be quite careful, as some is licensed under terms not compatible with such a conversion e.g. https://github.com/microsoft/msfs-avionics-mirror/blob/main/LICENSE#L4" | Quoted as Yosh relayed it on 2026-10-07 |
+| Yosh | FBW A380X dev team | 2026-10-07 | Discord | Follow-up with 4 questions: asset licensing scope; MSFS-derived assets; code built on msfs-sdk; credit and naming | Sent |
+| FBW A380X dev team | Yosh | 2026-10-07 | Discord | "We also have some code from msfs-sdk in our tree. A lot of the source files have SPDX headers, and some have license files in the directory" | Partial answer to question 3. Brief 001 now hunts for these files. Questions 1, 2, 4 still open. |
 
 ## Commands used (2026-10-07, from `/mnt/data/fxpc`)
 

@@ -64,7 +64,19 @@ All paths are relative to `/mnt/data/fxpc`.
   by distinct copyright holder text.
 - Non-FBW holders: any copyright line that does not name FlyByWire / FlyByWire Simulations. Report
   names exactly as written (for example Microsoft, Asobo, Working Title, MathWorks, Laminar, or anyone
-  else).
+  else). Include joint holders such as "Working Title, FlyByWire Simulations".
+- **FBW confirmed (Discord, 2026-10-07) that their tree contains code copied from msfs-sdk**, marked by
+  SPDX headers and, in some places, license files in the directory. Claude's quick sweep found 6 files
+  with `Copyright (c) Microsoft Corporation` (5 in `fbw-common/src/systems/shared/src/`, 1 in
+  `fbw-common/src/systems/navdata/client/backends/Msfs/`) and 2 with "Working Title, FlyByWire
+  Simulations", mostly tagged `SPDX-License-Identifier: MIT`. Treat that as a starting point, not
+  the answer. Find **every** such file, including:
+  - files whose header names Microsoft or Working Title with any SPDX tag, or with none;
+  - license files in any directory, under any name (e.g. `LICENSE.MIT.txt`), and which files each
+    one covers;
+  - near-duplicates of those files elsewhere (same file name in another directory).
+
+  Report the SPDX tag exactly as written. Do not conclude the license from it.
 - Files with no copyright or SPDX header at all: count them per top-level directory. Do not list them
   individually.
 - Third-party packages: from every `package.json` (dependencies, devDependencies, peerDependencies)
