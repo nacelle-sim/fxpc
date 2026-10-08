@@ -1,0 +1,63 @@
+# Sources
+
+Every external repo, tool and document this project relies on, with the exact version used. Update a
+row when a pin changes, and keep the old pin in git history. Unless noted, rows were recorded
+2026-10-07 by Claude from command output **[measured]** (commands at the end).
+
+## Source repositories
+
+| Name | URL | Pinned commit (date, subject) | Version / tag | License (evidence) | Local path | Notes |
+|---|---|---|---|---|---|---|
+| FlyByWire aircraft (upstream) | https://github.com/flybywiresim/aircraft | `0a808f087932b8c46a022b9d98d35f04151a12a4` (2026-09-16, "refactor(fbw): use printf instead of cout (#10935)") | none in the depth-1 clone (default-branch tip, **not** a release tag) | GPLv3 (`fbw-aircraft/LICENSE:1-2`); README statement `fbw-aircraft/README.md:114-126` | `fbw-aircraft/` (read-only; gitignored) | Same pin as 2026-09-19 (`docs/archive/01-upstream-findings.md:12-15`). Tracked license-ish files: `LICENSE`; `fbw-a32nx/…/FlyByWire_A320_NEO/Notice.txt`; `fbw-common/src/wasm/cpp-msfs-framework/lib/fmt/LICENSE`; `fbw-common/src/wasm/cpp-msfs-framework/lib/tinyxml2/LICENSE.txt`. Full audit: brief 001. |
+| aircraft-large-files (submodule) | https://github.com/flybywiresim/aircraft-large-files (`fbw-aircraft/.gitmodules:3`) | `5f07408bfec09c66dd6b5c5e484027f64664fb43` (2026-06-27, "feat(a380x): model update and restructuring for 2024 native (#23)") | — | Has its own `LICENSE` file (contents not yet read: brief 001) | `fbw-aircraft/large-files/` | Matches the pointer recorded by the main repo (`git submodule status` shows no `+`). |
+| msfs2blend | https://github.com/bestdani/msfs2blend | `296246a5158766a2f85277c43d87dde35400a36e` (2022-07-10, "Update README.md") | `v0.4-1-g296246a`; tags v0.1.1, v0.2, v0.3, v0.4, v0.4(exp) | Apache-2.0 (`helpful-repos/msfs2blend/LICENSE:1-2`) | `helpful-repos/msfs2blend/` | Last commit over 4 years ago. `README.md:5` still points to v0.1.1 as "Latest Release". FS2020 importer for livery painting (`README.md:41-45`). Brief 003a. |
+| msfs-avionics-mirror | https://github.com/microsoft/msfs-avionics-mirror/ | `366be5056166c639a2189e09e5af7143174fd910` (2026-04-30, "Update README") | `framework-v2.4.3` (HEAD is exactly at this tag) | MIT **plus an addendum restricting the Software and derivative works to use in Microsoft Flight Simulator** (`helpful-repos/msfs-avionics-mirror/LICENSE:1-6`) | `helpful-repos/msfs-avionics-mirror/` | **Clean room:** read only what a brief allows. MSFS 2024 (V2) source on this branch; V1 on branch `v1` (`README.md:3,15`). Docs site: https://microsoft.github.io/msfs-avionics-mirror/2024/ (`README.md:19`). Brief 003b. |
+| XPlane2Blender | https://github.com/X-Plane/XPlane2Blender | `ee03ed6a96601199d7bccf3d65fb1378664e828e` (2026-05-27, "Start 4.5.0 development") | `v4.4.0-rc-1-3-gee03ed6a`: the newest tag in the clone is `v4.4.0-rc-1`, and there is no `v4.4.0` tag | GPLv3 (`helpful-repos/XPlane2Blender/LICENSE:1-2`) | `helpful-repos/XPlane2Blender/` | HEAD is a development commit, not a release. Whether a final 4.4.0 release exists (cited in `docs/archive/01-upstream-findings.md:370-372`) is **[unverified]**: brief 003c checks the GitHub releases. Manual: https://xp2b-docs.gitbook.io/xplane2blender-docs (`README.md:34`). |
+
+## Software
+
+| Name | Version | Evidence | License | Notes |
+|---|---|---|---|---|
+| X-Plane 12 | **12.4.4-b4** (beta) installed | Yosh, 2026-10-07; binary `X-Plane-x86_64` modified 2026-10-06 15:34; `Resources/plugins/DataRefs.txt:1` = `2 1210 Tue Oct  6 15:00:48 2026` | Commercial product of Laminar Research (EULA not reviewed) | `Log.txt:1` still reads `X-Plane 12.4.4-b3-5bfd5a53 (build 124413 Intel 64-bit, Vulkan …)` from the last launch (2026-10-03), because X-Plane has not been launched since the update. Install: `/mnt/data/X-Plane 12/`. Plane Maker and Airfoil Maker binaries share the 2026-10-06 date. |
+| Google Antigravity CLI (`agy`) | **1.3.1** | `agy --version` | Google product (terms not reviewed) | It was 1.2.15 earlier the same day, so the version can change between sessions. Flags checked with `agy --help`; the changelog facts used are in `orchestration/PROTOCOL.md`. |
+| GitHub CLI (`gh`) | — | `gh auth status` | — | Logged in as `Yosh145`; used for https://github.com/Yosh145/fxpc. |
+| Python | 3.14.7 | `python3 --version` | PSF | Pillow and numpy present (`docs/archive/04-xplane-target.md:101`). |
+| ImageMagick | — | `command -v magick` | — | Cannot decode KTX2 (`docs/archive/04-xplane-target.md:104-108`). |
+| Blender, `ktx`, `toktx`, `basisu` | **absent** | `command -v` | — | Unchanged since 2026-09-20. |
+
+## Documentation
+
+| Title | URL | Accessed | Used in | Notes |
+|---|---|---|---|---|
+| OBJ8 file format specification | https://developer.x-plane.com/article/obj8-file-format-specification/ | 2026-09-20 | `docs/archive/04-xplane-target.md` | Laminar Research developer docs |
+| Manipulators | https://developer.x-plane.com/article/manipulators/ | 2026-09-20 | `docs/archive/04-xplane-target.md` | |
+| The X-Plane 12 material model | https://developer.x-plane.com/article/the-x-plane-12-material-model/ | 2026-09-20 | `docs/archive/04-xplane-target.md` | |
+| MSFS avionics framework docs (2024) | https://microsoft.github.io/msfs-avionics-mirror/2024/ | not yet | brief 003b | Table of contents only (clean room) |
+| Microsoft "Game Content Usage Rules" | TODO: find the official URL for `docs/10` | — | `fbw-aircraft/README.md:119` | Named by FBW's README; text not yet read |
+
+## Tools noted but not yet evaluated
+
+| Name | Where it was noted | Version | License | Notes |
+|---|---|---|---|---|
+| `xplane-ai-mcp` (GitHub user gvitzi) | `docs/archive/01-upstream-findings.md:374-375` | **[unverified]** | **[unverified]** | X-Plane 12 web API MCP server; the old note says dataref/command access needs X-Plane 12.1.1+ and flight start/update needs 12.4.0+ |
+| "X-Plane Control" plugin with an MCP server (GitHub user josvisser66) | `docs/archive/01-upstream-findings.md:375` | **[unverified]** | **[unverified]** | URL not recorded |
+| Asobo MSFS2024 Blender I/O | the cockpit glTF's `asset.generator` (`docs/archive/01-upstream-findings.md:208-209`) | 6.4.4 (the version that exported the file) | **[unverified]** | Not cloned yet; needed for `docs/50` |
+
+## Communications
+
+| From | To | Date | Channel | Content | Status |
+|---|---|---|---|---|---|
+| FBW A380X dev team | Yosh | TODO(Yosh) | TODO(Yosh) | Model conversion "would work"; for code, "be quite careful, as some is licensed under terms not compatible with such a conversion e.g. https://github.com/microsoft/msfs-avionics-mirror/blob/main/LICENSE#L4" | Quoted as Yosh relayed it on 2026-10-07 |
+
+## Commands used (2026-10-07, from `/mnt/data/fxpc`)
+
+```bash
+for r in msfs2blend msfs-avionics-mirror XPlane2Blender; do git -C helpful-repos/$r remote get-url origin; git -C helpful-repos/$r log -1 --format='%H %cs %s'; git -C helpful-repos/$r describe --tags --always; git -C helpful-repos/$r ls-files | grep -iE '(^|/)(licen[cs]e|copying|notice)(\.[a-z]+)?$'; done
+git -C helpful-repos/XPlane2Blender tag --sort=-creatordate | head -5; git -C helpful-repos/msfs2blend tag
+git -C fbw-aircraft remote get-url origin; git -C fbw-aircraft log -1 --format='%H %cs %s'; git -C fbw-aircraft describe --tags --always; git -C fbw-aircraft submodule status
+git -C fbw-aircraft ls-files | grep -iE '(^|/)(licen[cs]e|copying|notice)(\.[a-z]+)?$'
+git -C fbw-aircraft/large-files remote get-url origin; git -C fbw-aircraft/large-files log -1 --format='%H %cs %s'; git -C fbw-aircraft/large-files ls-files | grep -iE '(^|/)(licen[cs]e|copying|notice)(\.[a-z]+)?$'
+head -n 3 '/mnt/data/X-Plane 12/Log.txt'; head -n 2 '/mnt/data/X-Plane 12/Resources/plugins/DataRefs.txt'; ls -la '/mnt/data/X-Plane 12'
+agy --version; gh auth status; python3 --version
+for t in blender ktx toktx basisu python3 magick; do command -v "$t" || echo absent; done
+```
