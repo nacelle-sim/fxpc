@@ -1,103 +1,149 @@
-# FXPC — FlyByWire A380X → X-Plane 12 (objects & animations lane)
+# FXPC — FlyByWire A380X → X-Plane 12
 
-FXPC (F.B.W.X-Plane.Conversion) ports FlyByWire's open-source **A380X** (`fbw-a380x` in
-https://github.com/flybywiresim/aircraft) from MSFS to X-Plane 12, as part of a wider goal of a
-full FBW aircraft family in X-Plane. This repo is the **objects/animations lane**, owned by Yosh.
+FXPC (F.B.W.X-Plane.Conversion) is a free, non-commercial, faithful re-conversion of FlyByWire's
+open-source **A380X** (`fbw-a380x` in https://github.com/flybywiresim/aircraft) to X-Plane 12.
+**All credit for the aircraft belongs to the FlyByWire Simulations team.** The A320neo is out of
+scope, because a study-level one already exists for X-Plane (ToLiss).
 
-Yosh's core idea: don't hand-port ~1,000 repetitive cockpit animations. **Build converter tooling**
-that reads the MSFS glTF + XML behaviors and emits X-Plane OBJ8.
+**Solo project:** Yosh, Claude (Claude Code) and Google Antigravity (`agy`). Yosh owns every part:
+models, animations, systems, displays, flight model, sound. Repo: https://github.com/Yosh145/fxpc
+(private; to go public once `docs/10` is accepted).
 
-Status as of 2026-09-20: upstream measurements done, X-Plane target researched, **no code written yet**.
-**Decided:** a Python converter writes OBJ8 text directly — *no Blender in the pipeline* (it may be
-installed once as an oracle/viewer only). Next step is the Phase 1 test harness, then one overhead
-pushbutton end to end. See `docs/05-converter-plan.md`.
+**Current phase (since 2026-10-07): documentation and planning only. No converter code.** Goals:
+1. Understand, with sources, how MSFS and X-Plane 12 differ in simulating an aircraft.
+2. Audit licensing, to know what may and may not be converted.
+3. Survey and verify the tools that could help.
+4. Plan a repeatable conversion "factory" that turns the FBW A380X source into an X-Plane 12 aircraft.
 
-## Lanes
+The definition of done for this phase belongs in `docs/00-charter.md`.
 
-| Lane | Owner | Scope |
-|---|---|---|
-| Objects, materials, animations, manipulators, lamp bindings | Yosh (this repo) | glTF → OBJ8, converter tooling |
-| Systems translation layer (MSFS L:var → X-Plane dataref) | Another developer | Already loaded FBW systems into X-Plane; details not yet known to us |
-| `.acf` / flight model (Plane Maker), cockpit displays (PFD/ND/ECAM/MFD), sound (Wwise → FMOD), liveries | **Unowned — needs an owner** | X-Plane will not load the aircraft without an `.acf` |
+## Licensing is gate zero
 
-The systems dev's variable mapping is the contract between lanes: see `map/lvar_map.example.yaml`.
+- FBW `README.md:114-126`: original source code is GPLv3; original 3D assets are CC BY-NC 4.0; assets
+  made under Microsoft's "Game Content Usage Rules" stay under those rules (that sentence names the
+  A32NX).
+- The FBW A380X dev team told Yosh the model conversion would work, but some code is under terms not
+  compatible with a conversion. They pointed to `helpful-repos/msfs-avionics-mirror/LICENSE` lines
+  4–6: the Software "and any derivative works thereof are licensed only for usage in Microsoft Flight
+  Simulator".
+- Every upstream component gets one class in `docs/10-licensing-audit.md`:
+  - **PORTABLE**: may be converted, with attribution and license obligations noted.
+  - **REIMPLEMENT**: clean room. Document behaviour from public or real-aircraft sources, or observed
+    sim behaviour. Never read restricted source and rewrite it in another language.
+  - **EXCLUDED**: cannot be used at all.
+- Until the audit is accepted, commit **no** upstream code or assets. Read the license texts; never
+  rely on memory or summaries. Anything unclear becomes a question for FBW, never a guess. Claude is
+  not a lawyer.
 
-## Read these first
+## Orchestration (Claude + agy)
 
-1. `docs/00-project-charter.md` — scope, roles, toolchain, licensing, repo layout
-2. `docs/01-upstream-findings.md` — measured facts about the FBW repo (with the commands used)
-3. `docs/02-conversion-design.md` — how MSFS constructs map to X-Plane (its Blender-era slice plan is
-   superseded by `05`)
-4. `docs/03-open-questions-and-next-steps.md` — commands run, open questions, unverified assumptions
-5. `docs/04-xplane-target.md` — what X-Plane needs: OBJ8 facts and how Laminar's own aircraft are built
-6. `docs/05-converter-plan.md` — **the current plan**: decision, architecture, pipeline, phases, risks
+- **agy** does the bulk reading of big trees (the ~5.4 GB upstream clone, `helpful-repos/`, long SDK
+  docs) and writes one structured report per brief.
+- **Claude** writes briefs, starts runs, and reviews reports, spot-checking at least 5 citations in
+  each. Claude also makes the licensing and architecture calls and writes the final docs. Never pull
+  whole repositories into context: delegate the sweep, then spot-check.
+- The loop lives in `orchestration/`: `PROTOCOL.md` (rules for agy, invocation, safety check),
+  `LEDGER.md`, `tasks/`, `reports/`, `reviews/`. Only accepted findings flow into `docs/`.
 
-Docs label claims as **[measured]** (seen in real output), **[inferred]** (reasoned, not confirmed) or
-**[unverified]** (needs checking). Keep that discipline when you add to them.
+## Docs
+
+Tag every claim **[measured]** (seen in real files or output, with path:line or command),
+**[sourced]** (from a cited external doc), **[inferred]** or **[unverified]**.
+
+| Doc | Status |
+|---|---|
+| `docs/00-charter.md` | To write: scope, solo setup, phases, definition of done |
+| `docs/10-licensing-audit.md`, plus `NOTICE.md` and `CREDITS.md` drafts | After briefs 001–002 are accepted |
+| `docs/20-msfs-vs-xplane.md` | Do not start until briefs 001–002 are accepted |
+| `docs/30-fbw-a380x-inventory.md` | After doc 10 |
+| `docs/40-xplane-12.4-sdk.md` | From brief 004 |
+| `docs/50-tooling-survey.md` | From briefs 003a–c and later ones |
+| `docs/60-factory-plan.md` | Last |
+| `docs/sources.md` | Every external repo and doc: URL, SHA or version, license |
+| `docs/archive/` | Pre-revamp docs. Their plans are superseded; their [measured] facts still hold (see its README) |
 
 ## Ground rules
 
-- **Upstream is read-only.** Never edit or commit files from the FBW clone. Tools read it via the
-  `FBW_UPSTREAM` env var (default `/mnt/data/fxpc/fbw-aircraft`). Do not copy upstream assets into
-  this repo (5.3 GB, and CC BY-NC 4.0 — see charter).
-- **Convert semantically.** The FBW templates (`FBW_Push_Toggle` etc.) wrap ASOBO SDK templates whose
-  internals are not in the repo. Read the template *parameters* and generate the X-Plane equivalent
-  from what they mean. Do not try to interpret the expanded MSFS behavior.
-- **Verify before scaling.** Check every OBJ8 construct against the spec *and* against X-Plane's own
-  shipped aircraft (`/mnt/data/X-Plane 12/Aircraft/Laminar Research/` — the A330-300 is an airliner
-  cockpit built the way we need). Convert one button, read its OBJ8 text line by line and test it in
-  the sim before generating hundreds.
-- **Flag guesses.** Don't present an inference as a fact.
+- **Upstream is read-only.** Never edit or commit files from the FBW clone
+  (`/mnt/data/fxpc/fbw-aircraft`; env `FBW_UPSTREAM`). Its pinned SHA is recorded in
+  `docs/sources.md`. Never commit `helpful-repos/`, the upstream clone, `out/` or `*.blend1`.
+- **Upstream's own `CLAUDE.md`/`AGENTS.md`** is FBW's guide for its contributors. Use it as a map of
+  their repo; it does not govern work here.
+- **Never invent** dataref names, commands, SDK functions or license terms, and never present an
+  inference as a fact.
+- **Convert semantically** (for the factory). FBW templates wrap ASOBO SDK templates whose internals
+  are not in the repo. Read the template parameters and generate the X-Plane equivalent from what
+  they mean.
+- **Verify against the spec and against X-Plane's shipped aircraft**
+  (`/mnt/data/X-Plane 12/Aircraft/Laminar Research/`, especially the A330-300) before scaling anything.
 
 ## Environment
 
-- Fedora Linux 44 (KDE Plasma), **fish 4.6.0**
-- Upstream clone: `/mnt/data/fxpc/fbw-aircraft` (`git clone --depth 1 --recurse-submodules --shallow-submodules`)
-  - `fbw-a380x/src/base` = 100 MB; `large-files/fbw-a380x/src/base` = 5.3 GB (models/textures)
-- X-Plane 12 install: `/mnt/data/X-Plane 12/` [confirmed 2026-09-20] — also our OBJ8 reference library
-- Toolchain: **Python 3.14** with Pillow and numpy (both present); ImageMagick available. A KTX2
-  transcoder is still needed. **Blender is not part of the pipeline**; if installed it is 4.5 LTS +
-  XPlane2Blender 4.4.0, used only as an oracle/viewer.
+- Fedora Linux 44 (KDE Plasma). Yosh's shell is **fish 4.6.0**; Claude's Bash tool runs **bash**.
+- X-Plane **12.4.4-b4** (beta, installed 2026-10-06) at `/mnt/data/X-Plane 12/`. `Log.txt` is written
+  at launch, so it can lag the installed version.
+- agy **1.3.1** at `~/.local/bin/agy`. Its version can change between sessions, so check
+  `agy --version`. `agy models` lists the models; briefs default to `gemini-3.1-pro-high`.
+- `gh` is logged in as `Yosh145`. Python 3.14 with Pillow and numpy, and ImageMagick, are installed.
+  No KTX2 decoder yet. Blender is not installed; whether to use it is under evaluation (`docs/50`).
+- Upstream clone: `/mnt/data/fxpc/fbw-aircraft` (depth 1, with submodules), main `0a808f0`,
+  large-files `5f07408`. `fbw-a380x/src/base` is 100 MB; `large-files/fbw-a380x/src/base` is 5.3 GB.
+- `helpful-repos/` (gitignored): msfs2blend, msfs-avionics-mirror, XPlane2Blender.
+  msfs-avionics-mirror has a restricted license, so clean-room rules apply: read only what a brief
+  allows.
 
 ## Working conventions
 
-Yosh's standing preference (set in claude.ai chat): he runs shell commands himself as long as each is
-thoroughly explained. In Claude Code, default to the spirit of that:
+- **Claude may run shell commands within this project's scope** (Yosh, 2026-10-07). That scope is
+  this repo, the upstream clone, `helpful-repos/`, the X-Plane install (read-only), agy runs, git, and
+  `gh` for this repo. Say briefly what each command does and why.
+- **Ask first** before anything outside that scope, anything slow or large, installs, and any
+  outward-facing action not already agreed (for example making the repo public).
+- **Commands for Yosh to run himself** need what each does, the cwd, why, and the expected time and
+  output. Make the ordering explicit and mark which commands are independent.
+- **fish gotchas** (for commands Yosh runs):
+  - quote globs (`'*.xml'`)
+  - no heredocs; use `bash -c` or an editor
+  - `&&` works
+  - quote names with parentheses (`'files(2)'`)
+  - pass a multi-line argument with `(cat f | string collect)`
+- **Commits:** small and descriptive, ending with the Co-Authored-By trailer. Never commit upstream
+  or third-party content.
 
-- For every command say **what it does, where to run it (cwd), and why**.
-- Make ordering explicit ("run B only after A finishes"). Mark independent commands as independent.
-- Ask before running anything slow, large, or writing outside this repo.
-- After a command, ask him to paste the output when you need it. (He can relax this in Claude Code.)
-- **fish gotchas:** quote globs (`--include='*.xml'`, `-name '*.gltf'`) or fish errors on no-match;
-  no heredocs (`<<EOF`) — write files with editor tools or `bash -c`; `&&` works.
-
-## Planned repo layout
+## Repo layout
 
 ```
 fxpc/
   CLAUDE.md
-  docs/
-  map/lvar_map.yaml     L:var -> dataref contract (shared with the systems dev)
-  tools/                bpy converter scripts + XML template parsers
-  blender/              .blend files with XPlane2Blender export roots
-  out/                  exported OBJ8s/textures (gitignored)
-  upstream -> /mnt/data/fxpc/fbw-aircraft   (symlink, gitignored)
+  docs/            new docs (00, 10, … 60, sources.md) and archive/ (pre-revamp)
+  orchestration/   Claude↔agy loop: PROTOCOL, LEDGER, tasks, reports, reviews (logs/ ignored)
+  tools/           empty until the factory phase
+  blender/         empty; whether it is needed is decided in docs/50–60
+  out/             build output (ignored)
+ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, fxpc-context/ (stale copy), orchestration/logs/
 ```
 
-## Key facts to keep in mind (details in docs)
+## Key measured facts (details in `docs/archive/01` and `04`)
 
-- Cockpit glTF (`A380_COCKPIT_LOD00.gltf`): 4,205 nodes, **1,040 named animations**; keyframes live in
-  the glTF, and the XML behaviors reference them by `NODE_ID`/`ANIM_NAME`. The name join is confirmed
-  for animating button templates, but ~40% of XML `NODE_ID`s name no node at all — skip and report.
-- Its buffer is **split on disk** (`.bin.part01` + `.part02`); the `.bin` the glTF names doesn't exist.
-- It is **2.87M triangles** with **72 base-colour textures** (229 KTX2 images, 2.4 GB) — both far beyond
-  a normal X-Plane cockpit, so reduction and texture conversion are real work.
-- X-Plane rules that shape the output: one texture set per OBJ; clicks only in the single interior
-  cockpit object; invisible (`ATTR_draw_disable`) click zones are standard practice; cockpit controls are
-  bound to **commands**, not datarefs; there is no scale animation.
-- XML behaviors are almost pure `UseTemplate` calls (only 1 raw `<Animation` block). 484 distinct L:vars.
-- Most L:vars seen are `A32NX_`-prefixed even in the A380X, so the map cannot key on aircraft prefix.
-- Pushbutton lamps follow one formula, so lamp conversion is one derived-variable template, not
-  hundreds of custom expressions.
-- Displays (HTML/React instruments rendered to textures in MSFS) are likely the hardest item in the
-  whole port and have no owner yet.
+- **Cockpit model** `A380_COCKPIT_LOD00.gltf`:
+  - 4,205 nodes, **1,040 named animations**, 2.87M triangles
+  - 72 base-colour textures (229 KTX2 images, 2.4 GB)
+  - its `.bin` is split on disk into `.part01` and `.part02`
+  - exported with Asobo MSFS2024 Blender I/O 6.4.4; requires `MSFT_texture_dds`; ~15 `ASOBO_*`
+    extensions
+- **Vertex data:** MSFS packs it off-spec. Normals are int8 (divide by 127), UVs and colours are
+  float16 stored in integer fields, and strides are interleaved.
+- **Behaviour XML:**
+  - almost all `UseTemplate` calls (1 raw `<Animation>`)
+  - 484 distinct L:vars, mostly `A32NX_`-prefixed even in the A380X
+  - the XML↔glTF name join holds for animating buttons, but ~40% of `NODE_ID`s name no node: skip
+    and report them
+- **Pushbutton lamps** follow one formula, so converting lamps is one derived-variable template.
+- **X-Plane:**
+  - one texture set per OBJ
+  - clicks only in the single interior cockpit object
+  - invisible (`ATTR_draw_disable`) click zones are standard
+  - cockpit controls bind to **commands**
+  - no scale animation
+- **Displays** (MSFS HTML/JS instruments) are probably the hardest part of the port. 10 of the 16
+  A380X instruments use msfs-sdk's FSComponent framework (`fbw-a380x/mach.config.js:30-48`).
