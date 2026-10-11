@@ -24,6 +24,9 @@ when all of them pass.
   scenario-M2    PUSH_OVHD_ELEC_COMMERCIAL2: pressing the command flips the L:var, the animation
                  dataref follows and the OFF lamp (SEQ2) goes 1 -> 0 (FBW_Push_Toggle semantics)
   assembly       an .acf exists in the output and attaches every generated object
+  panel-<NAME>   for each panel in overlays/models.toml [panels]: every template use on its nodes is
+                 converted, and pressing each of its click commands in the glue moves the control
+                 (a dataref animating that click zone changes), with the systems in the M4 state
   scenario-gear  with the gear down (deploy_ratio = 1), our gear OBJ8 animations evaluated with the
                  glue's derived values put the lowest wheel at the ground height placement.py aimed
                  for (within 5 cm) — an end-to-end test of glue, keyframes, pivots and axes
@@ -244,6 +247,83 @@ for k, v in pairs(_G) do
   end
 end
 """
+
+
+def click_datarefs(obj):
+    """Click object -> {command: datarefs animating its zone} (all enclosing ANIM levels)."""
+    stack, out = [[]], {}
+    for ln in Path(obj).read_text().splitlines():
+        t = ln.split()
+        if not t:
+            continue
+        if t[0] == "ANIM_begin":
+            stack.append([])
+        elif t[0] == "ANIM_end":
+            stack.pop()
+        elif t[0] in ("ANIM_trans_begin", "ANIM_rotate_begin"):
+            stack[-1].append(t[-1])
+        elif t[0] == "ATTR_manip_command":
+            out.setdefault(t[2], set()).update(d for lvl in stack for d in lvl)
+    return out
+
+
+PANEL_LUA = r"""
+local function snap(gs) local t = {} for i, g in ipairs(gs) do t[i] = _G[g] or 0 end return t end
+local function differs(a, b) for i = 1, #a do if a[i] ~= b[i] then return true end end return false end
+for _, item in ipairs(PANEL) do
+  local c, gs = item[1], item[2]
+  local fn = cmds[c]
+  if fn == nil then print("FXPC_PANEL", c, "missing", "missing")
+  else
+    after_physics(); local b = snap(gs)
+    fn(0, 0); after_physics(); local m = snap(gs)
+    fn(2, 0.1); after_physics(); local a = snap(gs)
+    print("FXPC_PANEL", c, tostring(differs(b, m)), tostring(differs(b, a)))
+    if differs(b, a) then fn(0, 0); fn(2, 0.1); after_physics() end
+  end
+end
+"""
+
+
+def check_panels(out, script, sys_values):
+    """panel-<NAME> results: [(name, ok, detail)]."""
+    import fnmatch
+    import tomllib
+    out = Path(out)
+    panels = tomllib.loads((Path(__file__).resolve().parents[2] / "overlays/models.toml").read_text()).get("panels", {})
+    bj = out / "reports/behaviour.json"
+    click = out / "FXPC_A380X/objects/A380_COCKPIT_CLICK.obj"
+    if not panels:
+        return []
+    if not (bj.exists() and click.exists() and script.exists()):
+        return [(f"panel-{n}", False, "behaviour report, click object or glue missing") for n in panels]
+    recs = json.loads(bj.read_text())
+    zones = click_datarefs(click)
+    text = script.read_text()
+    glob_of = {name: var for var, name in re.findall(r'^(\w+) = (?:create|find)_dataref\("([^"]+)"', text, re.M)}
+    results = []
+    for name, spec in panels.items():
+        match = lambda n: bool(n) and any(fnmatch.fnmatchcase(n, q) for q in spec["nodes"])
+        mine = [r for r in recs if match(r["node"])]
+        bad = [f"{r['node']} ({r['status']}: {r['detail']})" for r in mine if r["status"] != "converted"]
+        cmds = {c: sorted(d) for c, d in zones.items() if match(c.rsplit("/", 1)[-1])}
+        items = []
+        for c, drefs in sorted(cmds.items()):
+            gs = [glob_of[d] for d in drefs if d in glob_of]
+            items.append("{" + _lua_str(c) + ", {" + ", ".join(_lua_str(g) for g in gs) + "}}")
+        lua = "PANEL = {" + ", ".join(items) + "}\n" + PANEL_LUA
+        rc, so, se = run_glue(script, lua, sys_values)
+        rows = [l.split() for l in so.splitlines() if l.startswith("FXPC_PANEL")]
+        still = [r[1] for r in rows if r[2] != "true"]
+        latched = sum(1 for r in rows if r[3] == "true")
+        ok = rc == 0 and bool(mine) and not bad and len(rows) == len(cmds) and not still
+        moved = len(rows) - len(still)
+        detail = ((f"{len(mine)} uses converted" if not bad else f"not converted: {bad[:4]}")
+                  + f"; {moved}/{len(cmds)} controls move when clicked ({latched} latch, {moved - latched} momentary)"
+                  + (f"; do not move: {still[:5]}" if still else "")
+                  + (f"; error: {se.strip()[:200]}" if rc else ""))
+        results.append((f"panel-{name}", ok, detail))
+    return results
 
 
 def _rot(axis, deg):
@@ -487,6 +567,10 @@ def run(out, xplane, log=print):
             result("scenario-M2", False, "scenario did not run")
     else:
         result("glue-lua", not all_refs["commands"], "no XLua script generated")
+
+    # panel-<NAME>
+    for name, ok, detail in check_panels(out, script, sys_values):
+        result(name, ok, detail)
 
     # scenario-gear
     pl = Path(out) / "work" / "placement.json"

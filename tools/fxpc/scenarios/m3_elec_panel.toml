@@ -1,0 +1,35 @@
+# M3 (docs/60 §5): the ELEC panel's switches drive FBW's electrical model through the bridge.
+# Cold and dark (Apron flight file) -> batteries -> ground power -> GEN 1 off. Expected values are FBW's
+# behaviour as measured with the probe on 2026-10-11; they match the A380 logic of GEN FAULT lights
+# (generator ON but off-line) and of the battery/external-power bus feeds [inferred].
+name = "M3: the ELEC panel drives FBW's electrical model"
+start_state = "Apron"
+
+[[step]]
+note = "cold and dark: buses dead"
+run_s = 1.0
+expect = { "A32NX_ELEC_DC_ESS_BUS_IS_POWERED" = 0, "A32NX_ELEC_AC_1_BUS_IS_POWERED" = 0 }
+
+[[step]]
+note = "BAT 1, 2, ESS, APU to AUTO: essential and hot buses on batteries; ENG GEN FAULT (engines stopped)"
+set = { "A32NX_OVHD_ELEC_BAT_1_PB_IS_AUTO" = 1, "A32NX_OVHD_ELEC_BAT_2_PB_IS_AUTO" = 1, "A32NX_OVHD_ELEC_BAT_ESS_PB_IS_AUTO" = 1, "A32NX_OVHD_ELEC_BAT_APU_PB_IS_AUTO" = 1 }
+run_s = 5.0
+expect = { "A32NX_ELEC_DC_ESS_BUS_IS_POWERED" = 1, "A32NX_ELEC_AC_ESS_BUS_IS_POWERED" = 1, "A32NX_ELEC_DC_HOT_1_BUS_IS_POWERED" = 1, "A32NX_ELEC_AC_1_BUS_IS_POWERED" = 0, "A32NX_OVHD_ELEC_ENG_GEN_1_PB_HAS_FAULT" = 1 }
+
+[[step]]
+note = "ground power connected: EXT PWR 1-4 AVAIL"
+sim = { "sim/cockpit2/electrical/GPU_generator_on" = 1 }
+run_s = 1.0
+expect = { "A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_AVAILABLE" = 1, "A32NX_OVHD_ELEC_EXT_PWR_4_PB_IS_AVAILABLE" = 1 }
+
+[[step]]
+note = "EXT PWR 1-4 on: all main buses"
+set = { "A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON" = 1, "A32NX_OVHD_ELEC_EXT_PWR_2_PB_IS_ON" = 1, "A32NX_OVHD_ELEC_EXT_PWR_3_PB_IS_ON" = 1, "A32NX_OVHD_ELEC_EXT_PWR_4_PB_IS_ON" = 1 }
+run_s = 5.0
+expect = { "A32NX_ELEC_AC_1_BUS_IS_POWERED" = 1, "A32NX_ELEC_AC_2_BUS_IS_POWERED" = 1, "A32NX_ELEC_AC_3_BUS_IS_POWERED" = 1, "A32NX_ELEC_AC_4_BUS_IS_POWERED" = 1, "A32NX_ELEC_DC_1_BUS_IS_POWERED" = 1, "A32NX_ELEC_DC_2_BUS_IS_POWERED" = 1 }
+
+[[step]]
+note = "GEN 1 pushed OFF: its FAULT light goes out, the others stay"
+set = { "A32NX_OVHD_ELEC_ENG_GEN_1_PB_IS_ON" = 0 }
+run_s = 2.0
+expect = { "A32NX_OVHD_ELEC_ENG_GEN_1_PB_HAS_FAULT" = 0, "A32NX_OVHD_ELEC_ENG_GEN_2_PB_HAS_FAULT" = 1 }

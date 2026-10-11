@@ -35,6 +35,7 @@ class Bindings:
     lights: dict = field(default_factory=dict)   # node name -> dataref (ATTR_light_level 0 1)
     clicks: dict = field(default_factory=dict)   # node name -> ClickBinding
     uses: list = field(default_factory=list)     # (TemplateUse, status, detail) for the report
+    notes: list = field(default_factory=list)    # what a converted use leaves out (for the report)
 
     def merge(self, other):
         self.anims.update(other.anims)
@@ -65,6 +66,8 @@ def fbw_push_toggle(use, glue):
     Momentary buttons animate while the command is held.
     Lamps: <NODE_ID>_SEQ1 / _SEQ2 meshes (docs/archive/01 "Lamp nodes") lit by the template's
     SEQn_EMISSIVE_CODE.
+    Neither TOGGLE_SIMVAR nor LEFT_SINGLE_CODE: FBW passes no click code to Asobo's button template,
+    so the button is an indicator: lamps only, no click, no press animation [inferred].
     """
     p, node = use.params, use.node_id
     b = Bindings()
@@ -94,14 +97,13 @@ def fbw_push_toggle(use, glue):
             mom = f"L:XMLVAR_Momentary_{node}_Pressed"
             glue.command(cmd, _tooltip(use), f"{code} ({mom}) ! (>{mom})")
             down = f"({mom})"
-    else:
-        raise Unsupported("neither TOGGLE_SIMVAR nor LEFT_SINGLE_CODE")
     if momentary and toggle:
         pressed = f"L:XMLVAR_FXPC_{node}_HELD"
         glue.command(cmd, _tooltip(use), f"({toggle}, Bool) ! (>{toggle}) 1 (>{pressed})", f"0 (>{pressed})")
         down = f"({pressed})"
-    b.clicks[node] = ClickBinding(cmd, _tooltip(use))
-    b.anims[node] = AnimBinding(node, glue.value_dataref(down, node, "down"))
+    if toggle or p.get("LEFT_SINGLE_CODE"):
+        b.clicks[node] = ClickBinding(cmd, _tooltip(use))
+        b.anims[node] = AnimBinding(node, glue.value_dataref(down, node, "down"))
 
     # lamps
     seq2_dim = "1" if p.get("SEQ2_EMISSIVE_OVRD") else dim
@@ -138,7 +140,41 @@ def asobo_gt_anim(use, glue):
     return b
 
 
-RULES = {"FBW_Push_Toggle": fbw_push_toggle, "ASOBO_GT_Anim": asobo_gt_anim}
+def asobo_gt_switch_dummy(use, glue):
+    """ASOBO_GT_Switch_Dummy: a switch that only moves (FBW uses it for pushbutton guards, from
+    FBW_Covered_Push_Toggle, legacy/generated/A32NX_Interior_Generics.xml:376-384).
+
+    Asobo's template is not available. Reading used [inferred from the name and FBW's use]: the
+    switch keeps its own two-state position, a click flips it, and the glTF animation ANIM_NAME runs
+    from its first key (0, closed) to its last (1, open). FBW's extra LEFT_SINGLE_CODE runs as well when
+    it translates; for guards without TOGGLE_SIMVAR it reads `(#TOGGLE_SIMVAR#_LOCK)`, an unresolved
+    parameter, and is left out (reported).
+    """
+    p, node = use.params, use.node_id
+    anim = p.get("ANIM_NAME") or node
+    state = f"L:XMLVAR_FXPC_{node}_POSITION"
+    code = f"({state}) ! (>{state})"
+    extra = p.get("LEFT_SINGLE_CODE", "")
+    note = ""
+    if extra:
+        try:
+            from .rpn import translate
+            translate(extra, glue._read, glue._write)
+            code = f"{extra} {code}"
+        except Unsupported as e:
+            note = f"its LEFT_SINGLE_CODE is left out ({e})"
+    cmd = f"fxpc/cockpit/{node}"
+    glue.command(cmd, _tooltip(use) if p.get("TOOLTIPID") else f"{node.replace('_', ' ').title()}", code)
+    b = Bindings()
+    b.clicks[node] = ClickBinding(cmd, f"{node.replace('_', ' ').title()}")
+    b.anims[anim] = AnimBinding(anim, glue.value_dataref(f"({state})", node, "position"))
+    if note:
+        b.notes.append(note)
+    return b
+
+
+RULES = {"FBW_Push_Toggle": fbw_push_toggle, "ASOBO_GT_Anim": asobo_gt_anim,
+         "ASOBO_GT_Switch_Dummy": asobo_gt_switch_dummy}
 
 
 def apply(uses, glue, only_nodes=None, allow=None):
@@ -161,8 +197,9 @@ def apply(uses, glue, only_nodes=None, allow=None):
             out.uses.append((use, "not selected", ""))
             continue
         try:
-            out.merge(rule(use, glue))
-            out.uses.append((use, "converted", ""))
+            b = rule(use, glue)
+            out.merge(b)
+            out.uses.append((use, "converted", "; ".join(b.notes)))
         except Unsupported as e:
             out.uses.append((use, "skipped", str(e)))
     return out

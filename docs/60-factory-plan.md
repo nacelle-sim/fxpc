@@ -91,7 +91,7 @@ about 270 uses, `docs/archive/01`) wait for the display work.
 | M0 | Phase 1 complete | `docs/00` definition of done met, Yosh signs off |
 | M1 | Proving tests | Every row of §4 has a recorded result |
 | M2 | One button end to end | `PUSH_OVHD_ELEC_COMMERCIAL2` moves, lights and clicks in X-Plane, from the factory (`docs/archive/01` has its full description) |
-| M3 | One panel | The ELEC overhead panel converts with no per-node special cases; coverage report clean |
+| M3 | One panel | The ELEC overhead panel converts with no per-node special cases; coverage report clean. **Static part met 2026-10-11:** 36 of 36 uses converted, 32 of 32 controls move in the glue (`panel-ELEC`), and the panel drives FBW's electrical model (`m3_elec_panel` scenario). In-sim check pending |
 | M4 | Systems alive | The Rust core runs in X-Plane and drives the panel's lamps |
 | M5 | Cockpit | All cockpit objects, textures and interactions; first displays |
 | M6 | Flyable | `.acf` tuned; fly-by-wire laws driving surfaces; exterior and cabin |
@@ -138,7 +138,7 @@ reports, so their systems work and ours meet at the same dataref and command nam
 | 2 Classify | Done: `docs/10` as rules; PORTABLE 2,500 · REIMPLEMENT 607 · EXCLUDED 36 · NOT_NEEDED 51 · UNCLASSIFIED 142. Conversion reads only PORTABLE files. |
 | 3 Normalise | glTF: MSFS packing, hierarchy, skinning, animations, part discovery. Behaviour XML: FBW template expansion (defaults, overrides, inherited scope, `#PARAM#`, simple conditions) to 1,805 leaf uses in the cockpit. Mapping spec: naming in `tools/fxpc/glue.py`, exceptions in `overlays/mapping.toml`. |
 | 4a Models | Exterior (7 parts) and cockpit, all LODs as OBJ8 `ATTR_LOD` (distances from MSFS `minSize`, §9.1); one OBJ per texture set; `baseColorFactor` baked into the albedo (glass alpha). |
-| 4b Behaviour | `FBW_Push_Toggle` rule: 135 of 205 uses converted (the rest call MSFS `K:` events or use parameters the rule does not cover; listed in `out/reports/models.md`). Animations become `ANIM_trans/rotate` keyframes; lamps get `ATTR_light_level` from derived datarefs; clicks are hidden zones in `A380_COCKPIT_CLICK.obj`. |
+| 4b Behaviour | Rules: `FBW_Push_Toggle` (156 of 205 uses; indicator-only buttons get lamps without a click), `ASOBO_GT_Switch_Dummy` for guards (46), `ASOBO_GT_Anim` for the gear. MSFS key events and the A:vars FBW's bridge copies into systems L:vars are mapping data (`overlays/mapping.toml [kevents]`, `[avar_lvars]`; semantics from the MSFS 2024 key-event reference). Code with an unresolved `#PARAM#` is skipped, never turned into a dataref name (15 uses). Reports: `out/reports/models.md`, `behaviour.json`, `panels.md`. |
 | 4c Glue | Generated XLua script (Laminar XLua, MIT/X11): 264 L:var datarefs (137 found, owned by the systems plugin), 260 derived values, 137 commands; RPN translated to Lua (`tools/fxpc/rpn.py`). Initial values from FBW's flight files. |
 | 4c Systems | `bridge/` (Rust, GPLv3) + `tools/fxpc/systems.py`: FBW's A380 Rust systems as the XPLM plugin `fxpc_systems` (§9.2). |
 | 4e Textures | ALB/NRM/MAT/LIT PNGs from KTX2; LIT = emissive × emissiveFactor. |
@@ -206,6 +206,7 @@ Yosh tests in X-Plane only after `./fxpc check` passes every line (decided 2026-
 | obj8-lint | Every object is well-formed: header, counts, index and TRIS ranges, balanced ANIM, LOD rules, ascending key tables, known directives, LIGHT_PARAM arity, textures present |
 | names | Every dataref, command and light name an object uses exists (X-Plane's DataRefs.txt, Commands.txt, lights.txt, or created by our XLua script) |
 | glue-lua | The generated XLua script runs under LuaJIT with an XLua API stub: load, aircraft_load, after_physics and both phases of every command, with finite values throughout. Datarefs the systems own hold the systems' state at the end of the M4 scenario |
+| panel-ELEC | Every template use on the ELEC panel's nodes (`overlays/models.toml [panels]`) is converted, and pressing each of its click commands in the glue moves the control (a dataref animating its click zone changes) |
 | scenario-M2 | Pressing `fxpc/cockpit/PUSH_OVHD_ELEC_COMMERCIAL2` flips the L:var and turns the OFF lamp from 1 to 0, with DC bus 2 powered by FBW's electrical model (no stand-in) |
 | assembly | An `.acf` attaches every object; every airfoil it names resolves |
 | coverage | The models report exists and no part loses triangles unexpectedly |

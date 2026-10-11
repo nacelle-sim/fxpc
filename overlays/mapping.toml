@@ -4,6 +4,23 @@
 # MSFS A:vars (sim variables) -> X-Plane datarefs. Uses of unmapped A:vars are skipped and reported.
 [avars]
 
+# MSFS A:vars that FBW's systems bridge copies into systems variables every frame
+# (a380_systems_wasm/src/lib.rs:579-599). In X-Plane they ARE those variables: cockpit code that reads
+# or toggles the A:var uses the L:var the systems plugin publishes. {n} matches the index.
+[avar_lvars]
+"GENERAL ENG MASTER ALTERNATOR:{n}" = "A32NX_OVHD_ELEC_ENG_GEN_{n}_PB_IS_ON"
+"APU GENERATOR SWITCH:{n}" = "A32NX_OVHD_ELEC_APU_GEN_{n}_PB_IS_ON"
+
+# MSFS key events used by FBW's cockpit code, and the A:var each one changes. Semantics from the MSFS
+# 2024 SDK key-event reference (aircraft-electrical-events, fetched 2026-10-11): TOGGLE_ALTERNATOR1-4
+# "Toggles alternator/generator 1/2/3/4 switch" (no parameter). APU_GENERATOR_SWITCH_TOGGLE: "Turn the
+# auxiliary generator on or off", listed without a parameter; FBW passes the generator index
+# (`#ID# (>K:APU_GENERATOR_SWITCH_TOGGLE)`, legacy/generated/A32NX_Interior_Elec.xml:11), so {arg}
+# selects the switch [inferred].
+[kevents]
+"TOGGLE_ALTERNATOR{n}" = { toggle = "GENERAL ENG MASTER ALTERNATOR:{n}" }
+"APU_GENERATOR_SWITCH_TOGGLE" = { toggle = "APU GENERATOR SWITCH:{arg}" }
+
 # Stand-in values for L:vars nothing else sets (neither FBW's systems nor its flight files).
 # Each one is listed in the build report so none of them is mistaken for real behaviour.
 # (Emptied 2026-10-11: the DC bus stand-ins are now computed by FBW's systems through the bridge, and

@@ -87,6 +87,7 @@ def cmd_models(args, classes=None):
         raise SystemExit(f"no parts match {args.parts!r}; known: {', '.join(p.name for p in parts)}")
     objects = out / "FXPC_A380X" / "objects"
     records = []
+    behaviour_records = []
     from . import systems as sysmod
     sys_cfg = out / "work" / "systems.toml"
     flt_init = sysmod.flt_init(up, _load("systems.toml"))
@@ -133,6 +134,9 @@ def cmd_models(args, classes=None):
         if not args.no_behaviour:
             kind = "interior" if part.interior else "exterior"
             bindings = templates.apply(uses_by_part[part.name], glue, only, allow.get(kind, {}))
+            behaviour_records += [{"part": part.name, "template": u.template, "node": u.node_id,
+                                   "anim": u.params.get("ANIM_NAME"), "status": st, "detail": d}
+                                  for u, st, d in bindings.uses]
             if any(status == "converted" for _, status, _ in bindings.uses):
                 behaviour_lines += _behaviour_summary(part.name, bindings, problems_by_part[part.name])
         t0 = time.time()
@@ -154,6 +158,20 @@ def cmd_models(args, classes=None):
               f"{stats['derived']} derived, {stats['commands']} commands, up to {stats['flt_init']} flight-file "
               f"initial values -> {root / 'scripts/fxpc/fxpc.lua'}")
     write_report([r for r in records if "blocked" not in r], out / "reports", behaviour_lines)
+    (out / "reports" / "behaviour.json").write_text(json.dumps(behaviour_records, indent=0))
+    panels = rules.data.get("panels", {})
+    if panels:
+        from collections import Counter
+        lines = ["# Panel coverage (overlays/models.toml [panels])", ""]
+        for name, spec in panels.items():
+            mine = [r for r in behaviour_records if r["node"] and
+                    any(fnmatch.fnmatchcase(r["node"], q) for q in spec["nodes"])]
+            st = Counter(r["status"] for r in mine)
+            lines += [f"## {name}", "", f"{len(mine)} uses: " + ", ".join(f"{k} {v}" for k, v in st.most_common()), ""]
+            lines += [f"- {r['status']}: {r['template']} {r['node']}" + (f" ({r['detail']})" if r["detail"] else "")
+                      for r in mine if r["status"] != "converted" or r["detail"]]
+            lines.append("")
+        (out / "reports" / "panels.md").write_text("\n".join(lines))
     _write_build_manifest(up, out, records)
     return records
 

@@ -4,7 +4,9 @@ Naming (the mapping spec; docs/60 §8 hand-off: other developers meet us at thes
   L:<NAME>                     -> dataref  fxpc/lvar/<NAME>                 (number, writable)
   derived value of a template  -> dataref  fxpc/derived/<NODE_ID>/<what>    (number, read-only)
   click on a control           -> command  fxpc/cockpit/<NODE_ID>[/<action>]
-  A:<simvar>                   -> overlays/mapping.toml [avars]; unmapped -> the use is skipped
+  A:<simvar>                   -> overlays/mapping.toml [avars] (a dataref) or [avar_lvars] (the systems
+                                  L:var FBW's bridge copies it into); unmapped -> the use is skipped
+  K:<event>                    -> overlays/mapping.toml [kevents]: what the event does to an A:var
 
 XLua (Laminar, MIT/X11; github.com/X-Plane/XLua) runs the generated script. API used, as in
 Laminar's A330 scripts [measured]: create_dataref(name, "number"), create_command(name, desc,
@@ -26,6 +28,19 @@ def _ident(name):
     return re.sub(r"[^A-Za-z0-9_]", "_", name)
 
 
+def _pattern(key):
+    """Mapping key with {n} placeholders -> compiled regex capturing n."""
+    return re.compile("^" + re.escape(key).replace(r"\{n\}", r"(?P<n>\d+)") + "$")
+
+
+def _lookup(rules, name):
+    for rx, target in rules:
+        m = rx.match(name)
+        if m:
+            return target, m.groupdict()
+    return None, None
+
+
 # StartState numbering (FBW `systems::simulation::StartState` -> f64, simulation/mod.rs:96-107).
 START_STATES = {"Hangar": 1, "Apron": 2, "Taxi": 3, "Runway": 4, "Climb": 5, "Cruise": 6, "Approach": 7,
                 "Final": 8}
@@ -39,6 +54,8 @@ class Glue:
         self.avar_constants = {k.upper(): v for k, v in mapping.get("avar_constants", {}).items()}
         self.defaults = mapping.get("lvar_defaults", {})
         self.from_sim = mapping.get("lvar_from_sim", {})
+        self.avar_lvars = [(_pattern(k), v) for k, v in mapping.get("avar_lvars", {}).items()]
+        self.kevents = [(_pattern(k), v) for k, v in mapping.get("kevents", {}).items()]
         self.lvars = {}          # name -> lua global
         self.derived = {}        # dataref -> (lua global, expr, statements-before)
         self.commands = {}       # name -> (description, lua handler body)
@@ -47,6 +64,8 @@ class Glue:
     # -- variables ------------------------------------------------------------------------------
     def lvar(self, name):
         name = name.strip()
+        if "#" in name:
+            raise Unsupported(f"unresolved template parameter in L:{name}")
         if name not in self.lvars:
             self.lvars[name] = "lv_" + _ident(name)
         return self.lvars[name]
@@ -54,6 +73,11 @@ class Glue:
     @staticmethod
     def lvar_dataref(name):
         return f"fxpc/lvar/{name.strip()}"
+
+    def _avar_lvar(self, name):
+        """A:var that FBW's systems bridge turns into a systems L:var -> that L:var's Lua global."""
+        target, g = _lookup(self.avar_lvars, name.strip().upper())
+        return self.lvar(target.format(**g)) if target else None
 
     def _read(self, kind, name):
         if kind == "L":
@@ -65,11 +89,33 @@ class Glue:
             if key in self.avars:
                 self.used_avars.add(key)
                 return "av_" + _ident(key)
-            return None
+            return self._avar_lvar(key)
         return None
 
     def _write(self, kind, name):
-        return self.lvar(name) if kind == "L" else None
+        if kind == "L":
+            return self.lvar(name)
+        if kind == "K":
+            return self._kevent(name.strip().upper())
+        return None
+
+    def _kevent(self, name):
+        """Key event -> function(param Lua expression or None) -> Lua statement (or None if unmapped)."""
+        rule, g = _lookup(self.kevents, name)
+        if rule is None:
+            return None
+
+        def stmt(arg):
+            avar = rule["toggle"]
+            if "{arg}" in avar:
+                if arg is None or not re.fullmatch(r"\d+", arg):
+                    raise Unsupported(f"K:{name} needs a literal index, got {arg!r}")
+                avar = avar.replace("{arg}", arg)
+            target = self._avar_lvar(avar.format(**g))
+            if target is None:
+                raise Unsupported(f"K:{name} toggles {avar}, which has no mapping")
+            return f"{target} = b2n(not ({target} ~= 0))"
+        return stmt
 
     # -- expressions ----------------------------------------------------------------------------
     def value_dataref(self, code, node, what):

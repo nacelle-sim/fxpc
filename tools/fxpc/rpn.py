@@ -7,6 +7,11 @@ Anything else raises Unsupported: the caller reports the template use as skipped
 
 Variables are passed through `var_lua(kind, name)`, which returns the Lua expression for a read
 (or None if the variable has no X-Plane mapping). Assignments become Lua statements.
+
+MSFS key events `(>K:EVENT)` take their parameter from the stack when there is one (FBW writes
+`#ID# (>K:APU_GENERATOR_SWITCH_TOGGLE)`) and none otherwise (`(>K:TOGGLE_ALTERNATOR1)`).
+`var_write("K", name)` returns a function of the parameter's Lua expression (or None) that builds
+the statement, or None when the event has no mapping.
 """
 import html
 import re
@@ -69,10 +74,16 @@ def translate(code, var_lua, var_write=None):
         if t[0] == "var":
             _, write, kind, name, unit = t
             if write:
-                if not stack:
-                    raise Unsupported(f"assignment to {kind}:{name} with empty stack")
                 if var_write is None:
                     raise Unsupported("assignment in a read-only expression")
+                if kind == "K":
+                    event = var_write(kind, name)
+                    if event is None:
+                        raise Unsupported(f"no mapping for key event K:{name}")
+                    stmts.append(event(_num(stack.pop()) if stack else None))
+                    continue
+                if not stack:
+                    raise Unsupported(f"assignment to {kind}:{name} with empty stack")
                 target = var_write(kind, name)
                 if target is None:
                     raise Unsupported(f"no writable mapping for {kind}:{name}")
@@ -100,6 +111,8 @@ def translate(code, var_lua, var_write=None):
             elif v1 is not None or v2 is not None:
                 raise Unsupported("if{ … } leaves a value on only one branch")
             continue
+        if "#" in op:
+            raise Unsupported(f"unresolved template parameter in {op!r}")
         if re.fullmatch(r"-?\d+(\.\d+)?", op):
             stack.append(op)
         elif op in BINOPS:
