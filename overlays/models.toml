@@ -70,6 +70,13 @@ ASOBO_GT_Switch_3States = ["*"]
 ASOBO_GT_Switch_2States = ["*"]
 ASOBO_GT_Interaction_LeftSingle_Code = ["*"]
 ASOBO_GT_Interaction_LeftSingle_Leave_Code = ["*"]
+ASOBO_GT_Visibility_Code = ["*"]
+ASOBO_GT_Update = ["*"]
+ASOBO_GT_Switch_Code = ["*"]
+ASOBO_GT_Knob_Infinite = ["*"]
+ASOBO_GT_Knob_Infinite_PushPull = ["*"]
+ASOBO_Interaction_Base_Template = ["*"]
+ASOBO_Interaction_Push_Event_Base_Template = ["*"]
 
 # Panels: node-name groups for the coverage report (reports/panels.md) and the gate's panel checks.
 # M3 (docs/60 §5): the ELEC panel converts with no per-node special cases.

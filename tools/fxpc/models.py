@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from .msfs_gltf import Reader
-from .obj8 import AnimRotate, AnimTrans, Batch, Obj8, TextureSet
+from .obj8 import AnimHide, AnimRotate, AnimTrans, Batch, Obj8, TextureSet
 from .textures import TexRef, convert, flat_palette
 
 AXES = np.array([-1.0, 1.0, -1.0], dtype=np.float32)
@@ -306,6 +306,9 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                 if ab.anim in anim_names:
                     for ni, ops in anim_ops(reader, scene, ab, rec["notes"], offset).items():
                         ops_by_node.setdefault(ni, []).extend(ops)
+            for n, d in bindings.visibility.items():
+                if n in name_to_idx:
+                    ops_by_node.setdefault(name_to_idx[n], []).append(AnimHide(d))
             lights = {name_to_idx[n]: d for n, d in bindings.lights.items() if n in name_to_idx}
             clicks = {name_to_idx[n]: c for n, c in bindings.clicks.items() if n in name_to_idx}
             missing = ([b.anim for b in bindings.anims.values() if b.anim not in anim_names]

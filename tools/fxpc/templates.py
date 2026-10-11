@@ -45,6 +45,7 @@ class Bindings:
     anims: dict = field(default_factory=dict)    # node name -> AnimBinding
     lights: dict = field(default_factory=dict)   # node name -> dataref (ATTR_light_level 0 1)
     clicks: dict = field(default_factory=dict)   # node name -> ClickBinding
+    visibility: dict = field(default_factory=dict)  # node name -> dataref (hidden while <= 0.5)
     uses: list = field(default_factory=list)     # (TemplateUse, status, detail) for the report
     notes: list = field(default_factory=list)    # what a converted use leaves out (for the report)
     partial: str = ""                            # set when the use converts without its full effect
@@ -53,7 +54,8 @@ class Bindings:
         """First binding of a node wins (document order); later ones are reported, not applied."""
         clash = []
         for mine, theirs, what in ((self.anims, other.anims, "animation"), (self.lights, other.lights, "light"),
-                                   (self.clicks, other.clicks, "click")):
+                                   (self.clicks, other.clicks, "click"),
+                                   (self.visibility, other.visibility, "visibility")):
             for k, v in theirs.items():
                 if k in mine:
                     clash.append(f"{what} on {k} already bound")
@@ -153,6 +155,8 @@ def asobo_gt_anim(use, glue):
     name, code = p.get("ANIM_NAME"), p.get("ANIM_CODE")
     if not name or not code:
         raise Unsupported("ANIM_NAME or ANIM_CODE missing")
+    if "#" in name:
+        raise Unsupported(f"unresolved template parameter in ANIM_NAME {name!r}")
     length = float(p.get("ANIM_LENGTH", 100))
     b = Bindings()
     b.anims[name] = AnimBinding(name, glue.value_dataref(code, name, "anim"), 0.0, length)
@@ -397,7 +401,147 @@ def asobo_left_single(use, glue):
     return b
 
 
+def asobo_visibility(use, glue):
+    """ASOBO_GT_Visibility_Code: the node is shown while VISIBILITY_CODE is true [inferred from the
+    name; FBW uses it to hide the lever it replaces, `(L:XMLVAR_LeverFlapsHidden) !`]."""
+    p, node = use.params, use.target
+    if not node or not p.get("VISIBILITY_CODE"):
+        raise Unsupported("no node or VISIBILITY_CODE")
+    b = Bindings()
+    b.visibility[node] = glue.value_dataref(p["VISIBILITY_CODE"], node, "visible")
+    return b
+
+
+def asobo_update(use, glue):
+    """ASOBO_GT_Update: UPDATE_CODE runs continuously (UPDATE_FREQUENCY per second in MSFS; here every
+    frame), or once when UPDATE_ONCE [inferred from the parameter names]."""
+    code = use.params.get("UPDATE_CODE")
+    if not code:
+        raise Unsupported("no UPDATE_CODE")
+    b = Bindings()
+    stmts = glue.statements(code)
+    glue.update(stmts, once=use.params.get("UPDATE_ONCE", "").lower() == "true")
+    if use.params.get("UPDATE_FREQUENCY"):
+        b.notes.append("runs every frame, not at UPDATE_FREQUENCY")
+    return b
+
+
+def asobo_switch_code(use, glue):
+    """ASOBO_GT_Switch_Code: a click zone (LEFT_SINGLE_CODE) with its own ANIM_CODE animation."""
+    b = asobo_left_single(use, glue)
+    if use.params.get("ANIM_CODE") and use.params.get("ANIM_NAME"):
+        try:
+            b2 = asobo_gt_anim(use, glue)
+            b.anims.update(b2.anims)
+        except Unsupported as e:
+            b.notes.append(f"animation not converted ({e})")
+    return b
+
+
+def asobo_knob_infinite(use, glue):
+    """ASOBO_GT_Knob_Infinite(_PushPull): an endless rotary knob (CLOCKWISE_CODE / ANTICLOCKWISE_CODE);
+    the push/pull of the _PushPull variant (PUSH_CODE / PULL_CODE) are commands of their own
+    (fxpc/cockpit/<node>/push|pull) without a click zone yet. The knob has no position to animate."""
+    b = asobo_wheel_knob(use, glue)
+    node = use.target
+    for what in ("PUSH", "PULL"):
+        if use.params.get(f"{what}_CODE"):
+            glue.command_lua(f"fxpc/cockpit/{node}/{what.lower()}", f"{_tooltip(use)} ({what.lower()})",
+                             _try_statements(glue, use.params[f"{what}_CODE"], b))
+            b.notes.append(f"{what.lower()} is a command without a click zone")
+    return b
+
+
+KNOB_STEP = 5   # input-event knobs: value change per click (percent) [FXPC's choice: FBW passes no step]
+
+
+def asobo_interaction(use, glue):
+    """ASOBO_Interaction_Base_Template / ASOBO_Interaction_Push_Event_Base_Template: MSFS 2024 input-
+    event controls. FBW gives the state as code: GET_STATE_EXTERNAL reads it (`(L:X) sp0` stores it in
+    p0), SET_STATE_EXTERNAL writes p0. Reading used [inferred from FBW's codes]:
+      Push: pressing runs SET with p0 = 1, releasing with p0 = 0 (codes like
+            `if{ (>H:RMP_1_VHF_PRESSED) } els{ (>H:RMP_1_VHF_RELEASED) }` test it); LEFT_SINGLE_CODE
+            variants get the same 1/0 on the stack. Animation ANIM_NAME while held.
+      Knob: each step sets p0 = GET +/- KNOB_STEP; ANIM_NAME_KNOB follows GET (0-100).
+      Push_Event (a knob's push): each press flips the GET state; ANIM_NAME_SWITCH follows it.
+    Lamps SEQ1/SEQ2_EMISSIVE_CODE light <node>_SEQ1/_SEQ2."""
+    p, node = use.params, use.target
+    if not node:
+        raise Unsupported("no node")
+    b = Bindings()
+    kind = "PushEvent" if use.template == "ASOBO_Interaction_Push_Event_Base_Template" else p.get("INTERACTION_TYPE")
+    set_code, get_code = p.get("SET_STATE_EXTERNAL", ""), p.get("GET_STATE_EXTERNAL", "")
+
+    def run_set(value_lua, code):
+        # p0 holds the new state; codes that start with if{ test it from the stack
+        return [f"fxr_0 = {value_lua}"] + _try_statements(glue, f"p0 {code}", b)
+    if kind == "Push":
+        code = set_code or p.get("LEFT_SINGLE_CODE", "")
+        if not code:
+            raise Unsupported("Push without code")
+        held = f"XMLVAR_FXPC_{node}_HELD"
+        g = glue.lvar(held)
+        cmd = f"fxpc/cockpit/{node}"
+        glue.command_lua(cmd, _tooltip(use), run_set("1", code) + [f"{g} = 1"], run_set("0", code) + [f"{g} = 0"])
+        b.clicks[node] = ClickBinding(cmd, _tooltip(use))
+        anim = p.get("ANIM_NAME")
+        if anim:
+            b.anims[anim] = AnimBinding(anim, glue.lvar_dataref(held))
+    elif kind in ("Knob", "PushEvent"):
+        if not set_code or not get_code:
+            raise Unsupported(f"{kind} without SET/GET code")
+        from .rpn import translate
+        get_stmts, get_val = translate(get_code, glue._read)
+        if get_val is None and not get_stmts:
+            raise Unsupported("GET code gives no value")
+        cur = get_val if get_val is not None else "fxr_0"
+        if kind == "Knob":
+            pos, neg = f"fxpc/cockpit/{node}/cw", f"fxpc/cockpit/{node}/ccw"
+            glue.command_lua(pos, f"{_tooltip(use)} (clockwise)",
+                             get_stmts + run_set(f"math.min(100, {cur} + {KNOB_STEP})", set_code))
+            glue.command_lua(neg, f"{_tooltip(use)} (anticlockwise)",
+                             get_stmts + run_set(f"math.max(0, {cur} - {KNOB_STEP})", set_code))
+            b.clicks[node] = ClickBinding(pos, _tooltip(use), "rotate_large", "knob", neg)
+            anim = p.get("ANIM_NAME_KNOB")
+            what = "knob"
+        else:
+            cmd = f"fxpc/cockpit/{node}/push"
+            glue.command_lua(cmd, f"{_tooltip(use)} (push)", get_stmts + run_set(f"(1 - ({cur}))", set_code))
+            anim = p.get("ANIM_NAME_SWITCH")
+            what = "push"
+            b.notes.append("push is a command without a click zone (the knob owns the zone)")
+        if anim:
+            try:
+                dref = glue.value_dataref(get_code.replace("sp0", "").replace("s0", ""), node, f"{what}_state")
+                b.anims[anim] = AnimBinding(anim, dref, 0.0, 100.0 if kind == "Knob" else 1.0)
+            except Unsupported as e:
+                b.notes.append(f"animation not converted ({e})")
+    else:
+        raise Unsupported(f"interaction type {kind}")
+    for n in ("1", "2"):
+        code = p.get(f"SEQ{n}_EMISSIVE_CODE")
+        if code:
+            _lamp(b, glue, f"{node}_SEQ{n}", _product(code, p.get(f"SEQ{n}_FAILURE", "")), f"seq{n}")
+    return b
+
+
+# Templates with nothing to convert in X-Plane, with the reason (reported as "n/a").
+NOT_APPLICABLE = {
+    "ASOBO_GT_Interaction_Tooltip": "tooltip only: tooltips are carried by the click zones",
+    "ASOBO_GT_MouseRect": "mouse area of a control whose interaction comes from its other template",
+    "ASOBO_GT_Highlight_Template": "MSFS highlight effect",
+    "ASOBO_GT_AnimTriggers_SoundEvent": "sound trigger: sound lane (docs/60 stage 4f)",
+    "ASOBO_GT_AnimTriggers_2SoundEvents": "sound trigger: sound lane (docs/60 stage 4f)",
+    "ASOBO_GT_AnimTriggers_SoundEvents_Same": "sound trigger: sound lane (docs/60 stage 4f)",
+}
+
+
 RULES = {"FBW_Push_Toggle": fbw_push_toggle, "ASOBO_GT_Anim": asobo_gt_anim,
+         "ASOBO_GT_Visibility_Code": asobo_visibility, "ASOBO_GT_Update": asobo_update,
+         "ASOBO_GT_Switch_Code": asobo_switch_code, "ASOBO_GT_Knob_Infinite": asobo_knob_infinite,
+         "ASOBO_GT_Knob_Infinite_PushPull": asobo_knob_infinite,
+         "ASOBO_Interaction_Base_Template": asobo_interaction,
+         "ASOBO_Interaction_Push_Event_Base_Template": asobo_interaction,
          "ASOBO_GT_Switch_Dummy": asobo_gt_switch_dummy,
          "ASOBO_GT_Push_Button_Airliner": asobo_push_button, "ASOBO_GT_Push_Button": asobo_push_button,
          "ASOBO_GT_Push_Button_Held": asobo_push_button, "ASOBO_GT_Push_Button_Airliner_Dummy": asobo_push_button,
@@ -427,7 +571,8 @@ def apply(uses, glue, only_nodes=None, allow=None):
                 out.uses.append((use, "not enabled", ""))
                 continue
         if rule is None:
-            out.uses.append((use, "no rule", ""))
+            na = NOT_APPLICABLE.get(use.template)
+            out.uses.append((use, "n/a", na) if na else (use, "no rule", ""))
             continue
         if only_nodes is not None and use.node_id not in only_nodes:
             out.uses.append((use, "not selected", ""))

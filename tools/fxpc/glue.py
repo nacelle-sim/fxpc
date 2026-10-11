@@ -65,6 +65,7 @@ class Glue:
         self.avar_state = [(_pattern(k), v) for k, v in mapping.get("avar_state", {}).items()]
         self.evars = {k.upper(): v for k, v in mapping.get("evars", {}).items()}
         self.scope = None        # node of the template use being translated (for O: variables)
+        self.updates = []        # (statements, once) from ASOBO_GT_Update
         self.states = {}         # dataref -> (lua global, initial-value spec)
         self.events = {}         # dataref -> lua global (event counters)
         self.kevents = [(_pattern(k), v) for k, v in mapping.get("kevents", {}).items()]
@@ -219,6 +220,10 @@ class Glue:
         """RPN -> Lua statements (for rules that assemble their own handlers)."""
         return translate(code, self._read, self._write)[0] if code else []
 
+    def update(self, stmts, once=False):
+        """Statements run every frame (or once, on the first frame) after the derived values."""
+        self.updates.append((list(stmts), once))
+
     def command_lua(self, name, description, begin, end=()):
         """Command whose phases run ready Lua statements."""
         self.commands[name] = (description, list(begin), list(end))
@@ -265,10 +270,20 @@ class Glue:
             sim_lines.append(f"  {self.lvars[name]} = {lua_ref}{rest}")
         for base, var in sorted(sim_refs.items()):
             L.append(f'{var} = find_dataref("{base}")')
-        L += ["", "function update_derived()"]
+        # Per frame: each dataref is read once into R (XLua dataref access is a call into C; the
+        # expressions reference ~6,000 of them), and a derived dataref is written only when it changes.
+        derived = sorted(self.derived.items())
+        ident = re.compile(r"\b(?:lv|av|as)_\w+\b")
+        reads = sorted({m for _, (_, expr, pre) in derived for m in ident.findall(expr + " " + " ".join(pre))})
+        slot = {name: i + 1 for i, name in enumerate(reads)}
+        sub = lambda text: ident.sub(lambda m: f"R[{slot[m.group(0)]}]", text)
+        L += ["", "local R, P = {}, {}", "function update_derived()"]
         L += sim_lines
-        for ref, (var, expr, pre) in sorted(self.derived.items()):
-            L.append("  " + "; ".join(pre + [f"{var} = {expr}"]))
+        L += [f"  R[{slot[n]}] = {n}" for n in reads]
+        L.append("  local v")
+        for i, (ref, (var, expr, pre)) in enumerate(derived, 1):
+            L.append("  " + "; ".join([sub(x) for x in pre] + [f"v = {sub(expr)}",
+                                                                f"if v ~= P[{i}] then P[{i}] = v; {var} = v end"]))
         L += ["end", ""]
         # Flight-file initial values for the L:vars the glue owns, per start state.
         L += ['sys_running = find_dataref("fxpc/systems/running")',
@@ -298,8 +313,12 @@ class Glue:
         for name, val in sorted(self.defaults.items()):
             if name in self.lvars and name not in self.owned:
                 L.append(f"  {self.lvars[name]} = {val}   -- stand-in (overlays/mapping.toml)")
-        L += ["  update_derived()", "end", "",
-              "function after_physics()", "  apply_flt_init()", "  update_derived()", "end", ""]
+        L += ["  update_derived()", "end", "", "updates_done_once = false", "function run_updates()"]
+        for i, (st, once) in enumerate(self.updates):
+            body = "; ".join(st) if st else "do end"
+            L.append(f"  if not updates_done_once then {body} end" if once else f"  do {body} end")
+        L += ["  updates_done_once = true", "end", "",
+              "function after_physics()", "  apply_flt_init()", "  update_derived()", "  run_updates()", "end", ""]
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text("\n".join(L))
         return {"lvars": len(self.lvars), "found": len(set(self.lvars) & self.owned), "derived": len(self.derived),

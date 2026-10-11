@@ -62,12 +62,20 @@ class TextureSet:
     lit: str | None = None
 
 
+@dataclass
+class AnimHide:
+    """Hidden while the dataref is <= 0.5 (OBJ8 ANIM_hide <v1> <v2> <dataref> [sourced: OBJ8 spec])."""
+    dataref: str
+
+
 def _f(x):
     s = f"{x:.6f}".rstrip("0").rstrip(".")
     return "0" if s in ("-0", "") else s
 
 
 def _anim_lines(a):
+    if isinstance(a, AnimHide):
+        return [f"ANIM_hide\t-999999\t0.5\t{a.dataref}"]
     if isinstance(a, AnimTrans):
         keys = sorted(a.keys, key=lambda k: k[0])
         out = [f"ANIM_trans_begin\t{a.dataref}"]

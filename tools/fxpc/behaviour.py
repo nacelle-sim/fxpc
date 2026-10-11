@@ -19,6 +19,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
+HELPERS = {"ASOBO_GT_Helper_Recursive_ID", "ASOBO_GT_Helper_Suffix_ID_Appender"}
 DEFS_ROOT = "../../../../../../../ModelBehaviorDefs"   # from <pkg>/SimObjects/AirPlanes/<ac>/attachments/<x>/<part>/model
 
 
@@ -219,6 +220,23 @@ def collect(up, xml_rel, leaves=(), problems=None):
                 flags.add(c.tag)
             else:
                 p[c.tag] = _subst(" ".join((c.text or "").split()), params)
+        call = p.get("TEMPLATE_TO_CALL")
+        if name in HELPERS and call in lib.defs and call not in leaves:
+            # Asobo's ID helpers call an FBW template; FBW passes which one. Recursive_ID calls it for
+            # ID = FIRST_ID..MAX_ID with each PARAMk set to PARAMk_PREFIX + ID (node names
+            # PUSH_RMP_1_ADK1..3 [measured]); Suffix_ID_Appender calls it once [inferred from the
+            # parameter names].
+            if name == "ASOBO_GT_Helper_Recursive_ID":
+                lo, hi = int(p.get("FIRST_ID", "1")), int(p.get("MAX_ID", "1"))
+                for i in range(lo, hi + 1):
+                    q = dict(p)
+                    q["ID"] = str(i)
+                    for k in [k for k in p if re.fullmatch(r"PARAM\d+", k)]:
+                        q[p[k]] = p.get(f"{k}_PREFIX", "") + str(i)
+                    expand(call, q, flags, comps, via + [name, call])
+            else:
+                expand(call, p, flags, comps, via + [name, call])
+            return
         if name in lib.defs and name not in leaves:
             if name in via:
                 problems.append(f"recursive template {name}")

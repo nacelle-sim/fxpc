@@ -335,7 +335,7 @@ def check_panels(out, script, sys_values):
     for name, spec in panels.items():
         match = lambda n: bool(n) and any(fnmatch.fnmatchcase(n, q) for q in spec["nodes"])
         mine = [r for r in recs if match(r["node"])]
-        bad = [f"{r['node']} ({r['status']}: {r['detail']})" for r in mine if r["status"] != "converted"]
+        bad = [f"{r['node']} ({r['status']}: {r['detail']})" for r in mine if r["status"] not in ("converted", "n/a")]
         cmds = {c: sorted(d) for c, d in zones.items() if match(c.rsplit("/", 1)[-1])}
         items = []
         for c, drefs in sorted(cmds.items()):

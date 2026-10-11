@@ -144,6 +144,12 @@ def translate(code, var_lua, var_write=None):
         if op.startswith("'") and op.endswith("'") and len(op) >= 2:
             stack.append("@s" + op[1:-1])
             continue
+        par = re.fullmatch(r"p(\d)", op)
+        if par:
+            # pN: parameter N of an input-event code, the same slot as register N (FBW's GET codes
+            # store the state with `sp0`, its SET codes read `p0`) [inferred from FBW's codes]
+            stack.append(f"fxr_{par.group(1)}")
+            continue
         reg = re.fullmatch(r"(s|sp|l)(\d)", op)
         if reg:
             kind_r, n = reg.groups()
