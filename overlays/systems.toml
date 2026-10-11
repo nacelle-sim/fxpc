@@ -175,6 +175,10 @@ ready_ref = "sim/weather/aircraft/barometer_current_pas"
 "OVHD_ELEC_EXT_PWR_4_PB_IS_AVAILABLE" = "EXT_PWR_AVAIL:4"
 "EXTERNAL_BYPASS_PIN_INSERTED" = "FSDT_GSX_BYPASS_PIN"
 
+# FBW's bridge `map` aspects that cockpit animations read: target = from x scale + offset, before each tick.
+[maps]
+"FLAPS_HANDLE_PERCENT" = { from = "FLAPS_HANDLE_INDEX", scale = 0.25 }   # flaps.rs:46-51 (index / 4)
+
 # L:vars the sim drives (unprefixed names, as the systems register them). Applied when the dataref
 # changes, so a cockpit or EFB write sticks until the sim changes its side.
 [lvar_from_sim]

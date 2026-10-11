@@ -208,17 +208,18 @@ def _xp_names(xplane):
 
 
 STUB = r"""
-local drefs, cmds, found = {}, {}, {}
+local drefs, cmds, found, simfound, xpcmds = {}, {}, {}, {}, {}
 SYS = SYS or {}
 function create_dataref(name, typ) drefs[name] = true; return 0 end
 SIM_ARRAYS = SIM_ARRAYS or {}
 function find_dataref(name)
   if name:sub(1, 5) == "fxpc/" then found[name] = true; return SYS[name] or 0 end
+  simfound[name] = true
   if SIM_ARRAYS[name] then return setmetatable({}, {__index = function() return 1 end}) end
   return 1   -- a scalar sim dataref reads as a number in XLua
 end
 function create_command(name, desc, fn) cmds[name] = fn; return name end
-function find_command(name) return { once = function() end } end
+function find_command(name) xpcmds[name] = true; return { once = function() end } end
 SIM_PERIOD = 0.05
 """
 
@@ -265,6 +266,8 @@ for _, k in ipairs(bad) do print("FXPC_BAD", k) end
 for name in pairs(drefs) do print("FXPC_DREF", name) end
 for name in pairs(cmds) do print("FXPC_CMD", name) end
 for name in pairs(found) do print("FXPC_FOUND", name) end
+for name in pairs(simfound) do print("FXPC_SIMFOUND", name) end
+for name in pairs(xpcmds) do print("FXPC_XPCMD", name) end
 """ + scenario_lua
     p = subprocess.run(["luajit", "-"], input=harness, capture_output=True, text=True, timeout=60)
     return p.returncode, p.stdout, p.stderr
@@ -696,7 +699,7 @@ def run(out, xplane, log=print):
 
     # glue-lua
     script = root / "plugins/xlua/scripts/fxpc/fxpc.lua"
-    glue_drefs, glue_cmds, glue_found = set(), set(), set()
+    glue_drefs, glue_cmds, glue_found, glue_simfound, glue_xpcmds = set(), set(), set(), set(), set()
     if script.exists():
         rc, so, se = run_glue(script, M2, sys_values)
         ok_line = [l for l in so.splitlines() if l.startswith("FXPC_OK")]
@@ -704,6 +707,8 @@ def run(out, xplane, log=print):
         glue_drefs = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_DREF")}
         glue_cmds = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_CMD")}
         glue_found = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_FOUND")}
+        glue_simfound = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_SIMFOUND")}
+        glue_xpcmds = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_XPCMD")}
         ok = rc == 0 and ok_line and not bad
         result("glue-lua", ok, (f"{ok_line[0].split()[1]} datarefs, {ok_line[0].split()[2]} commands ran"
                                 if ok_line else "did not finish") + (f"; error: {se.strip()[:200]}" if rc else "")
@@ -777,7 +782,9 @@ def run(out, xplane, log=print):
                        if not (strip(d) in xp_d or d in glue_drefs or d in sys_published))
     found_unpublished = sorted(f for f in glue_found if f not in sys_published)
     missing_d += [f"(glue finds) {f}" for f in found_unpublished]
-    missing_c = sorted(c for c in all_refs["commands"] if not (c in xp_c or c in glue_cmds))
+    missing_d += [f"(glue finds) {f}" for f in sorted(glue_simfound) if f not in xp_d]
+    missing_c_glue = [f"(glue fires) {c}" for c in sorted(glue_xpcmds) if c not in xp_c]
+    missing_c = sorted(c for c in all_refs["commands"] if not (c in xp_c or c in glue_cmds)) + missing_c_glue
     lt = Path(xplane) / "Resources/bitmaps/world/lites/lights.txt"
     xp_lights = set(re.findall(r"^\s*LIGHT_PARAM_DEF\s+(\S+)", lt.read_text(errors="replace"), re.M)) if lt.exists() else set()
     missing_c += sorted(f"light:{n}" for n in all_refs["lights"] if n not in xp_lights)

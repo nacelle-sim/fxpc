@@ -45,6 +45,15 @@ fn one() -> f64 {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+pub struct MapSpec {
+    pub from: String,
+    #[serde(default = "one")]
+    pub scale: f64,
+    #[serde(default)]
+    pub offset: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
 pub struct BridgeConfig {
     /// FBW's prefix for named variables (`a380_systems_wasm/src/lib.rs:57`).
     pub prefix: String,
@@ -64,6 +73,9 @@ pub struct Config {
     /// L:var copied into another L:var before each tick (FBW's bridge `copy` aspects).
     #[serde(default)]
     pub copies: HashMap<String, String>,
+    /// L:var = from x scale + offset before each tick (FBW's bridge `map` aspects).
+    #[serde(default)]
+    pub maps: HashMap<String, MapSpec>,
     /// L:vars the sim drives, applied when the dataref value changes, so a cockpit write sticks
     /// until the sim changes its side (ground power, gear handle).
     #[serde(default)]
@@ -190,6 +202,7 @@ pub struct Core {
     pub registry: Registry,
     simulation: Simulation<A380>,
     copies: Vec<(usize, usize)>,
+    maps: Vec<(usize, usize, f64, f64)>,
     from_sim: Vec<(usize, AvarSource, Option<f64>)>,
     max_delta: Duration,
     pub start_state: StartState,
@@ -212,6 +225,12 @@ impl Core {
             let f = registry.get(from.clone()).identifier_index();
             copies.push((f, t));
         }
+        let mut maps = vec![];
+        for (to, m) in &config.maps {
+            let t = registry.get(to.clone()).identifier_index();
+            let f = registry.get(m.from.clone()).identifier_index();
+            maps.push((f, t, m.scale, m.offset));
+        }
         let mut from_sim = vec![];
         for (name, src) in &config.lvar_from_sim {
             from_sim.push((registry.get(name.clone()).identifier_index(), src.clone(), None));
@@ -231,6 +250,7 @@ impl Core {
             registry,
             simulation,
             copies,
+            maps,
             from_sim,
             max_delta: Duration::from_secs_f64(config.bridge.max_delta_s),
             start_state,
@@ -270,6 +290,9 @@ impl Core {
         }
         for &(from, to) in &self.copies {
             self.registry.lvars[to].value = self.registry.lvars[from].value;
+        }
+        for &(from, to, scale, offset) in &self.maps {
+            self.registry.lvars[to].value = self.registry.lvars[from].value * scale + offset;
         }
         let delta = delta.min(self.max_delta);
         self.sim_time += delta.as_secs_f64();

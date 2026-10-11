@@ -525,6 +525,90 @@ def asobo_interaction(use, glue):
     return b
 
 
+def asobo_drag_code(use, glue):
+    """Dragged controls with UP_CODE / DOWN_CODE (ASOBO_GT_Interaction_Dragging{X,Y}Axis_Code, sunshades,
+    armrests; ASOBO_GT_Lever_DraggingYAxis_Code, the gear lever): an up/down (left/right for X) manipulator
+    whose increase command runs UP_CODE and decrease runs DOWN_CODE; levers animate ANIM_NAME from
+    ANIM_CODE [inferred from the parameter names]."""
+    p, node = use.params, use.target
+    up_code, down_code = p.get("UP_CODE"), p.get("DOWN_CODE")
+    if not node or not up_code or not down_code:
+        raise Unsupported("no node or UP/DOWN code")
+    b = Bindings()
+    up, down = f"fxpc/cockpit/{node}/up", f"fxpc/cockpit/{node}/down"
+    glue.command_lua(up, f"{_tooltip(use)} (up)", _try_statements(glue, up_code, b))
+    glue.command_lua(down, f"{_tooltip(use)} (down)", _try_statements(glue, down_code, b))
+    horizontal = "XAxis" in use.template
+    b.clicks[node] = ClickBinding(up, _tooltip(use), "left_right" if horizontal else "up_down",
+                                  "leftright" if horizontal else "updown", down)
+    if p.get("ANIM_CODE") and p.get("ANIM_NAME"):
+        try:
+            b.anims.update(asobo_gt_anim(use, glue).anims)
+        except Unsupported as e:
+            b.notes.append(f"animation not converted ({e})")
+    return b
+
+
+def asobo_lever_axis(use, glue):
+    """ASOBO_GT_Lever_DraggingWheelLeftDrag_Axis (the flap lever): up runs POSITIVE_AXIS_CODE, down
+    NEGATIVE_AXIS_CODE (FBW: FLAPS_DECR / FLAPS_INCR), the lever animates from ANIM_CODE [inferred]."""
+    p = dict(use.params)
+    p.setdefault("UP_CODE", p.get("POSITIVE_AXIS_CODE", ""))
+    p.setdefault("DOWN_CODE", p.get("NEGATIVE_AXIS_CODE", ""))
+    use2 = type(use)(use.template, p, use.components, use.source, use.flags, use.via, use.comp_node)
+    return asobo_drag_code(use2, glue)
+
+
+# Cockpit light switches -> X-Plane's light switches, which drive the airplane_* lights of A380_LIGHTS.obj.
+# Positions and their meaning from FBW's tooltips (ANIMTIP_n is position n): strobe ON/AUTO/OFF, landing
+# OFF/ON/RETRACT, nose TO/TAXI/OFF [inferred from the tooltips]. Light types X-Plane has no switch for
+# (logo, wing, runway turn-off) animate only.
+LIGHT_SWITCHES = {
+    "ASOBO_LIGHTING_Switch_Light_Beacon_Template": (2, {"sim/cockpit2/switches/beacon_on": "s == 1"}),
+    "ASOBO_LIGHTING_Switch_Light_Strobe_Template": (3, {"sim/cockpit2/switches/strobe_lights_on":
+                                                        "s == 0 or (s == 1 and GROUND == 0)"}),
+    "ASOBO_LIGHTING_Switch_Light_Navigation_Template": (2, {"sim/cockpit2/switches/navigation_lights_on": "s == 1"}),
+    "ASOBO_LIGHTING_Switch_Light_Landing_Template": (3, {}),
+    "ASOBO_LIGHTING_Switch_Light_Logo_Template": (3, {}),
+    "ASOBO_LIGHTING_Switch_Light_Wing_Template": (2, {}),
+    "ASOBO_LIGHTING_Switch_Light_Taxi_Template": (2, {}),
+}
+
+
+def asobo_light_switch(use, glue):
+    """A cockpit light switch: its own position (0..n-1, up/down manipulator), the glTF animation, and
+    X-Plane's light switch set from the position every frame (LIGHT_SWITCHES)."""
+    p, node = use.params, use.target
+    if not node:
+        raise Unsupported("no node")
+    n, effects = LIGHT_SWITCHES[use.template]
+    if use.template.endswith("Landing_Template"):
+        if p.get("LIGHT_TYPE_2") == "TAXI":       # nose: TO / TAXI / OFF
+            effects = {"sim/cockpit2/switches/taxi_light_on": "s <= 1"}
+        else:                                    # wing landing lights: OFF / ON / RETRACT
+            effects = {"sim/cockpit2/switches/landing_lights_on": "LAND_ANY"}
+    pos = f"XMLVAR_FXPC_{node}_POSITION"
+    g = glue.lvar(pos)
+    b = Bindings()
+    up, down = f"fxpc/cockpit/{node}/up", f"fxpc/cockpit/{node}/down"
+    glue.command_lua(up, f"{_tooltip(use)} (up)", [f"{g} = math.min({n - 1}, math.floor({g} + 0.5) + 1)"])
+    glue.command_lua(down, f"{_tooltip(use)} (down)", [f"{g} = math.max(0, math.floor({g} + 0.5) - 1)"])
+    b.clicks[node] = ClickBinding(up, _tooltip(use), "up_down", "updown", down)
+    anim = p.get("ANIM_NAME") or node
+    inv = p.get("INVERT_ANIM", "").lower() in ("true", "1")
+    b.anims[anim] = AnimBinding(anim, glue.lvar_dataref(pos), float(n - 1) if inv else 0.0, 0.0 if inv else float(n - 1))
+    ground = glue.sim_ref("sim/flightmodel/failures/onground_any")
+    for ref, cond in effects.items():
+        if cond == "LAND_ANY":
+            glue.landing_switches.append(g)
+            continue
+        cond = cond.replace("GROUND", ground)
+        glue.update([f"local s = math.floor({g} + 0.5); {glue.sim_ref(ref)} = ({cond}) and 1 or 0"])
+    if not effects:
+        b.notes.append("no X-Plane light switch for this light: animation only")
+    return b
+
+
 # Templates with nothing to convert in X-Plane, with the reason (reported as "n/a").
 NOT_APPLICABLE = {
     "ASOBO_GT_Interaction_Tooltip": "tooltip only: tooltips are carried by the click zones",
@@ -541,6 +625,11 @@ RULES = {"FBW_Push_Toggle": fbw_push_toggle, "ASOBO_GT_Anim": asobo_gt_anim,
          "ASOBO_GT_Switch_Code": asobo_switch_code, "ASOBO_GT_Knob_Infinite": asobo_knob_infinite,
          "ASOBO_GT_Knob_Infinite_PushPull": asobo_knob_infinite,
          "ASOBO_Interaction_Base_Template": asobo_interaction,
+         "ASOBO_GT_Interaction_DraggingYAxis_Code": asobo_drag_code,
+         "ASOBO_GT_Interaction_DraggingXAxis_Code": asobo_drag_code,
+         "ASOBO_GT_Lever_DraggingYAxis_Code": asobo_drag_code,
+         "ASOBO_GT_Lever_DraggingWheelLeftDrag_Axis": asobo_lever_axis,
+         **{t: asobo_light_switch for t in LIGHT_SWITCHES},
          "ASOBO_Interaction_Push_Event_Base_Template": asobo_interaction,
          "ASOBO_GT_Switch_Dummy": asobo_gt_switch_dummy,
          "ASOBO_GT_Push_Button_Airliner": asobo_push_button, "ASOBO_GT_Push_Button": asobo_push_button,

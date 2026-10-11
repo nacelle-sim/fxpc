@@ -25,6 +25,23 @@
 "TOGGLE_ALTERNATOR{n}" = { toggle = "GENERAL ENG MASTER ALTERNATOR:{n}" }
 "APU_GENERATOR_SWITCH_TOGGLE" = { toggle = "APU GENERATOR SWITCH:{arg}" }
 "2:LIGHT_POTENTIOMETER_SET" = { set = "LIGHT POTENTIOMETER:{p0}", value = "p1", scale = 0.01 }
+# Flight-control key events -> the X-Plane command of the same meaning [sourced both sides, 2026-10-11].
+# MSFS 2024 key-events reference: GEAR_UP/DOWN "Sets gear handle in UP/DOWN position"; FLAPS_INCR/DECR
+# "Increments/Decrements flap handle position by one level"; ELEV_TRIM_UP/DN "Increments/Decrements the
+# elevator trim"; RUDDER_TRIM_LEFT/RIGHT "Increments rudder trim left/right"; RUDDER_TRIM_RESET "Reset the
+# rudder trim"; AUTOPILOT_OFF "Turns AP off". X-Plane Commands.txt: "Landing gear up/down", "Flaps down/up
+# a notch", "Pitch trim up/down", "Yaw trim left/right", "Rudder trim center", "Disco servos, which ever
+# side is active".
+"GEAR_UP" = { command = "sim/flight_controls/landing_gear_up" }
+"GEAR_DOWN" = { command = "sim/flight_controls/landing_gear_down" }
+"FLAPS_INCR" = { command = "sim/flight_controls/flaps_down" }
+"FLAPS_DECR" = { command = "sim/flight_controls/flaps_up" }
+"ELEV_TRIM_UP" = { command = "sim/flight_controls/pitch_trim_up" }
+"ELEV_TRIM_DN" = { command = "sim/flight_controls/pitch_trim_down" }
+"RUDDER_TRIM_LEFT" = { command = "sim/flight_controls/rudder_trim_left" }
+"RUDDER_TRIM_RIGHT" = { command = "sim/flight_controls/rudder_trim_right" }
+"RUDDER_TRIM_RESET" = { command = "sim/flight_controls/rudder_trim_center" }
+"AUTOPILOT_OFF" = { command = "sim/autopilot/servos_off_any" }
 "LIGHT_POTENTIOMETER_{n}_SET" = { set = "LIGHT POTENTIOMETER:{n}", value = "p0", scale = 0.01 }
 
 # MSFS A:vars read from an element of an X-Plane array dataref ({n} from the A:var index). `unit`: how

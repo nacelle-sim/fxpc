@@ -77,6 +77,17 @@ ASOBO_GT_Knob_Infinite = ["*"]
 ASOBO_GT_Knob_Infinite_PushPull = ["*"]
 ASOBO_Interaction_Base_Template = ["*"]
 ASOBO_Interaction_Push_Event_Base_Template = ["*"]
+ASOBO_GT_Interaction_DraggingYAxis_Code = ["*"]
+ASOBO_GT_Interaction_DraggingXAxis_Code = ["*"]
+ASOBO_GT_Lever_DraggingYAxis_Code = ["*"]
+ASOBO_GT_Lever_DraggingWheelLeftDrag_Axis = ["*"]
+ASOBO_LIGHTING_Switch_Light_Beacon_Template = ["*"]
+ASOBO_LIGHTING_Switch_Light_Strobe_Template = ["*"]
+ASOBO_LIGHTING_Switch_Light_Navigation_Template = ["*"]
+ASOBO_LIGHTING_Switch_Light_Landing_Template = ["*"]
+ASOBO_LIGHTING_Switch_Light_Logo_Template = ["*"]
+ASOBO_LIGHTING_Switch_Light_Wing_Template = ["*"]
+ASOBO_LIGHTING_Switch_Light_Taxi_Template = ["*"]
 
 # Panels: node-name groups for the coverage report (reports/panels.md) and the gate's panel checks.
 # M3 (docs/60 §5): the ELEC panel converts with no per-node special cases.

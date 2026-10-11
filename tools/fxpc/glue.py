@@ -68,6 +68,9 @@ class Glue:
         self.sim_arrays = {}     # dataref -> lua global (array datarefs read by element)
         self.scope = None        # node of the template use being translated (for O: variables)
         self.updates = []        # (statements, once) from ASOBO_GT_Update
+        self.xp_commands = {}    # X-Plane command -> lua global
+        self.landing_switches = []  # position globals of the landing-light switches (ON = 1)
+        self.sim_scalars = {}    # scalar X-Plane dataref -> lua global
         self.states = {}         # dataref -> (lua global, initial-value spec)
         self.events = {}         # dataref -> lua global (event counters)
         self.kevents = [(_pattern(k), v) for k, v in mapping.get("kevents", {}).items()]
@@ -182,6 +185,8 @@ class Glue:
             return args[i]
 
         def stmt(args):
+            if "command" in rule:
+                return f"{self.xp_command(rule['command'])}:once()"
             if "toggle" in rule:
                 avar = rule["toggle"]
                 if "{arg}" in avar:
@@ -227,6 +232,14 @@ class Glue:
         """RPN -> Lua statements (for rules that assemble their own handlers)."""
         return translate(code, self._read, self._write)[0] if code else []
 
+    def xp_command(self, name):
+        """An X-Plane command the glue fires (find_command once at load)."""
+        return self.xp_commands.setdefault(name, "xc_" + _ident(name))
+
+    def sim_ref(self, name):
+        """A scalar X-Plane dataref the glue reads or writes."""
+        return self.sim_scalars.setdefault(name, "xs_" + _ident(name))
+
     def update(self, stmts, once=False):
         """Statements run every frame (or once, on the first frame) after the derived values."""
         self.updates.append((list(stmts), once))
@@ -243,6 +256,10 @@ class Glue:
              LUA_PRELUDE]
         for ref, var in sorted(self.sim_arrays.items()):
             L.append(f'{var} = find_dataref("{ref}")')
+        for ref, var in sorted(self.sim_scalars.items()):
+            L.append(f'{var} = find_dataref("{ref}")')
+        for name, var in sorted(self.xp_commands.items()):
+            L.append(f'{var} = find_command("{name}")')
         for key in sorted(self.used_avars):
             ref = self.evars[key[2:]] if key.startswith("E:") else self.avars[key]
             L.append(f'av_{_ident(key)} = find_dataref("{ref}")')
@@ -326,6 +343,10 @@ class Glue:
         for i, (st, once) in enumerate(self.updates):
             body = "; ".join(st) if st else "do end"
             L.append(f"  if not updates_done_once then {body} end" if once else f"  do {body} end")
+        if self.landing_switches:
+            ref = self.sim_ref("sim/cockpit2/switches/landing_lights_on")
+            anyon = " or ".join(f"math.floor({g} + 0.5) == 1" for g in self.landing_switches)
+            L.append(f"  {ref} = ({anyon}) and 1 or 0")
         L += ["  updates_done_once = true", "end", "",
               "function after_physics()", "  apply_flt_init()", "  update_derived()", "  run_updates()", "end", ""]
         Path(path).parent.mkdir(parents=True, exist_ok=True)
