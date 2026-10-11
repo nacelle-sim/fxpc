@@ -50,6 +50,8 @@ class Batch:
     light: str | None = None                    # dataref for ATTR_light_level 0 1
     hidden: bool = False                        # ATTR_draw_disable
     manip: tuple | None = None                  # (cursor, command, tooltip)
+    screen: bool = False                        # a display screen: explicit cockpit-device state
+    device: tuple | None = None                 # (device id, bus mask, rheostat, auto adjust)
 
 
 @dataclass
@@ -88,6 +90,7 @@ class Obj8:
     batches: list = field(default_factory=list)
     lods: list = field(default_factory=list)     # [(near, far)]; empty = no ATTR_LOD
     comment: str = ""
+    globals: list = field(default_factory=list)  # header lines such as GLOBAL_cockpit_lit
 
     def sorted_batches(self):
         rank = {"opaque": 0, "mask": 1, "blend": 2}
@@ -109,6 +112,7 @@ class Obj8:
         head = ["I", "800", "OBJ", ""]
         if self.comment:
             head += [f"# {line}" for line in self.comment.splitlines()] + [""]
+        head += list(self.globals)
         t = self.textures
         if t is not None:
             head.append(f"TEXTURE\t{t.albedo}")
@@ -169,6 +173,12 @@ class Obj8:
                 manip = b.manip
                 out.append(f"ATTR_manip_command\t{manip[0]}\t{manip[1]}\t{manip[2]}" if manip
                            else "ATTR_manip_none")
+            if b.screen:
+                # Every screen states its device binding: ATTR_cockpit_device is sticky until
+                # ATTR_no_cockpit (Laminar's Alia-250 Cockpit_screens.obj:8381-8395 [measured]), and
+                # one explicit line per screen lets a variant bind a single screen by editing one line.
+                d = b.device
+                out.append(f"ATTR_cockpit_device\t{d[0]}\t{d[1]}\t{d[2]}\t{d[3]}" if d else "ATTR_no_cockpit")
             body = [f"# {b.name}", f"TRIS\t{start}\t{count}"]
             if b.anims:
                 lines = ["ANIM_begin"]

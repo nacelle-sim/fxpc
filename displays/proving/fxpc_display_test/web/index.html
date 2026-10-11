@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- FXPC proving test: a CEF page on the captain EFB screen (docs/60 §4 "EFB host"). GPLv3. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>FXPC EFB test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1020; color: #e8ecf4; font-family: sans-serif; }
+  .frame { position: absolute; inset: 0; border: 6px solid #e8ecf4; box-sizing: border-box; }
+  .corner { position: absolute; width: 90px; height: 90px; }
+  .tl { top: 0; left: 0; background: #e33; } .tr { top: 0; right: 0; background: #3c3; }
+  .bl { bottom: 0; left: 0; background: #36f; } .br { bottom: 0; right: 0; background: #ee3; }
+  h1 { position: absolute; top: 120px; width: 100%; text-align: center; font-size: 56px; margin: 0; }
+  p { position: absolute; width: 100%; text-align: center; font-size: 34px; margin: 0; }
+  #clock { top: 260px; font-size: 64px; font-variant-numeric: tabular-nums; }
+  #ticks { top: 360px; }
+  #ua { top: 430px; font-size: 22px; opacity: 0.7; padding: 0 120px; box-sizing: border-box; }
+  .bar { position: absolute; bottom: 140px; left: 140px; right: 140px; height: 60px; display: flex; }
+  .bar div { flex: 1; }
+</style>
+</head>
+<body>
+<div class="frame"></div>
+<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+<h1>FXPC: CEF on the captain EFB</h1>
+<p id="clock">--:--:--</p>
+<p id="ticks">JavaScript ticks: 0</p>
+<p id="ua"></p>
+<div class="bar">
+  <div style="background:#000"></div><div style="background:#444"></div><div style="background:#888"></div>
+  <div style="background:#ccc"></div><div style="background:#fff"></div><div style="background:#e33"></div>
+  <div style="background:#3c3"></div><div style="background:#36f"></div>
+</div>
+<script>
+  let n = 0;
+  document.getElementById('ua').textContent = navigator.userAgent;
+  setInterval(() => {
+    n += 1;
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+    document.getElementById('ticks').textContent = 'JavaScript ticks: ' + n;
+  }, 250);
+</script>
+</body>
+</html>

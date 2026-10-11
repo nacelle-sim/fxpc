@@ -70,6 +70,17 @@ reason = "MSFS environment occluder: invisible 7 x 55 m box keeping rain/outside
 material = "COLLISION"
 reason = "MSFS collision proxy (ASOBO_tags Collision, no visual role)"
 
+# Display screens (docs/60 §4d): drawn in <part>_SCREENS.obj with their own UVs (FBW's screens span
+# UV 0-1 [measured]). `device` binds a screen to a cockpit device through ATTR_cockpit_device; the id is
+# what the plugin passes to XPLMCreateAvionicsEx (XPLMDisplay.h:734-740). No device: drawn switched off.
+# Optional: bus (bit mask), rheostat (-1 = none), auto_adjust (Laminar objects: "<bus> <rheostat> <auto>").
+[[screen]]
+material = "SCREEN_DU_*"
+[[screen]]
+material = "SCREEN_OIT_*"
+[[screen]]
+material = "SCREEN_EFB"
+
 # Material overrides: applied before conversion. Display render targets (MSFS draws instruments into
 # them) are drawn as switched-off black screens until the display lane exists (docs/60 §4d).
 [[override]]

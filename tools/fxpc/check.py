@@ -27,6 +27,9 @@ when all of them pass.
   panel-<NAME>   for each panel in overlays/models.toml [panels]: every template use on its nodes is
                  converted, and pressing each of its click commands in the glue moves the control
                  (a dataref animating that click zone changes), with the systems in the M4 state
+  display-test   the M1 display proving script (displays/proving/fxpc_display_test) uses only XPLM names
+                 that XLua 2.0.0-b3 declares (include/*.lua), and runs under a LuaJIT stub: start, enable
+                 (two devices created, the EFB URL set), three PFD frames, the page callbacks, disable, stop
   scenario-gear  with the gear down (deploy_ratio = 1), our gear OBJ8 animations evaluated with the
                  glue's derived values put the lowest wheel at the ground height placement.py aimed
                  for (within 5 cm) — an end-to-end test of glue, keyframes, pivots and axes
@@ -50,7 +53,8 @@ KNOWN = {
     "ATTR_draw_disable", "ATTR_draw_enable", "ATTR_light_level", "ATTR_light_level_reset",
     "ATTR_manip_command", "ATTR_manip_none", "ANIM_begin", "ANIM_end", "ANIM_trans", "ANIM_rotate",
     "ANIM_trans_begin", "ANIM_trans_key", "ANIM_trans_end", "ANIM_rotate_begin", "ANIM_rotate_key",
-    "ANIM_rotate_end", "ANIM_hide", "ANIM_show", "LIGHT_PARAM",
+    "ANIM_rotate_end", "ANIM_hide", "ANIM_show", "LIGHT_PARAM", "GLOBAL_cockpit_lit",
+    "ATTR_cockpit_device", "ATTR_no_cockpit",
 }
 NUM = re.compile(r"^-?\d+(\.\d+)?(e-?\d+)?$")
 
@@ -326,6 +330,77 @@ def check_panels(out, script, sys_values):
     return results
 
 
+DISPLAY_TEST = Path(__file__).resolve().parents[2] / "displays/proving/fxpc_display_test/fxpc_display_test.lua"
+XLUA2_INCLUDE = Path(__file__).resolve().parents[2] / "toolchain/xlua-2.0.0-b3/unpacked/xlua2/xlua2/include"
+
+DISPLAY_STUB = r"""
+local stub_log, devices, url, calls = {}, {}, nil, 0
+function require(m) end
+function XPLMDebugString(s) stub_log[#stub_log + 1] = s end
+XLuaPluginVersion = "stub"
+XPLMCharSet_t = { xplm_CharSetUnicode = 1 }
+XPLMJustification_t = { xplm_JustLeft = 0, xplm_JustCenter = 1, xplm_JustRight = 2 }
+XPLMWindowContentType = { xplm_WindowContentTypePanelGraphics = 1, xplm_WindowContentTypeBrowser = 2 }
+function XPLMCreateFont(c) return {} end
+function XPLMFontAddFace(f, p) end
+function XPLMDestroyFont(f) end
+function XPLMMakeColor(r, g, b, a) assert(r and g and b and a); return 0 end
+local function verts(v, n) assert(type(v) == "table" and #v == n, "vertex count"); for _, p in ipairs(v) do assert(p.x and p.y) end; calls = calls + 1 end
+function XPLMPolygon(c, v, n) verts(v, n) end
+function XPLMLinesWithWidth(c, w, v, n) assert(n % 2 == 0); verts(v, n) end
+function XPLMLineLoopWithWidth(c, w, v, n) verts(v, n) end
+function XPLMFontDrawString(f, c, size, x, y, s, j) assert(type(s) == "string" and j); calls = calls + 1 end
+function XPLMFindDataRef(n) return n end
+function XPLMGetDataf(d) return 1 end
+function XPLMGetNthAircraftModel(i) return { outFileName = "x.acf", outPath = "/a/x.acf" } end
+function XPLMCreateAvionicsEx(t)
+  assert(t.deviceID and t.screenWidth and t.screenHeight and t.contentType)
+  devices[#devices + 1] = t; return t
+end
+function XPLMDestroyAvionics(h) end
+function XPLMAvionicsSetURL(h, u) url = u end
+"""
+
+DISPLAY_RUN = r"""
+assert(XPluginStart() == true)
+assert(XPluginEnable() == true)
+assert(#devices == 2, "devices created: " .. #devices)
+for _, d in ipairs(devices) do
+  if d.drawCallback then for i = 1, 3 do d.drawCallback(nil) end end
+  if d.brightnessCallback then assert(d.brightnessCallback(0.5, 0.5, 1, nil) == 1.0) end
+  if d.browserLoadFinishedFunc then d.browserLoadFinishedFunc(d, "u", nil); d.browserLoadErrorFunc(d, "u", "e", nil) end
+end
+XPluginDisable(); XPluginStop()
+print("DISPLAY_OK", #devices, calls, url)
+for _, l in ipairs(stub_log) do io.write("DISPLAY_LOG ", l) end
+"""
+
+
+def check_display_test():
+    if not DISPLAY_TEST.exists():
+        return False, "displays/proving/fxpc_display_test missing"
+    src = DISPLAY_TEST.read_text()
+    problems = []
+    if not src.startswith("--[[ XLua 2.0 ]]"):
+        problems.append("first line is not the XLua 2.0 marker")
+    if XLUA2_INCLUDE.is_dir():
+        declared = set(re.findall(r"\b(XPLM\w+)", "\n".join(f.read_text() for f in XLUA2_INCLUDE.glob("*.lua"))))
+        used = set(re.findall(r"\b(XPLM\w+)", re.sub(r"--[^\n]*", "", src)))
+        unknown = sorted(used - declared)
+        if unknown:
+            problems.append(f"names XLua 2.0.0-b3 does not declare: {unknown}")
+    else:
+        problems.append(f"XLua 2 stubs not found at {XLUA2_INCLUDE}")
+    p = subprocess.run(["luajit", "-"], input=DISPLAY_STUB + src + DISPLAY_RUN, capture_output=True, text=True,
+                       timeout=60)
+    ok_line = [l for l in p.stdout.splitlines() if l.startswith("DISPLAY_OK")]
+    if p.returncode or not ok_line:
+        problems.append(f"stub run failed: {p.stderr.strip()[:300]}")
+    detail = (f"{ok_line[0].split()[1]} devices, {ok_line[0].split()[2]} draw calls in 3 frames, EFB url set"
+              if ok_line else "")
+    return not problems, "; ".join(problems) or detail
+
+
 def _rot(axis, deg):
     a = np.asarray(axis, float)
     a = a / np.linalg.norm(a)
@@ -571,6 +646,9 @@ def run(out, xplane, log=print):
     # panel-<NAME>
     for name, ok, detail in check_panels(out, script, sys_values):
         result(name, ok, detail)
+
+    # display-test
+    result("display-test", *check_display_test())
 
     # scenario-gear
     pl = Path(out) / "work" / "placement.json"

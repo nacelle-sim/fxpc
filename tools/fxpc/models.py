@@ -45,6 +45,14 @@ class Rules:
         light = data.get("lighting", {})
         self.default_light_interior = light.get("interior_default")
         self.default_light_exterior = light.get("exterior_default")
+        self.screens = data.get("screen", [])
+
+    def screen(self, material_name):
+        """Display-screen rule for a material (overlays/models.toml [[screen]]) or None."""
+        for sc in self.screens:
+            if fnmatch.fnmatchcase(material_name, sc["material"]):
+                return sc
+        return None
 
     def skip_reason(self, node_name, material):
         name = material.get("name", "")
@@ -276,6 +284,7 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
     plans_by_key = {}
     flat_colors, flat_index = [], {}
     click_batches = []
+    screen_batches = []
     lo = np.full(3, np.inf)
     hi = np.full(3, -np.inf)
     for li, lod in enumerate(lods):
@@ -322,6 +331,23 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                 if li == 0:
                     rec["skipped"][reason]["primitives"] += 1
                     rec["skipped"][reason]["triangles"] += ntri
+                continue
+            sc = rules.screen(mat.get("name", "")) if li == 0 else None
+            if sc is not None:
+                # Display screen: its own object, its own UVs (FBW's screens span UV 0-1 [measured]),
+                # bound to a cockpit device when the overlay names one, else drawn switched off.
+                pos = prim.positions * AXES + offset
+                tri = prim.indices.reshape(-1, 3)
+                if not prim.mirrored:
+                    tri = tri[:, ::-1]
+                uv = prim.uvs.copy()
+                uv[:, 1] = 1.0 - uv[:, 1]
+                dev = sc.get("device")
+                device = (dev, sc.get("bus", 0), sc.get("rheostat", -1), sc.get("auto_adjust", 1)) if dev else None
+                screen_batches.append(Batch(f"{prim.node_name} [{mat.get('name')}]", pos, prim.normals * AXES, uv,
+                                            tri.reshape(-1).astype(np.int64), anims=[op for a in _chain(parent, prim.node)
+                                                                                     for op in ops_by_node.get(a, [])],
+                                            screen=True, device=device))
                 continue
             if prim.material not in plans:
                 plans[prim.material] = MaterialPlan(g, prim.material, find, rules.overrides)
@@ -425,6 +451,18 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                                (tset.albedo, tset.normal, tset.material, tset.lit) if t]})
         rec["triangles_out"] += sum(len(b.indices) // 3 for b in batches if b.lod == 0)
         log(f"  {stem}.obj: {stats['triangles']:,} triangles in {len(obj_lods) or 1} LOD(s), {stats['batches']} batches")
+    if screen_batches:
+        off = "fxpc_screen_off.png"
+        flat_palette([[0.0, 0.0, 0.0, 1.0]], out_objects / off)
+        obj = Obj8(TextureSet(off), screen_batches, [], globals=["GLOBAL_cockpit_lit"], comment=(
+            f"FXPC display screens for {part.name} (overlays/models.toml [[screen]]): each screen is bound\n"
+            "to a cockpit device (ATTR_cockpit_device, XPLMDisplay.h:734-740) or drawn switched off."))
+        stem = f"{part.name}_SCREENS"
+        stats = obj.write(out_objects / f"{stem}.obj")
+        rec["triangles_out"] += stats["triangles"]
+        rec["objects"].append({"file": f"{stem}.obj", **stats, "textures": [off], "role": "cockpit"})
+        log(f"  {stem}.obj: {stats['batches']} screens, "
+            f"{sum(1 for b in screen_batches if b.device)} bound to devices")
     if click_batches:
         click = "fxpc_click.png"
         flat_palette([[0.5, 0.5, 0.5, 1.0]], out_objects / click)

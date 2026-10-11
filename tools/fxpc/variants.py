@@ -5,6 +5,10 @@ and its own .acf name, so Yosh can load them one after another in the same X-Pla
 
   nomat    no normal or material maps (albedo, LIT and geometry only): isolates the material maps
   nrmkeep  normal maps with the green channel NOT flipped (the pre-run-4 convention)
+  display  M1 proving tests "Display tech" and "EFB host" (docs/60 §4): XLua 2.0 (beta, from
+           toolchain/xlua-2.0.0-b3) replaces XLua 1.5 and runs the unchanged glue plus
+           displays/proving/fxpc_display_test, which draws a Panel Graphics test pattern on the captain
+           PFD and a CEF page on the captain EFB (both screens bound in A380_COCKPIT_SCREENS.obj)
 
 Used for the open run-4 questions (see-through engine cowls, mirror-like cockpit reflections).
 """
@@ -16,7 +20,28 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-KINDS = {"nomat": "no material maps", "nrmkeep": "normal green not flipped"}
+KINDS = {"nomat": "no material maps", "nrmkeep": "normal green not flipped",
+         "display": "Panel Graphics + CEF screen test"}
+
+REPO = Path(__file__).resolve().parents[2]
+XLUA2 = REPO / "toolchain/xlua-2.0.0-b3/unpacked/xlua2/xlua2"     # Laminar XLua 2.0.0-b3 (MIT/X11)
+DISPLAY_TEST = REPO / "displays/proving/fxpc_display_test"
+# screen node -> (device id, bus mask, rheostat, auto adjust); the script creates the devices
+TEST_DEVICES = {"SCREEN_DU_PFDL": ("fxpc_test_pfd_capt", 0, -1, 1), "SCREEN_EFB": ("fxpc_test_efb_capt", 0, -1, 1)}
+
+
+def _bind_screens(obj, devices):
+    """Replace the ATTR_no_cockpit line before each named screen's TRIS with its device."""
+    lines = obj.read_text().splitlines()
+    bound = []
+    for i, ln in enumerate(lines):
+        for node, d in devices.items():
+            if ln.startswith(f"# {node} [") and lines[i - 1] == "ATTR_no_cockpit":
+                lines[i - 1] = "ATTR_cockpit_device\t" + "\t".join(map(str, d))
+                bound.append(node)
+    obj.unlink()                                # break the hard link before writing
+    obj.write_text("\n".join(lines) + "\n")
+    return bound
 
 
 def _link_tree(src, dst):
@@ -48,6 +73,23 @@ def build(out, kind, log=print):
             a[..., 1] = 255 - a[..., 1]
             p.unlink()
             Image.fromarray(a).save(p, compress_level=1)
+    elif kind == "display":
+        if not (XLUA2 / "lin_x64/xlua2.xpl").exists():
+            raise SystemExit(f"XLua 2.0.0-b3 not found at {XLUA2} (github.com/X-Plane/XLua release xlua_2.0.0-b3)")
+        screens = objects / "A380_COCKPIT_SCREENS.obj"
+        bound = _bind_screens(screens, TEST_DEVICES)
+        if sorted(bound) != sorted(TEST_DEVICES):
+            raise SystemExit(f"display variant: bound {bound}, expected {sorted(TEST_DEVICES)}")
+        plugins = dst / "plugins"
+        old_scripts = plugins / "xlua" / "scripts"
+        new_root = plugins / "xlua2"
+        shutil.copytree(XLUA2, new_root, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("example_scripts", "docs"))
+        shutil.copytree(old_scripts, new_root / "scripts", dirs_exist_ok=True)
+        shutil.copytree(DISPLAY_TEST, new_root / "scripts" / DISPLAY_TEST.name, dirs_exist_ok=True)
+        shutil.rmtree(plugins / "xlua")
+        log(f"variant display: XLua 2.0.0-b3 with {sorted(p.name for p in (new_root / 'scripts').iterdir() if p.is_dir())}; "
+            f"bound {bound}")
     else:
         raise SystemExit(f"unknown variant {kind}; known: {', '.join(KINDS)}")
     for acf in dst.glob("*.acf"):
