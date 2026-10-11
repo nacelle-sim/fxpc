@@ -1,0 +1,210 @@
+# FXPC overlay: the systems bridge (docs/60 stage 4c; bridge/ is the plugin, GPLv3).
+#
+# FBW's MSFS bridge `a380_systems_wasm/src/lib.rs` (at 0a808f0) is the contract: it lists every
+# aircraft variable (A:var) the A380 systems read and the MSFS unit each arrives in (lines 429-564).
+# Each one here is either an X-Plane dataref (value * scale + offset, converted to that MSFS unit) or a
+# constant stand-in (`value`, reported). Every other name the systems register becomes an L:var
+# `A32NX_<name>` owned by the plugin and published as `fxpc/lvar/<name>`.
+#
+# Sign conventions [measured: FBW comments]: MSFS pitch up is negative (update_context.rs:1242),
+# bank right is negative (shared/mod.rs:1882); body rotation X pitch-up negative, Y yaw-left negative,
+# Z roll-right negative; body axes X right, Y up, Z forward (shared/mod.rs:776-783).
+# X-Plane [measured: DataRefs.txt descriptions]: theta/phi are OpenGL-convention pitch and roll;
+# vx/vy/vz_acf_axis are in "its own coordinate system" (OpenGL: x right, y up, z aft [inferred]).
+# Every dataref below exists in X-Plane 12.4.4's DataRefs.txt (the gate's `names` check verifies it).
+
+[bridge]
+prefix = "A32NX_"          # a380_systems_wasm/src/lib.rs:57
+start_state = "auto"       # from the sim at load: on ground + engines off -> Apron, engines on -> Taxi, airborne -> Cruise
+max_delta_s = 0.2          # longest step handed to the systems (load stalls arrive as one long frame)
+# Start only when the sim's atmosphere exists: FBW's air conditioning panics (NaN clamp in
+# PidController) when started in flight at zero pressure [measured: probe, Cruise + 0 Pa].
+ready_ref = "sim/weather/aircraft/barometer_current_pas"
+
+[avars]
+# --- air data and attitude ------------------------------------------------------------------------
+"AIRSPEED INDICATED" = { ref = "sim/flightmodel/position/indicated_airspeed" }                       # Knots <- kias
+"AIRSPEED TRUE" = { ref = "sim/flightmodel/position/true_airspeed", scale = 1.9438445 }              # Knots <- m/s
+"AIRSPEED MACH" = { ref = "sim/flightmodel/misc/machno" }                                            # Mach
+"AMBIENT DENSITY" = { ref = "sim/weather/rho", scale = 0.00194032 }                                  # slug/ft3 <- kg/m3
+"AMBIENT PRESSURE" = { ref = "sim/weather/aircraft/barometer_current_pas", scale = 0.00029529983 }   # inHg <- Pa
+"AMBIENT TEMPERATURE" = { ref = "sim/weather/aircraft/temperature_ambient_deg_c" }                   # celsius
+"TOTAL AIR TEMPERATURE" = { ref = "sim/weather/aircraft/temperature_leadingedge_deg_c" }             # celsius; leading-edge temperature as TAT [inferred]
+"SEA LEVEL PRESSURE" = { ref = "sim/weather/aircraft/qnh_pas", scale = 0.01 }                        # Millibars <- Pa
+"AMBIENT WIND X" = { ref = "sim/weather/aircraft/wind_now_x_msc" }                                   # m/s, east [inferred: OpenGL +x east]
+"AMBIENT WIND Y" = { ref = "sim/weather/aircraft/wind_now_y_msc" }                                   # m/s, up
+"AMBIENT WIND Z" = { ref = "sim/weather/aircraft/wind_now_z_msc", scale = -1.0 }                     # m/s, north [inferred: OpenGL +z south]
+"AMBIENT WIND DIRECTION" = { value = 0 }                                                             # Degrees; stand-in
+"AMBIENT WIND VELOCITY" = { value = 0 }                                                              # Knots; stand-in
+"AMBIENT IN CLOUD" = { value = 0 }                                                                   # Bool; stand-in
+"AMBIENT PRECIP RATE" = { value = 0 }                                                                # mm of water; stand-in
+"PRESSURE ALTITUDE" = { ref = "sim/flightmodel2/position/pressure_altitude" }                        # Feet
+"INDICATED ALTITUDE" = { ref = "sim/cockpit2/gauges/indicators/altitude_ft_pilot" }                  # Feet
+"KOHLSMAN SETTING MB:1" = { ref = "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", scale = 33.863889 }  # Millibars <- inHg
+"PLANE ALT ABOVE GROUND" = { ref = "sim/flightmodel/position/y_agl", scale = 3.2808399 }             # Feet <- m
+"VELOCITY WORLD Y" = { ref = "sim/flightmodel/position/vh_ind_fpm" }                                 # feet per minute
+"PLANE PITCH DEGREES" = { ref = "sim/flightmodel/position/theta", scale = -1.0 }                     # MSFS pitch up negative
+"PLANE BANK DEGREES" = { ref = "sim/flightmodel/position/phi", scale = -1.0 }                        # MSFS bank right negative [inferred: X-Plane phi right positive]
+"PLANE HEADING DEGREES TRUE" = { ref = "sim/flightmodel/position/true_psi" }                         # Degrees
+"PLANE HEADING DEGREES MAGNETIC" = { ref = "sim/flightmodel/position/mag_psi" }                      # Degrees
+"PLANE LATITUDE" = { ref = "sim/flightmodel/position/latitude" }                                     # degree latitude
+"PLANE LONGITUDE" = { ref = "sim/flightmodel/position/longitude" }                                   # degree longitude
+"INCIDENCE ALPHA" = { ref = "sim/flightmodel/position/alpha" }                                       # Degrees
+"GPS GROUND SPEED" = { ref = "sim/flightmodel/position/groundspeed", scale = 1.9438445 }             # Knots <- m/s
+"GPS GROUND TRUE TRACK" = { ref = "sim/flightmodel/position/hpath" }                                 # Degrees
+"GPS GROUND MAGNETIC TRACK" = { ref = "sim/flightmodel/position/hpath" }                             # Degrees; true track as stand-in (no variation applied)
+"SIM ON GROUND" = { ref = "sim/flightmodel/failures/onground_any" }                                  # Bool
+"SURFACE TYPE" = { value = 19 }                                                                      # Enum; stand-in: SurfaceTypeMsfs::Macadam = 19 (update_context.rs:76), FBW's own fallback (:651)
+
+# --- body motion ----------------------------------------------------------------------------------
+"VELOCITY BODY X" = { ref = "sim/flightmodel/forces/vx_acf_axis", scale = 3.2808399 }               # ft/s, right
+"VELOCITY BODY Y" = { ref = "sim/flightmodel/forces/vy_acf_axis", scale = 3.2808399 }               # ft/s, up
+"VELOCITY BODY Z" = { ref = "sim/flightmodel/forces/vz_acf_axis", scale = -3.2808399 }              # ft/s, forward [inferred: OpenGL +z aft]
+"ROTATION VELOCITY BODY X" = { ref = "sim/flightmodel/position/Q", scale = -1.0 }                   # deg/s, pitch up negative
+"ROTATION VELOCITY BODY Y" = { ref = "sim/flightmodel/position/R" }                                 # deg/s, yaw left negative
+"ROTATION VELOCITY BODY Z" = { ref = "sim/flightmodel/position/P", scale = -1.0 }                   # deg/s, roll right negative
+"ROTATION ACCELERATION BODY X" = { ref = "sim/flightmodel/position/Q_dot", scale = -0.017453293 }   # rad/s2 <- deg/s2
+"ROTATION ACCELERATION BODY Y" = { ref = "sim/flightmodel/position/R_dot", scale = 0.017453293 }
+"ROTATION ACCELERATION BODY Z" = { ref = "sim/flightmodel/position/P_dot", scale = -0.017453293 }
+# Body accelerations exclude gravity in FBW's model (update_context.rs:684-700); X-Plane's g_* include
+# it, so these are stand-ins until a gravity-free source is wired.
+"ACCELERATION BODY X" = { value = 0 }                                                                # ft/s2; stand-in
+"ACCELERATION BODY Y" = { value = 0 }                                                                # ft/s2; stand-in
+"ACCELERATION BODY Z" = { value = 0 }                                                                # ft/s2; stand-in
+"ACCELERATION_BODY_Z_WITH_REVERSER" = { value = 0 }                                                  # MSFS: an aspect output (reversers.rs); stand-in
+
+# --- mass ---------------------------------------------------------------------------------------
+"TOTAL WEIGHT" = { ref = "sim/flightmodel/weight/m_total", scale = 2.2046226 }                       # Pounds <- kg
+"TOTAL WEIGHT YAW MOI" = { value = 0 }                                                               # slug ft2; stand-in
+"TOTAL WEIGHT PITCH MOI" = { value = 0 }                                                             # slug ft2; stand-in
+"UNLIMITED FUEL" = { value = 0 }
+
+# --- gear, wheels, flaps ------------------------------------------------------------------------
+# Test shell gear order (A330): 0 nose, 1 left main, 2 right main [measured: A330.acf, as in mapping.toml].
+"GEAR CENTER POSITION" = { ref = "sim/flightmodel2/gear/deploy_ratio", index = 0, scale = 100.0 }   # Percent
+"GEAR LEFT POSITION" = { ref = "sim/flightmodel2/gear/deploy_ratio", index = 1, scale = 100.0 }
+"GEAR RIGHT POSITION" = { ref = "sim/flightmodel2/gear/deploy_ratio", index = 2, scale = 100.0 }
+"GEAR ANIMATION POSITION" = { ref = "sim/flightmodel2/gear/deploy_ratio", index = 0, scale = 100.0 }
+"GEAR ANIMATION POSITION:1" = { ref = "sim/flightmodel2/gear/deploy_ratio", index = 1, scale = 100.0 }
+"GEAR ANIMATION POSITION:2" = { ref = "sim/flightmodel2/gear/deploy_ratio", index = 2, scale = 100.0 }
+"GEAR ANIMATION POSITION:3" = { ref = "sim/flightmodel2/gear/deploy_ratio", index = 1, scale = 100.0 }  # A380 body gear: the shell has none; left main as stand-in
+"GEAR ANIMATION POSITION:4" = { ref = "sim/flightmodel2/gear/deploy_ratio", index = 2, scale = 100.0 }
+# Compression: only "on ground" is wired (50 % while the wheel touches) [stand-in for a percentage].
+"CONTACT POINT COMPRESSION" = { ref = "sim/flightmodel2/gear/on_ground", index = 0, scale = 50.0 }
+"CONTACT POINT COMPRESSION:1" = { ref = "sim/flightmodel2/gear/on_ground", index = 1, scale = 50.0 }
+"CONTACT POINT COMPRESSION:2" = { ref = "sim/flightmodel2/gear/on_ground", index = 2, scale = 50.0 }
+"CONTACT POINT COMPRESSION:3" = { ref = "sim/flightmodel2/gear/on_ground", index = 1, scale = 50.0 }
+"CONTACT POINT COMPRESSION:4" = { ref = "sim/flightmodel2/gear/on_ground", index = 2, scale = 50.0 }
+"WHEEL RPM:1" = { ref = "sim/flightmodel2/gear/tire_rotation_speed_rad_sec", index = 1, scale = 9.5492966 }  # RPM <- rad/s
+"WHEEL RPM:2" = { ref = "sim/flightmodel2/gear/tire_rotation_speed_rad_sec", index = 2, scale = 9.5492966 }
+"CENTER WHEEL ROTATION ANGLE" = { value = 0 }
+"ANTISKID BRAKES ACTIVE" = { value = 1 }
+"TRAILING EDGE FLAPS LEFT PERCENT" = { ref = "sim/flightmodel2/controls/flap1_deploy_ratio", scale = 100.0 }
+"TRAILING EDGE FLAPS RIGHT PERCENT" = { ref = "sim/flightmodel2/controls/flap1_deploy_ratio", scale = 100.0 }
+"PUSHBACK STATE" = { value = 3 }                                                                     # Enum; stand-in: 3 = no pushback in MSFS [unverified]
+"PUSHBACK ANGLE" = { value = 0 }
+
+# --- engines ------------------------------------------------------------------------------------
+# The test shell has two engines (A330); engines 3 and 4 read the same X-Plane engines as 2 and 1.
+"TURB ENG CORRECTED N1:1" = { ref = "sim/flightmodel/engine/ENGN_N1_", index = 0 }                  # Percent; N1 as corrected N1 [inferred]
+"TURB ENG CORRECTED N1:2" = { ref = "sim/flightmodel/engine/ENGN_N1_", index = 0 }
+"TURB ENG CORRECTED N1:3" = { ref = "sim/flightmodel/engine/ENGN_N1_", index = 1 }
+"TURB ENG CORRECTED N1:4" = { ref = "sim/flightmodel/engine/ENGN_N1_", index = 1 }
+"TURB ENG CORRECTED N2:1" = { ref = "sim/flightmodel/engine/ENGN_N2_", index = 0 }
+"TURB ENG CORRECTED N2:2" = { ref = "sim/flightmodel/engine/ENGN_N2_", index = 0 }
+"TURB ENG CORRECTED N2:3" = { ref = "sim/flightmodel/engine/ENGN_N2_", index = 1 }
+"TURB ENG CORRECTED N2:4" = { ref = "sim/flightmodel/engine/ENGN_N2_", index = 1 }
+"TURB ENG JET THRUST:1" = { ref = "sim/flightmodel/engine/POINT_thrust", index = 0, scale = 0.22480894 }  # Pounds <- N
+"TURB ENG JET THRUST:2" = { ref = "sim/flightmodel/engine/POINT_thrust", index = 0, scale = 0.22480894 }
+"TURB ENG JET THRUST:3" = { ref = "sim/flightmodel/engine/POINT_thrust", index = 1, scale = 0.22480894 }
+"TURB ENG JET THRUST:4" = { ref = "sim/flightmodel/engine/POINT_thrust", index = 1, scale = 0.22480894 }
+"GENERAL ENG STARTER ACTIVE:1" = { ref = "sim/flightmodel2/engines/starter_is_running", index = 0 }
+"GENERAL ENG STARTER ACTIVE:2" = { ref = "sim/flightmodel2/engines/starter_is_running", index = 1 }
+"TURB ENG IGNITION SWITCH EX1:1" = { value = 0 }
+"ENG ON FIRE:1" = { value = 0 }
+"ENG ON FIRE:2" = { value = 0 }
+"ENG ON FIRE:3" = { value = 0 }
+"ENG ON FIRE:4" = { value = 0 }
+
+# --- fuel, payload, doors, lights ---------------------------------------------------------------
+# FBW's 11 A380 tanks have no counterpart in the A330 test shell: stand-ins until the base .acf exists.
+"FUELSYSTEM TANK QUANTITY:1" = { value = 0 }
+"FUELSYSTEM TANK QUANTITY:2" = { value = 0 }
+"FUELSYSTEM TANK QUANTITY:3" = { value = 0 }
+"FUELSYSTEM TANK QUANTITY:4" = { value = 0 }
+"FUELSYSTEM TANK QUANTITY:5" = { value = 0 }
+"FUELSYSTEM TANK QUANTITY:6" = { value = 0 }
+"FUELSYSTEM TANK QUANTITY:7" = { value = 0 }
+"FUELSYSTEM TANK QUANTITY:8" = { value = 0 }
+"FUELSYSTEM TANK QUANTITY:9" = { value = 0 }
+"FUELSYSTEM TANK QUANTITY:10" = { value = 0 }
+"FUELSYSTEM TANK QUANTITY:11" = { value = 0 }
+"FUELSYSTEM LINE FUEL FLOW:141" = { value = 0 }
+"PAYLOAD STATION WEIGHT:1" = { value = 0 }
+"PAYLOAD STATION WEIGHT:2" = { value = 0 }
+"PAYLOAD STATION WEIGHT:3" = { value = 0 }
+"PAYLOAD STATION WEIGHT:4" = { value = 0 }
+"PAYLOAD STATION WEIGHT:5" = { value = 0 }
+"PAYLOAD STATION WEIGHT:6" = { value = 0 }
+"PAYLOAD STATION WEIGHT:7" = { value = 0 }
+"PAYLOAD STATION WEIGHT:8" = { value = 0 }
+"PAYLOAD STATION WEIGHT:9" = { value = 0 }
+"PAYLOAD STATION WEIGHT:10" = { value = 0 }
+"PAYLOAD STATION WEIGHT:11" = { value = 0 }
+"PAYLOAD STATION WEIGHT:12" = { value = 0 }
+"PAYLOAD STATION WEIGHT:13" = { value = 0 }
+"PAYLOAD STATION WEIGHT:14" = { value = 0 }
+"PAYLOAD STATION WEIGHT:15" = { value = 0 }
+"PAYLOAD STATION WEIGHT:16" = { value = 0 }
+"PAYLOAD STATION WEIGHT:17" = { value = 0 }
+"PAYLOAD STATION WEIGHT:18" = { value = 0 }
+"INTERACTIVE POINT OPEN:0" = { value = 0 }
+"INTERACTIVE POINT OPEN:2" = { value = 0 }
+"INTERACTIVE POINT OPEN:3" = { value = 0 }
+"INTERACTIVE POINT OPEN:10" = { value = 0 }
+"LIGHT BEACON" = { ref = "sim/cockpit2/switches/beacon_on" }
+"LIGHT BEACON ON" = { ref = "sim/cockpit2/switches/beacon_on" }
+
+# FBW's bridge copies these into the systems each frame (lib.rs:572-599 `builder.copy`). In MSFS the
+# generator switches are aircraft variables toggled by K: events; here they are plain L:vars that the
+# cockpit's buttons write, so only the external power copies remain.
+[copies]
+"OVHD_ELEC_EXT_PWR_1_PB_IS_AVAILABLE" = "EXT_PWR_AVAIL:1"
+"OVHD_ELEC_EXT_PWR_2_PB_IS_AVAILABLE" = "EXT_PWR_AVAIL:2"
+"OVHD_ELEC_EXT_PWR_3_PB_IS_AVAILABLE" = "EXT_PWR_AVAIL:3"
+"OVHD_ELEC_EXT_PWR_4_PB_IS_AVAILABLE" = "EXT_PWR_AVAIL:4"
+"EXTERNAL_BYPASS_PIN_INSERTED" = "FSDT_GSX_BYPASS_PIN"
+
+# L:vars the sim drives (unprefixed names, as the systems register them). Applied when the dataref
+# changes, so a cockpit or EFB write sticks until the sim changes its side.
+[lvar_from_sim]
+# X-Plane's ground power unit feeds all four receptacles [inferred: X-Plane has one GPU].
+"EXT_PWR_AVAIL:1" = { ref = "sim/cockpit2/electrical/GPU_generator_on" }
+"EXT_PWR_AVAIL:2" = { ref = "sim/cockpit2/electrical/GPU_generator_on" }
+"EXT_PWR_AVAIL:3" = { ref = "sim/cockpit2/electrical/GPU_generator_on" }
+"EXT_PWR_AVAIL:4" = { ref = "sim/cockpit2/electrical/GPU_generator_on" }
+# MSFS turns the GEAR_* events into this request (a380_systems_wasm/src/gear.rs:12-49).
+"GEAR_LEVER_POSITION_REQUEST" = { ref = "sim/cockpit2/controls/gear_handle_down" }
+
+# Start-state flight files (FBW `common/flt/`, PORTABLE row 21). Their [LocalVars.0] sections give the
+# initial L:var values for each start state; the factory writes them into the shipped config as
+# [lvar_init.<State>] (systems and glue use the same values).
+[flt]
+Hangar = "hangar.flt"
+Apron = "apron.FLT"
+Taxi = "taxi.flt"
+Runway = "runway.FLT"
+Climb = "Climb.flt"
+Cruise = "cruise.FLT"
+Approach = "approach.FLT"
+Final = "final.FLT"
+
+# MSFS switch states in the same files that FBW's bridge copies into systems variables
+# (lib.rs:579-599: GENERAL ENG MASTER ALTERNATOR:n -> OVHD_ELEC_ENG_GEN_n_PB_IS_ON).
+# Not covered by any flight file: APU GENERATOR SWITCH:1/2 -> OVHD_ELEC_APU_GEN_n_PB_IS_ON, which
+# therefore start OFF (MSFS's default for that switch is not known) [open].
+[flt_switches]
+"Engine Parameters.1.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_1_PB_IS_ON"
+"Engine Parameters.2.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_2_PB_IS_ON"
+"Engine Parameters.3.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_3_PB_IS_ON"
+"Engine Parameters.4.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_4_PB_IS_ON"

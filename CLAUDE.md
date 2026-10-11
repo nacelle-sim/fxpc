@@ -129,8 +129,11 @@ fxpc/
   docs/            new docs (00, 10, … 60, sources.md) and archive/ (pre-revamp)
   orchestration/   Claude↔agy loop: PROTOCOL, LEDGER, tasks, reports, reviews (logs/ ignored)
   fxpc             factory launcher (uses toolchain/pyenv)
-  tools/fxpc/      the factory: upstream, ingest/classify, parts, msfs_gltf, models, obj8, textures, preview
-  overlays/        versioned factory inputs: classes.toml (docs/10 as rules), models.toml (skip rules, …)
+  tools/fxpc/      the factory: upstream, ingest/classify, parts, msfs_gltf, models, obj8, textures, preview,
+                   systems (+ scenarios/, xplm_host.c for the gate)
+  bridge/          our Rust XPLM plugin running FBW's A380 systems crates (GPLv3; built by ./fxpc systems)
+  overlays/        versioned factory inputs: classes.toml (docs/10 as rules), models.toml (skip rules, …),
+                   mapping.toml (glue), systems.toml (A:var → dataref mapping for the systems bridge)
   blender/         empty; whether it is needed is decided in docs/50–60
   out/             build output (ignored)
 ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, xplane-sdk/, fxpc-context/ (stale copy), orchestration/logs/
@@ -139,13 +142,16 @@ ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, xplane-sdk/, fxpc-co
 ## Factory
 
 ```
-./fxpc build  --parts 'A380_FUSELAGE,A380_WINGS,A380_GEAR_*'   # ingest + classify + models + preview
-./fxpc ingest | classify | models [--parts GLOB] [--no-textures] [--only-nodes IDS] | assemble | preview
+./fxpc build    # ingest + classify + systems + models + assemble + preview (default parts: overlays/models.toml)
+./fxpc ingest | classify | systems | models [--parts GLOB] [--no-textures] [--only-nodes IDS] | assemble | preview
 ./fxpc check    # static readiness gate (docs/60 §10); sim testing starts only when it prints READY
 ```
-Pipeline modules: `behaviour.py` (FBW template expansion) → `templates.py` (one rule per template;
-`FBW_Push_Toggle` so far) → `glue.py` + `rpn.py` (XLua datarefs/commands; RPN→Lua) → `models.py`
-(LODs, ANIM, light levels, click object) → `lights.py` (exterior LIGHT_PARAMs) → `assemble.py`.
+Pipeline modules: `systems.py` (FBW's Rust systems → `fxpc_systems` plugin; owns 1,889 L:vars,
+docs/60 §9.2) → `behaviour.py` (FBW template expansion) → `templates.py` (one rule per template;
+`FBW_Push_Toggle` so far) → `glue.py` + `rpn.py` (XLua datarefs/commands; RPN→Lua; finds the
+systems' L:vars, creates the rest) → `models.py` (LODs, ANIM, light levels, click object) →
+`lights.py` (exterior LIGHT_PARAMs) → `assemble.py` (also installs the plugin).
+Default parts (no `--parts`): `overlays/models.toml [build]` (fuselage, wings, gear, cockpit).
 The `.acf` is an A330-based **test shell** (local only) until a Plane Maker base exists in
 `overlays/base.acf`.
 Defaults: upstream = `$FBW_UPSTREAM` or `./fbw-aircraft`; output `out/`: `work/` (manifest, classes),

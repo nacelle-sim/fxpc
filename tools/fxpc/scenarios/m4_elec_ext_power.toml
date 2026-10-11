@@ -1,0 +1,22 @@
+# M4 (docs/60 §5): FBW's Rust systems, run natively by the probe, power the ELEC panel's lamp bus.
+# Cold and dark (Apron flight file), then the real procedure: ground power arrives (X-Plane's GPU
+# dataref), EXT PWR 1 pushed, so DC bus 2 is powered and the COMMERCIAL pb's OFF lamp can light.
+name = "M4: external power powers DC bus 2 in FBW's electrical model"
+start_state = "Apron"
+
+[[step]]
+note = "cold and dark: no DC power"
+run_s = 1.0
+expect = { "A32NX_ELEC_DC_2_BUS_IS_POWERED" = 0, "A32NX_OVHD_ELEC_COMMERCIAL_PB_IS_ON" = 1 }
+
+[[step]]
+note = "ground power connected: EXT PWR 1 shows AVAIL"
+sim = { "sim/cockpit2/electrical/GPU_generator_on" = 1 }
+run_s = 1.0
+expect = { "A32NX_EXT_PWR_AVAIL:1" = 1, "A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_AVAILABLE" = 1 }
+
+[[step]]
+note = "EXT PWR 1 pushed: DC buses powered"
+set = { "A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON" = 1 }
+run_s = 5.0
+expect = { "A32NX_ELEC_DC_2_BUS_IS_POWERED" = 1, "A32NX_ELEC_DC_1_BUS_IS_POWERED" = 1 }

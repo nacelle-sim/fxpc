@@ -7,10 +7,20 @@ when all of them pass.
                  range and multiples of 3, balanced ANIM blocks per LOD, ATTR_LOD rules (first command,
                  starts at 0, consecutive, near < far), key tables ascending, finite numbers, directives
                  from the known vocabulary (OBJ8 spec + Laminar's shipped objects), textures exist
+  systems        the FBW systems plugin is installed and well-formed (exports the XPlugin entry points,
+                 imports nothing but XPLM, libc and the unwinder); every dataref its mapping reads exists;
+                 every scenario in tools/fxpc/scenarios passes with FBW's Rust systems run natively by
+                 the probe (e.g. M4: ground power -> EXT PWR -> DC buses powered)
+  plugin-host    the real fxpc_systems.xpl, loaded by a stand-in XPLM host (tools/fxpc/xplm_host.c):
+                 start, enable, every scenario replayed through its datarefs, disable, stop; no panic,
+                 every mapped dataref found, all datarefs and the flight loop unregistered at the end
   names          every dataref/command an object uses exists: sim/* in X-Plane's DataRefs.txt /
-                 Commands.txt, fxpc/* created by the generated XLua script
+                 Commands.txt, fxpc/* created by the generated XLua script or published by the systems
+                 plugin
   glue-lua       the XLua script runs under LuaJIT with an XLua API stub: load, aircraft_load,
-                 after_physics, every command's begin and end phase; all derived values finite
+                 after_physics, every command's begin and end phase; all derived values finite. The
+                 datarefs the systems plugin owns hold the systems' state at the end of the M4 scenario
+                 (systems in the loop for this check, scenario-M2 and scenario-gear)
   scenario-M2    PUSH_OVHD_ELEC_COMMERCIAL2: pressing the command flips the L:var, the animation
                  dataref follows and the OFF lamp (SEQ2) goes 1 -> 0 (FBW_Push_Toggle semantics)
   assembly       an .acf exists in the output and attaches every generated object
@@ -156,6 +166,19 @@ def lint_obj8(path):
     return errs, refs
 
 
+def _xp_types(xplane):
+    """DataRefs.txt name -> XPLM type bits (XPLMDataAccess.h:141-162)."""
+    bits = {"int": 1, "float": 2, "double": 4}
+    out = {}
+    d = Path(xplane) / "Resources/plugins/DataRefs.txt"
+    for ln in d.read_text(errors="replace").splitlines()[1:] if d.exists() else []:
+        t = ln.split()
+        if len(t) >= 2:
+            base, arr = t[1].split("[")[0], "[" in t[1]
+            out[t[0]] = (8 if base == "float" else 16) if arr else bits.get(base, 2)
+    return out
+
+
 def _xp_names(xplane):
     drefs, cmds = set(), set()
     d = Path(xplane) / "Resources/plugins/DataRefs.txt"
@@ -172,17 +195,26 @@ def _xp_names(xplane):
 
 
 STUB = r"""
-local drefs, cmds = {}, {}
+local drefs, cmds, found = {}, {}, {}
+SYS = SYS or {}
 function create_dataref(name, typ) drefs[name] = true; return 0 end
-function find_dataref(name) return setmetatable({}, {__index = function() return 1 end}) end
+function find_dataref(name)
+  if name:sub(1, 5) == "fxpc/" then found[name] = true; return SYS[name] or 0 end
+  return setmetatable({}, {__index = function() return 1 end})
+end
 function create_command(name, desc, fn) cmds[name] = fn; return name end
 function find_command(name) return { once = function() end } end
 SIM_PERIOD = 0.05
 """
 
 
-def run_glue(script, scenario_lua=""):
-    harness = STUB + f'dofile("{script}")\n' + r"""
+def _lua_str(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def run_glue(script, scenario_lua="", sys_values=None):
+    pre = "SYS = {" + ", ".join(f"[{_lua_str(k)}] = {v!r}" for k, v in (sys_values or {}).items()) + "}\n"
+    harness = pre + STUB + f'dofile("{script}")\n' + r"""
 if aircraft_load then aircraft_load() end
 if after_physics then after_physics() end
 local n = 0
@@ -199,6 +231,7 @@ print("FXPC_OK", nd, n, #bad)
 for _, k in ipairs(bad) do print("FXPC_BAD", k) end
 for name in pairs(drefs) do print("FXPC_DREF", name) end
 for name in pairs(cmds) do print("FXPC_CMD", name) end
+for name in pairs(found) do print("FXPC_FOUND", name) end
 """ + scenario_lua
     p = subprocess.run(["luajit", "-"], input=harness, capture_output=True, text=True, timeout=60)
     return p.returncode, p.stdout, p.stderr
@@ -281,6 +314,127 @@ print("FXPC_M2", a0, l0, a1, l1)
 """
 
 
+SCENARIOS = Path(__file__).resolve().parent / "scenarios"
+GLUE_STATE_SCENARIO = "m4_elec_ext_power"   # the systems' state the Lua checks run in
+
+
+def check_systems(out, xplane, xp_drefs):
+    """Plugin shape, mapping names, native scenarios. Returns (ok, detail, published names, values)."""
+    import tomllib
+    out = Path(out)
+    plug = out / "FXPC_A380X/plugins/fxpc_systems"
+    so, cfg = plug / "lin_x64/fxpc_systems.xpl", plug / "systems.toml"
+    probe = out / "work/systems/target/release/fxpc_systems_probe"
+    varsj = out / "work/systems_vars.json"
+    if not (so.exists() and cfg.exists() and probe.exists() and varsj.exists()):
+        return False, "plugin, config, probe or variable list missing (./fxpc systems && ./fxpc assemble)", set(), {}
+    problems = []
+    nm = lambda *a: subprocess.run(["nm", "-D", *a, str(so)], capture_output=True, text=True).stdout
+    exported = set(re.findall(r" T (XPlugin\w+)", nm("--defined-only")))
+    need = {"XPluginStart", "XPluginStop", "XPluginEnable", "XPluginDisable", "XPluginReceiveMessage"}
+    if need - exported:
+        problems.append(f"missing entry points {sorted(need - exported)}")
+    undef = re.findall(r"^\s+[Uw] (\S+)", nm("--undefined-only"), re.M)
+    foreign = sorted(u for u in undef if not (u.startswith(("XPLM", "_Unwind_", "_ITM_", "__gmon"))
+                                              or "@GLIBC" in u or "@GCC" in u))
+    if foreign:
+        problems.append(f"imports outside XPLM/libc: {foreign[:5]}")
+    conf = tomllib.loads(cfg.read_text())
+    refs = {v["ref"] for sec in ("avars", "lvar_from_sim") for v in conf.get(sec, {}).values() if "ref" in v}
+    missing = sorted(r for r in refs if r not in xp_drefs)
+    if missing:
+        problems.append(f"mapping reads unknown datarefs {missing[:5]}")
+    passed, finals = [], {}
+    for sc in sorted(SCENARIOS.glob("*.toml")):
+        res = out / "work" / f"scenario_{sc.stem}.json"
+        r = subprocess.run([str(probe), "scenario", str(cfg), str(sc), str(res)], capture_output=True, text=True,
+                           timeout=120)
+        data = json.loads(res.read_text()) if res.exists() else {}
+        if r.returncode or not data.get("pass"):
+            bad = [c for st in data.get("steps", []) for c in st["checks"] if not c["pass"]]
+            problems.append(f"scenario {sc.stem} failed: {bad[:3] or r.stderr.strip()[:200]}")
+        else:
+            passed.append(sc.stem)
+        if sc.stem == GLUE_STATE_SCENARIO:
+            finals = data.get("final", {})
+    d = json.loads(varsj.read_text())
+    published = {f"fxpc/lvar/{v['name']}" for v in d["lvars"]} | {
+        "fxpc/systems/running", "fxpc/systems/tick_ms", "fxpc/systems/start_state"}
+    values = {f"fxpc/lvar/{k}": (v if v is not None else 0.0) for k, v in finals.items()}
+    values.update({"fxpc/systems/running": 1, "fxpc/systems/start_state": 2})   # Apron, as the scenario
+    nan = sum(1 for v in finals.values() if v is None)
+    detail = (f"plugin exports {len(exported & need)}/5 entry points, imports only XPLM; {len(refs)} mapped "
+              f"datarefs exist; scenarios passed: {', '.join(passed) or 'none'}; {len(d['lvars'])} L:vars published"
+              + (f" ({nan} non-finite in FBW's own output, read as 0)" if nan else ""))
+    return not problems, "; ".join(problems) or detail, published, values
+
+
+HOST_SRC = Path(__file__).resolve().parent / "xplm_host.c"
+
+
+def check_plugin_host(out, xplane):
+    """Replay every scenario through the real plugin in the stand-in host."""
+    import tomllib
+    out = Path(out)
+    so = out / "FXPC_A380X/plugins/fxpc_systems/lin_x64/fxpc_systems.xpl"
+    cfg = out / "FXPC_A380X/plugins/fxpc_systems/systems.toml"
+    host = out / "work/host/xplm_host"
+    if not so.exists():
+        return False, "plugin not installed"
+    if not host.exists() or host.stat().st_mtime < HOST_SRC.stat().st_mtime:
+        host.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(["gcc", "-O1", "-rdynamic", "-o", str(host), str(HOST_SRC), "-ldl", "-lm"],
+                           capture_output=True, text=True)
+        if r.returncode:
+            return False, f"host does not compile: {r.stderr[:200]}"
+    types = _xp_types(xplane)
+    conf = tomllib.loads(cfg.read_text())
+    refs = sorted({v["ref"] for sec in ("avars", "lvar_from_sim") for v in conf.get(sec, {}).values() if "ref" in v})
+    declare = []
+    for r in refs + ["sim/time/paused", "sim/time/total_flight_time_sec", "sim/flightmodel/engine/ENGN_running"]:
+        declare += ["simt", r, str(types.get(r, 2)), "0"]
+    passed, problems = [], []
+    for sc in sorted(SCENARIOS.glob("*.toml")):
+        data = tomllib.loads(sc.read_text())
+        script = list(declare)
+        for k, v in data.get("sim", {}).items():
+            script += ["sim", k, repr(float(v))]
+        for st in data["step"]:
+            for k, v in st.get("sim", {}).items():
+                script += ["sim", k, repr(float(v))]
+            for k, v in st.get("set", {}).items():
+                script += ["set", f"fxpc/lvar/{k}", repr(float(v))]
+            script += ["frames", str(round(st.get("run_s", 0) / 0.05))]
+            for k, v in sorted(st.get("expect", {}).items()):
+                script += ["expect", f"fxpc/lvar/{k}", repr(float(v))]
+        # The probe's REST environment, which the host also defaults to, sets the parked aircraft.
+        r = subprocess.run([str(host), str(so), *script], capture_output=True, text=True, timeout=120)
+        text = r.stdout
+        notfound = re.findall(r"dataref not found[^:]*: (\S+)", text)
+        bad = [l for l in text.splitlines() if "FAIL" in l or "PANIC" in l or "panic" in l]
+        if r.returncode or "HOST_RESULT PASS" not in text or notfound:
+            problems.append(f"{sc.stem}: {bad[:3] or notfound[:3] or text.strip()[-200:]}")
+        else:
+            passed.append(sc.stem)
+    # Late weather (sim run safety): airborne with no atmosphere yet, the plugin must wait, then
+    # start in Cruise when pressure arrives, without the NaN panic FBW's code has at 0 Pa in flight.
+    script = list(declare) + [
+        "sim", "sim/weather/aircraft/barometer_current_pas", "0", "sim", "sim/flightmodel/failures/onground_any", "0",
+        "frames", "20", "expect", "fxpc/systems/running", "0",
+        "sim", "sim/weather/aircraft/barometer_current_pas", "101325", "frames", "40",
+        "expect", "fxpc/systems/running", "1", "expect", "fxpc/systems/start_state", "6"]
+    r = subprocess.run([str(host), str(so), *script], capture_output=True, text=True, timeout=120)
+    bad = [l for l in r.stdout.splitlines() if "FAIL" in l or "PANIC" in l]
+    if r.returncode or "HOST_RESULT PASS" not in r.stdout:
+        problems.append(f"late-weather: {bad[:3] or r.stdout.strip()[-200:]}")
+    else:
+        passed.append("late-weather")
+    summary = [l for l in text.splitlines() if l.startswith("HOST:") and "frames" in l]
+    return not problems, ("; ".join(problems) if problems else
+                          f"scenarios through the real plugin: {', '.join(passed)}; "
+                          + (summary[-1][6:] if summary else ""))
+
+
 def run(out, xplane, log=print):
     root = Path(out) / "FXPC_A380X"
     objects = sorted((root / "objects").glob("*.obj"))
@@ -289,6 +443,12 @@ def run(out, xplane, log=print):
     def result(name, ok, detail):
         results.append((name, ok, detail))
         log(f"{'PASS' if ok else 'FAIL'}  {name}: {detail}")
+
+    # systems (first: the Lua checks run in the systems' state)
+    xp_d, xp_c = _xp_names(xplane)
+    sys_ok, sys_detail, sys_published, sys_values = check_systems(out, xplane, xp_d)
+    result("systems", sys_ok, sys_detail)
+    result("plugin-host", *check_plugin_host(out, xplane))
 
     # obj8-lint
     all_refs = {"datarefs": set(), "commands": set(), "lights": set()}
@@ -306,13 +466,14 @@ def run(out, xplane, log=print):
 
     # glue-lua
     script = root / "plugins/xlua/scripts/fxpc/fxpc.lua"
-    glue_drefs, glue_cmds = set(), set()
+    glue_drefs, glue_cmds, glue_found = set(), set(), set()
     if script.exists():
-        rc, so, se = run_glue(script, M2)
+        rc, so, se = run_glue(script, M2, sys_values)
         ok_line = [l for l in so.splitlines() if l.startswith("FXPC_OK")]
         bad = [l.split()[1] for l in so.splitlines() if l.startswith("FXPC_BAD")]
         glue_drefs = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_DREF")}
         glue_cmds = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_CMD")}
+        glue_found = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_FOUND")}
         ok = rc == 0 and ok_line and not bad
         result("glue-lua", ok, (f"{ok_line[0].split()[1]} datarefs, {ok_line[0].split()[2]} commands ran"
                                 if ok_line else "did not finish") + (f"; error: {se.strip()[:200]}" if rc else "")
@@ -331,8 +492,8 @@ def run(out, xplane, log=print):
     pl = Path(out) / "work" / "placement.json"
     gear_objs = [o for o in objects if o.name.startswith(("A380_GEAR_BODY", "A380_GEAR_WING"))]
     if script.exists() and pl.exists() and gear_objs:
-        rc, so, se = run_glue(script, DUMP)
-        names = dict(re.findall(r'^(\w+) = create_dataref\("([^"]+)"', script.read_text(), re.M))
+        rc, so, se = run_glue(script, DUMP, sys_values)
+        names = dict(re.findall(r'^(\w+) = (?:create|find)_dataref\("([^"]+)"', script.read_text(), re.M))
         vals = {names[l.split()[1]]: float(l.split()[2]) for l in so.splitlines()
                 if l.startswith("FXPC_VAL") and l.split()[1] in names}
         target = json.loads(pl.read_text())["base"]["ground_y_m"]
@@ -347,10 +508,11 @@ def run(out, xplane, log=print):
     result("lod-policy", not multi, f"{len(multi)} objects with several LODs" + (f": {multi[:3]}" if multi else ""))
 
     # names
-    xp_d, xp_c = _xp_names(xplane)
     strip = lambda d: re.sub(r"\[\d+\]$", "", d)
     missing_d = sorted(d for d in all_refs["datarefs"]
-                       if not (strip(d) in xp_d or d in glue_drefs))
+                       if not (strip(d) in xp_d or d in glue_drefs or d in sys_published))
+    found_unpublished = sorted(f for f in glue_found if f not in sys_published)
+    missing_d += [f"(glue finds) {f}" for f in found_unpublished]
     missing_c = sorted(c for c in all_refs["commands"] if not (c in xp_c or c in glue_cmds))
     lt = Path(xplane) / "Resources/bitmaps/world/lites/lights.txt"
     xp_lights = set(re.findall(r"^\s*LIGHT_PARAM_DEF\s+(\S+)", lt.read_text(errors="replace"), re.M)) if lt.exists() else set()

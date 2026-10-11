@@ -9,8 +9,12 @@ Naming (the mapping spec; docs/60 §8 hand-off: other developers meet us at thes
 XLua (Laminar, MIT/X11; github.com/X-Plane/XLua) runs the generated script. API used, as in
 Laminar's A330 scripts [measured]: create_dataref(name, "number"), create_command(name, desc,
 handler(phase, duration)), after_physics(); a created dataref is read and written as a Lua global.
-Until the systems port (M4) exists, L:vars that systems would drive hold the defaults from
-overlays/mapping.toml [lvar_defaults] (stand-ins, reported).
+
+One owner per L:var: the L:vars FBW's Rust systems register are published by the systems plugin
+(`bridge/`, tools/fxpc/systems.py); the glue finds those (XLua resolves a found dataref lazily,
+`init.lua` wrap_dref_any_deferred [measured]) and creates only the rest. Initial values come from
+FBW's flight file for the start state the plugin chose (`fxpc/systems/start_state`), applied once
+the plugin is running; the plugin applies the same files to its own L:vars.
 """
 import re
 from pathlib import Path
@@ -22,8 +26,15 @@ def _ident(name):
     return re.sub(r"[^A-Za-z0-9_]", "_", name)
 
 
+# StartState numbering (FBW `systems::simulation::StartState` -> f64, simulation/mod.rs:96-107).
+START_STATES = {"Hangar": 1, "Apron": 2, "Taxi": 3, "Runway": 4, "Climb": 5, "Cruise": 6, "Approach": 7,
+                "Final": 8}
+
+
 class Glue:
-    def __init__(self, mapping):
+    def __init__(self, mapping, owned=(), flt_init=None):
+        self.owned = set(owned)          # L:vars the systems plugin publishes
+        self.flt_init = flt_init or {}   # start state -> {L:var: value}
         self.avars = mapping.get("avars", {})
         self.avar_constants = {k.upper(): v for k, v in mapping.get("avar_constants", {}).items()}
         self.defaults = mapping.get("lvar_defaults", {})
@@ -89,7 +100,8 @@ class Glue:
         for key in sorted(self.used_avars):
             L.append(f'av_{_ident(key)} = find_dataref("{self.avars[key]}")')
         for name in sorted(self.lvars):
-            L.append(f'{self.lvars[name]} = create_dataref("{self.lvar_dataref(name)}", "number")')
+            how = "find_dataref(\"{}\")" if name in self.owned else "create_dataref(\"{}\", \"number\")"
+            L.append(f"{self.lvars[name]} = " + how.format(self.lvar_dataref(name)))
         for ref, (var, _) in sorted(self.derived.items()):
             L.append(f'{var} = create_dataref("{ref}", "number")')
         L.append("")
@@ -104,7 +116,7 @@ class Glue:
             L.append(f'create_command("{name}", "{desc}", {fn})')
         sim_refs, sim_lines = {}, []
         for name, expr in sorted(self.from_sim.items()):
-            if name not in self.lvars:
+            if name not in self.lvars or name in self.owned:
                 continue
             ref = expr.split()[0]
             base = re.sub(r"\[(\d+)\]$", "", ref)
@@ -120,11 +132,31 @@ class Glue:
         L += sim_lines
         for ref, (var, expr) in sorted(self.derived.items()):
             L.append(f"  {var} = {expr}")
-        L += ["end", "", "function aircraft_load()"]
+        L += ["end", ""]
+        # Flight-file initial values for the L:vars the glue owns, per start state.
+        L += ['sys_running = find_dataref("fxpc/systems/running")',
+              'sys_start_state = find_dataref("fxpc/systems/start_state")',
+              "FLT_INIT = {"]
+        n_init = 0
+        for state, num in sorted(START_STATES.items(), key=lambda kv: kv[1]):
+            vals = {k: v for k, v in self.flt_init.get(state, {}).items() if k in self.lvars and k not in self.owned}
+            n_init = max(n_init, len(vals))
+            body = ", ".join(f"{self.lvars[k]} = {v!r}" for k, v in sorted(vals.items()))
+            L.append(f"  [{num}] = {{ {body} }},   -- {state}")
+        L += ["}", "flt_init_done = false", "",
+              "function apply_flt_init()",
+              "  if flt_init_done or sys_running ~= 1 then return end",
+              "  local t = FLT_INIT[math.floor(sys_start_state + 0.5)]",
+              "  if t then for k, v in pairs(t) do _G[k] = v end end",
+              "  flt_init_done = true",
+              "end", ""]
+        L += ["function aircraft_load()"]
         for name, val in sorted(self.defaults.items()):
-            if name in self.lvars:
-                L.append(f"  {self.lvars[name]} = {val}   -- stand-in until the systems port (M4)")
-        L += ["  update_derived()", "end", "", "function after_physics()", "  update_derived()", "end", ""]
+            if name in self.lvars and name not in self.owned:
+                L.append(f"  {self.lvars[name]} = {val}   -- stand-in (overlays/mapping.toml)")
+        L += ["  update_derived()", "end", "",
+              "function after_physics()", "  apply_flt_init()", "  update_derived()", "end", ""]
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text("\n".join(L))
-        return {"lvars": len(self.lvars), "derived": len(self.derived), "commands": len(self.commands)}
+        return {"lvars": len(self.lvars), "found": len(set(self.lvars) & self.owned), "derived": len(self.derived),
+                "commands": len(self.commands), "flt_init": n_init}

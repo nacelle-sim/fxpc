@@ -2,6 +2,12 @@
 # The factory applies these on every build. Fix conversions here, never in generated output.
 # Patterns are fnmatch-style, case-sensitive, matched against glTF node / material names.
 
+[build]
+# Parts converted when no --parts is given: the set the sim runs 1-4 tested. The cabin (A380_CABIN,
+# A380_CABIN_SEATS: 5.5M triangles) and FBW_A380X_INTERIOR (glTF without buffers) wait for their own
+# frame-rate and loader work (docs/60 M6).
+parts = ["A380_FUSELAGE", "A380_WINGS", "A380_GEAR_*", "A380_COCKPIT"]
+
 [textures]
 max_size = 4096          # largest texture edge written; bigger sources use a smaller mip
 # FBW normal maps are DirectX convention (ASOBO_normal_map_convention, measured). Whether X-Plane wants

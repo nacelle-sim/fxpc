@@ -1,0 +1,345 @@
+//! The X-Plane plugin around the systems core.
+//!
+//! - Every L:var the A380 systems register is published as a writable dataref `fxpc/lvar/<name>`
+//!   (int, float and double accessors) owned by this plugin. The factory's XLua glue finds these
+//!   instead of creating them (tools/fxpc/glue.py), so each L:var has exactly one owner.
+//! - Each flight loop samples the A:vars from their datarefs (overlays/systems.toml, shipped next to
+//!   the plugin) and steps the systems by the flight-time delta (zero while paused).
+//! - Status: `fxpc/systems/running` (1 while stepping), `fxpc/systems/tick_ms`, `fxpc/systems/start_state`.
+//! - A panic inside FBW's code is caught, logged to Log.txt and stops the systems; X-Plane keeps running.
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::{c_char, c_float, c_int, c_void, CStr, CString};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
+use std::ptr::null_mut;
+use std::time::{Duration, Instant};
+
+use systems::simulation::StartState;
+
+use crate::core::{start_state_from_name, Config, Core};
+use crate::xplm::*;
+
+struct Plugin {
+    config: Config,
+    core: Core,
+    readers: HashMap<String, Option<Reader>>,
+    lvar_names: Vec<String>,
+    refs: Vec<XPLMDataRef>,
+    frames: u64,
+    last_flight_time: Option<f64>,
+    tick_ms: f32,
+    started: bool,
+    running: bool,
+}
+
+thread_local! {
+    static STATE: RefCell<Option<Plugin>> = const { RefCell::new(None) };
+    static CONFIG: RefCell<Option<Config>> = const { RefCell::new(None) };
+}
+
+fn guard<T: Default>(what: &str, f: impl FnOnce() -> T) -> T {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(v) => v,
+        Err(_) => {
+            log(&format!("panic in {what}; systems stopped"));
+            STATE.with(|s| {
+                if let Ok(mut s) = s.try_borrow_mut() {
+                    if let Some(p) = s.as_mut() {
+                        p.running = false;
+                    }
+                }
+            });
+            T::default()
+        }
+    }
+}
+
+impl Plugin {
+    fn reader(&mut self, name: &str) -> Option<&Reader> {
+        if !self.readers.contains_key(name) {
+            let r = Reader::find(name);
+            if r.is_none() {
+                log(&format!("dataref not found, A:var keeps its stand-in value: {name}"));
+            }
+            self.readers.insert(name.to_owned(), r);
+        }
+        self.readers.get(name).and_then(|r| r.as_ref())
+    }
+
+    fn read(&mut self, name: &str, index: Option<usize>) -> Option<f64> {
+        self.reader(name).and_then(|r| r.get(index))
+    }
+
+    /// Start state from the sim, as MSFS hands FBW one at flight start (`A32NX_START_STATE`).
+    fn sim_start_state(&mut self) -> StartState {
+        if let Some(s) = start_state_from_name(&self.config.bridge.start_state) {
+            return s;
+        }
+        let on_ground = self.read("sim/flightmodel/failures/onground_any", None).unwrap_or(1.0) > 0.5;
+        let running = self.read("sim/flightmodel/engine/ENGN_running", Some(0)).unwrap_or(0.0) > 0.5;
+        match (on_ground, running) {
+            (true, false) => StartState::Apron,
+            (true, true) => StartState::Taxi,
+            (false, _) => StartState::Cruise,
+        }
+    }
+
+    fn frame(&mut self, _elapsed: f32) {
+        self.frames += 1;
+        if !self.started {
+            let ready_ref = self.config.bridge.ready_ref.clone();
+            if self.frames < 2 || self.read(&ready_ref, None).unwrap_or(0.0) <= 0.0 {
+                return;
+            }
+            self.started = true;
+            // Datarefs describing the flight are settled by now; rebuild if the state differs.
+            let state = self.sim_start_state();
+            if state != self.core.start_state {
+                let core = Core::new(&self.config, state);
+                let same = core.registry.lvars.len() == self.lvar_names.len()
+                    && core.registry.lvars.iter().zip(&self.lvar_names).all(|(a, b)| &a.name == b);
+                if same {
+                    self.core = core;
+                } else {
+                    log("rebuilt systems registered different variables; keeping the first build");
+                }
+            }
+            log(&format!("start state {:?}; stepping (after {} frames)", self.core.start_state, self.frames));
+            self.running = true;
+        }
+        if !self.running {
+            return;
+        }
+        let paused = self.read("sim/time/paused", None).unwrap_or(0.0) > 0.5;
+        let now = self.read("sim/time/total_flight_time_sec", None).unwrap_or(0.0);
+        let delta = match self.last_flight_time {
+            Some(t) if !paused && now > t => now - t,
+            _ => 0.0,
+        };
+        self.last_flight_time = Some(now);
+        if delta <= 0.0 {
+            return;
+        }
+        let t0 = Instant::now();
+        // Sample A:vars first (needs &mut self for the reader cache), then step.
+        let mut sampled: HashMap<(String, Option<usize>), f64> = HashMap::new();
+        for (name, index) in self.core.datarefs() {
+            if let Some(v) = self.read(&name, index) {
+                sampled.insert((name, index), v);
+            }
+        }
+        self.core.tick(Duration::from_secs_f64(delta), &mut |name, index| {
+            sampled.get(&(name.to_owned(), index)).copied()
+        });
+        self.tick_ms = t0.elapsed().as_secs_f32() * 1000.0;
+    }
+}
+
+// ---- dataref accessors (refcon = L:var index) -------------------------------------------------
+/// Non-finite values (FBW writes NaN for e.g. TR currents with no voltage) read as 0: X-Plane
+/// consumers such as OBJ8 animations have no use for NaN.
+fn lvar_get(refcon: *mut c_void) -> f64 {
+    STATE.with(|s| {
+        s.try_borrow()
+            .ok()
+            .and_then(|p| p.as_ref().and_then(|p| p.core.registry.lvars.get(refcon as usize).map(|l| l.value)))
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0)
+    })
+}
+
+fn lvar_set(refcon: *mut c_void, v: f64) {
+    STATE.with(|s| {
+        if let Ok(mut p) = s.try_borrow_mut() {
+            if let Some(l) = p.as_mut().and_then(|p| p.core.registry.lvars.get_mut(refcon as usize)) {
+                l.value = v;
+            }
+        }
+    })
+}
+
+unsafe extern "C" fn get_d(r: *mut c_void) -> f64 {
+    guard("dataref read", || lvar_get(r))
+}
+unsafe extern "C" fn get_f(r: *mut c_void) -> c_float {
+    guard("dataref read", || lvar_get(r) as c_float)
+}
+unsafe extern "C" fn get_i(r: *mut c_void) -> c_int {
+    guard("dataref read", || lvar_get(r).round() as c_int)
+}
+unsafe extern "C" fn set_d(r: *mut c_void, v: f64) {
+    guard("dataref write", || lvar_set(r, v))
+}
+unsafe extern "C" fn set_f(r: *mut c_void, v: c_float) {
+    guard("dataref write", || lvar_set(r, v as f64))
+}
+unsafe extern "C" fn set_i(r: *mut c_void, v: c_int) {
+    guard("dataref write", || lvar_set(r, v as f64))
+}
+
+const STATUS_RUNNING: usize = 0;
+const STATUS_TICK_MS: usize = 1;
+const STATUS_START: usize = 2;
+
+fn status(which: usize) -> f64 {
+    STATE.with(|s| {
+        s.try_borrow()
+            .ok()
+            .and_then(|p| {
+                p.as_ref().map(|p| match which {
+                    STATUS_RUNNING => p.running as i32 as f64,
+                    STATUS_TICK_MS => p.tick_ms as f64,
+                    _ => f64::from(p.core.start_state),
+                })
+            })
+            .unwrap_or(0.0)
+    })
+}
+
+unsafe extern "C" fn status_i(r: *mut c_void) -> c_int {
+    guard("status read", || status(r as usize).round() as c_int)
+}
+unsafe extern "C" fn status_f(r: *mut c_void) -> c_float {
+    guard("status read", || status(r as usize) as c_float)
+}
+
+fn register(name: &str, writable: bool, refcon: usize, status_ref: bool) -> XPLMDataRef {
+    let Ok(c) = CString::new(name) else { return null_mut() };
+    let r = refcon as *mut c_void;
+    unsafe {
+        if status_ref {
+            XPLMRegisterDataAccessor(
+                c.as_ptr(), XPLM_TYPE_INT | XPLM_TYPE_FLOAT, 0,
+                Some(status_i), None, Some(status_f), None, None, None,
+                None, None, None, None, None, None, r, r,
+            )
+        } else {
+            XPLMRegisterDataAccessor(
+                c.as_ptr(), XPLM_TYPE_INT | XPLM_TYPE_FLOAT | XPLM_TYPE_DOUBLE, writable as c_int,
+                Some(get_i), Some(set_i), Some(get_f), Some(set_f), Some(get_d), Some(set_d),
+                None, None, None, None, None, None, r, r,
+            )
+        }
+    }
+}
+
+unsafe extern "C" fn flight_loop(elapsed: c_float, _: c_float, _: c_int, _: *mut c_void) -> c_float {
+    guard("flight loop", || {
+        STATE.with(|s| {
+            if let Ok(mut p) = s.try_borrow_mut() {
+                if let Some(p) = p.as_mut() {
+                    p.frame(elapsed);
+                }
+            }
+        })
+    });
+    -1.0
+}
+
+fn plugin_dir() -> Option<PathBuf> {
+    let mut buf = vec![0 as c_char; 2048];
+    unsafe { XPLMGetPluginInfo(XPLMGetMyID(), null_mut(), buf.as_mut_ptr(), null_mut(), null_mut()) };
+    let path = unsafe { CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().into_owned();
+    // <aircraft>/plugins/fxpc_systems/lin_x64/fxpc_systems.xpl -> <aircraft>/plugins/fxpc_systems
+    PathBuf::from(path).parent()?.parent().map(PathBuf::from)
+}
+
+fn copy_out(dst: *mut c_char, s: &str) {
+    let b = s.as_bytes();
+    let n = b.len().min(255);
+    unsafe {
+        std::ptr::copy_nonoverlapping(b.as_ptr() as *const c_char, dst, n);
+        *dst.add(n) = 0;
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn XPluginStart(name: *mut c_char, sig: *mut c_char, desc: *mut c_char) -> c_int {
+    copy_out(name, "FXPC A380 systems");
+    copy_out(sig, "fxpc.a380x.systems");
+    copy_out(desc, "FlyByWire A380X Rust systems (GPLv3, (c) FlyByWire Simulations) in X-Plane");
+    std::panic::set_hook(Box::new(|info| {
+        log(&format!("PANIC: {info}"));
+        let bt = std::backtrace::Backtrace::force_capture().to_string();
+        let frames: Vec<&str> = bt.lines().filter(|l| l.contains("systems::") || l.contains("a380_systems::")).take(12).collect();
+        log(&format!("PANIC backtrace (FBW frames): {}", frames.join(" | ")));
+    }));
+    if let Ok(f) = CString::new("XPLM_USE_NATIVE_PATHS") {
+        XPLMEnableFeature(f.as_ptr(), 1);
+    }
+    guard("start", || {
+        let Some(dir) = plugin_dir() else {
+            log("cannot locate the plugin folder; systems disabled");
+            return;
+        };
+        let path = dir.join("systems.toml");
+        match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| Config::parse(&t)) {
+            Ok(c) => CONFIG.with(|s| *s.borrow_mut() = Some(c)),
+            Err(e) => log(&format!("{}: {e}; systems disabled", path.display())),
+        }
+    });
+    1
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn XPluginEnable() -> c_int {
+    guard("enable", || {
+        let Some(config) = CONFIG.with(|c| c.borrow().clone()) else { return };
+        let t0 = Instant::now();
+        let first = start_state_from_name(&config.bridge.start_state).unwrap_or(StartState::Apron);
+        let core = Core::new(&config, first);
+        let lvar_names: Vec<String> = core.registry.lvars.iter().map(|l| l.name.clone()).collect();
+        let mapped = core.registry.avars.iter().filter(|(_, s, _)| s.dataref.is_some()).count();
+        let mut refs = vec![];
+        for (i, n) in lvar_names.iter().enumerate() {
+            refs.push(register(&format!("fxpc/lvar/{n}"), true, i, false));
+        }
+        refs.push(register("fxpc/systems/running", false, STATUS_RUNNING, true));
+        refs.push(register("fxpc/systems/tick_ms", false, STATUS_TICK_MS, true));
+        refs.push(register("fxpc/systems/start_state", false, STATUS_START, true));
+        log(&format!(
+            "FlyByWire A380 systems built in {:.0} ms: {} L:vars published as fxpc/lvar/*, {} A:vars ({} from datarefs, {} stand-ins)",
+            t0.elapsed().as_secs_f64() * 1000.0,
+            lvar_names.len(),
+            core.registry.avars.len(),
+            mapped,
+            core.registry.avars.len() - mapped
+        ));
+        STATE.with(|s| {
+            *s.borrow_mut() = Some(Plugin {
+                config,
+                core,
+                readers: HashMap::new(),
+                lvar_names,
+                refs,
+                frames: 0,
+                last_flight_time: None,
+                tick_ms: 0.0,
+                started: false,
+                running: false,
+            })
+        });
+        XPLMRegisterFlightLoopCallback(Some(flight_loop), -1.0, null_mut());
+    });
+    1
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn XPluginDisable() {
+    XPLMUnregisterFlightLoopCallback(Some(flight_loop), null_mut());
+    let p = STATE.with(|s| s.borrow_mut().take());
+    if let Some(p) = p {
+        for r in p.refs {
+            if !r.is_null() {
+                XPLMUnregisterDataAccessor(r);
+            }
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn XPluginStop() {}
+
+#[no_mangle]
+pub unsafe extern "C" fn XPluginReceiveMessage(_from: c_int, _msg: c_int, _param: *mut c_void) {}

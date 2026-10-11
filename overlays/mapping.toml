@@ -4,19 +4,15 @@
 # MSFS A:vars (sim variables) -> X-Plane datarefs. Uses of unmapped A:vars are skipped and reported.
 [avars]
 
-# Stand-in values for L:vars that FBW's systems compute, until the systems port (M4) drives them.
+# Stand-in values for L:vars nothing else sets (neither FBW's systems nor its flight files).
 # Each one is listed in the build report so none of them is mistaken for real behaviour.
+# (Emptied 2026-10-11: the DC bus stand-ins are now computed by FBW's systems through the bridge, and
+# A32NX_OVHD_INTLT_ANN comes from FBW's flight files.)
 [lvar_defaults]
-A32NX_ELEC_DC_2_BUS_IS_POWERED = 1   # DC bus 2 powered, so annunciators can light
-A32NX_ELEC_DC_1_BUS_IS_POWERED = 1
-A32NX_OVHD_INTLT_ANN = 1             # ANN LT switch: 0 TEST, 1 BRT, 2 DIM [inferred from FBW_Push_Toggle]
 
-# L:vars computed every frame from X-Plane datarefs (stand-ins until the systems port drives them).
-# Gear indices follow the test shell's A330 gear: 0 nose, 1 left main, 2 right main [measured: A330.acf].
+# L:vars computed every frame from X-Plane datarefs. Ignored for L:vars the systems plugin owns
+# (the gear positions are now computed by FBW's gear system, overlays/systems.toml).
 [lvar_from_sim]
-A32NX_GEAR_LEFT_POSITION = "sim/flightmodel2/gear/deploy_ratio[1] * 100"
-A32NX_GEAR_RIGHT_POSITION = "sim/flightmodel2/gear/deploy_ratio[2] * 100"
-A32NX_GEAR_CENTER_POSITION = "sim/flightmodel2/gear/deploy_ratio[0] * 100"
 
 # MSFS A:vars with no X-Plane equivalent wired yet: constant stand-ins (reported).
 [avar_constants]

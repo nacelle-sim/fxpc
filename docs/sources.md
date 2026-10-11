@@ -27,6 +27,9 @@ row when a pin changes, and keep the old pin in git history. Unless noted, rows 
 | Blender, `basisu` | **absent** | `command -v` | — | Unchanged since 2026-09-20. |
 | KTX-Software (`ktx`, `toktx`, …) | **4.4.2** | `ktx --version`; SHA-1 `c6b08c817f8c8dd299deccae4f2fbb8d55e9acd2` matched the release | Apache-2.0 (own files) + others | `toolchain/ktx-4.4.2/` (gitignored); from https://github.com/KhronosGroup/KTX-Software/releases/tag/v4.4.2. Installed 2026-10-07 with Yosh's OK. |
 | texture2ddecoder (+ numpy, Pillow) | 1.0.6 | `pip show` | MIT | `toolchain/pyenv/` venv (gitignored). Installed 2026-10-07. |
+| Rust toolchain (`cargo`, `rustc`) | 1.99.0 (stable, 2026-08-27) | `cargo --version` | MIT / Apache-2.0 | Builds the systems bridge (`./fxpc systems`, 2026-10-11). FBW pins 1.96.0 for its wasm build (`rust-toolchain.toml`); the native build uses the local stable. |
+| crates.io dependencies of FBW's Rust systems | versions from FBW's `Cargo.lock` at `0a808f0` | `out/work/systems/Cargo.lock` (seeded from upstream) | per crate, mostly MIT OR Apache-2.0 | Listed per build, with licences from `cargo metadata`, in `plugins/fxpc_systems/THIRD_PARTY.md` (~100 crates for Linux). Fetched into `~/.cargo/registry` by cargo. |
+| GCC | 16.2.1 | `gcc --version` | GPL (compiler) | Compiles the gate's stand-in XPLM host (`tools/fxpc/xplm_host.c`). |
 
 ## Documentation
 

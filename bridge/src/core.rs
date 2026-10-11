@@ -1,0 +1,275 @@
+//! The systems core: FlyByWire's A380 Rust systems (`a380_systems`, GPLv3) driven outside MSFS.
+//!
+//! FBW's MSFS bridge (`a380_systems_wasm/src/lib.rs`, NOT NEEDED class in docs/10) is the map for
+//! this file, not its source: it tells which names are MSFS aircraft variables (A:vars) and in which
+//! units the systems expect them. Everything else the systems register is a named variable (an L:var,
+//! prefixed `A32NX_` like FBW's bridge does) that this core stores and the plugin publishes as
+//! `fxpc/lvar/<name>` (the mapping spec in tools/fxpc/glue.py).
+//!
+//! The core has no X-Plane dependency: the plugin (`plugin.rs`) and the probe binary used by the
+//! static gate (`bin/probe.rs`) run the same code.
+use std::collections::HashMap;
+use std::time::Duration;
+
+use a380_systems::A380;
+use serde::Deserialize;
+use systems::simulation::{
+    Simulation, SimulatorReaderWriter, StartState, VariableIdentifier, VariableRegistry,
+};
+
+const AVAR: usize = 0;
+const LVAR: usize = 1;
+
+/// One A:var as the bridge provides it (overlays/systems.toml `[avars]`).
+#[derive(Clone, Debug, Deserialize)]
+pub struct AvarSource {
+    /// X-Plane dataref; absent means a constant stand-in (`value`).
+    #[serde(rename = "ref")]
+    pub dataref: Option<String>,
+    /// Array index into `ref`.
+    pub index: Option<usize>,
+    #[serde(default = "one")]
+    pub scale: f64,
+    #[serde(default)]
+    pub offset: f64,
+    /// Constant value when there is no dataref.
+    #[serde(default)]
+    pub value: f64,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct BridgeConfig {
+    /// FBW's prefix for named variables (`a380_systems_wasm/src/lib.rs:57`).
+    pub prefix: String,
+    /// "auto" (from the sim at load) or a `StartState` name.
+    pub start_state: String,
+    /// Longest step handed to the systems, seconds (load stalls would otherwise arrive as one step).
+    pub max_delta_s: f64,
+    /// The systems start only once this dataref is > 0 (the sim's weather is loaded): FBW's code
+    /// is not written for a zero-pressure atmosphere and panics in flight with one.
+    pub ready_ref: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Config {
+    pub bridge: BridgeConfig,
+    pub avars: HashMap<String, AvarSource>,
+    /// L:var copied into another L:var before each tick (FBW's bridge `copy` aspects).
+    #[serde(default)]
+    pub copies: HashMap<String, String>,
+    /// L:vars the sim drives, applied when the dataref value changes, so a cockpit write sticks
+    /// until the sim changes its side (ground power, gear handle).
+    #[serde(default)]
+    pub lvar_from_sim: HashMap<String, AvarSource>,
+    /// Initial L:var values per start state (full names, prefix included): FBW's flight files
+    /// (`common/flt/*.flt` `[LocalVars.0]`), generated into the shipped config by the factory.
+    #[serde(default)]
+    pub lvar_init: HashMap<String, HashMap<String, f64>>,
+}
+
+impl Config {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        toml::from_str(text).map_err(|e| e.to_string())
+    }
+}
+
+pub fn start_state_from_name(name: &str) -> Option<StartState> {
+    Some(match name {
+        "Hangar" => StartState::Hangar,
+        "Apron" => StartState::Apron,
+        "Taxi" => StartState::Taxi,
+        "Runway" => StartState::Runway,
+        "Climb" => StartState::Climb,
+        "Cruise" => StartState::Cruise,
+        "Approach" => StartState::Approach,
+        "Final" => StartState::Final,
+        _ => return None,
+    })
+}
+
+/// Name -> identifier for everything the systems register; values live here too.
+pub struct Registry {
+    prefix: String,
+    avar_sources: HashMap<String, AvarSource>,
+    by_name: HashMap<String, VariableIdentifier>,
+    next: [VariableIdentifier; 2],
+    pub avars: Vec<(String, AvarSource, f64)>,
+    pub lvars: Vec<Lvar>,
+}
+
+pub struct Lvar {
+    pub name: String,
+    pub value: f64,
+    pub reads: u64,
+    pub writes: u64,
+}
+
+impl Registry {
+    fn new(config: &Config) -> Self {
+        Self {
+            prefix: config.bridge.prefix.clone(),
+            avar_sources: config.avars.clone(),
+            by_name: HashMap::new(),
+            next: [VariableIdentifier::new(AVAR), VariableIdentifier::new(LVAR)],
+            avars: vec![],
+            lvars: vec![],
+        }
+    }
+
+    fn allocate(&mut self, kind: usize) -> VariableIdentifier {
+        let id = self.next[kind];
+        self.next[kind] = id.next();
+        id
+    }
+
+    fn lookup(&mut self, name: String, prefixed: bool) -> VariableIdentifier {
+        if let Some(id) = self.by_name.get(&name) {
+            return *id;
+        }
+        let id = if let Some(src) = self.avar_sources.get(&name).cloned() {
+            let id = self.allocate(AVAR);
+            self.avars.push((name.clone(), src.clone(), src.value));
+            id
+        } else {
+            let id = self.allocate(LVAR);
+            let full = if prefixed { format!("{}{}", self.prefix, name) } else { name.clone() };
+            self.lvars.push(Lvar { name: full, value: 0.0, reads: 0, writes: 0 });
+            id
+        };
+        self.by_name.insert(name, id);
+        id
+    }
+
+    /// Index of an L:var by its full (prefixed) name.
+    pub fn lvar_index(&self, full_name: &str) -> Option<usize> {
+        self.lvars.iter().position(|l| l.name == full_name)
+    }
+}
+
+impl VariableRegistry for Registry {
+    fn get(&mut self, name: String) -> VariableIdentifier {
+        self.lookup(name, true)
+    }
+
+    fn get_unprefixed(&mut self, name: String) -> VariableIdentifier {
+        self.lookup(name, false)
+    }
+}
+
+impl SimulatorReaderWriter for Registry {
+    fn read(&mut self, identifier: &VariableIdentifier) -> f64 {
+        let i = identifier.identifier_index();
+        match identifier.identifier_type() {
+            AVAR => self.avars[i].2,
+            _ => {
+                let l = &mut self.lvars[i];
+                l.reads += 1;
+                l.value
+            }
+        }
+    }
+
+    fn write(&mut self, identifier: &VariableIdentifier, value: f64) {
+        // FBW's MSFS bridge refuses writes to aircraft variables too (`systems_wasm` VariableValue::write).
+        if identifier.identifier_type() == LVAR {
+            let l = &mut self.lvars[identifier.identifier_index()];
+            l.writes += 1;
+            l.value = value;
+        }
+    }
+}
+
+pub struct Core {
+    pub registry: Registry,
+    simulation: Simulation<A380>,
+    copies: Vec<(usize, usize)>,
+    from_sim: Vec<(usize, AvarSource, Option<f64>)>,
+    max_delta: Duration,
+    pub start_state: StartState,
+    pub sim_time: f64,
+    pub ticks: u64,
+}
+
+impl Core {
+    pub fn new(config: &Config, start_state: StartState) -> Self {
+        let mut registry = Registry::new(config);
+        // Registered first, as FBW's bridge does (`MsfsSimulationBuilder::new`), so it exists for readers.
+        let start_id = registry.get("START_STATE".to_owned());
+        let simulation = Simulation::new(start_state, A380::new, &mut registry);
+        registry.write(&start_id, f64::from(start_state));
+        let ready = registry.get("IS_READY".to_owned());
+        registry.write(&ready, 1.0);
+        let mut copies = vec![];
+        for (to, from) in &config.copies {
+            let t = registry.get(to.clone()).identifier_index();
+            let f = registry.get(from.clone()).identifier_index();
+            copies.push((f, t));
+        }
+        let mut from_sim = vec![];
+        for (name, src) in &config.lvar_from_sim {
+            from_sim.push((registry.get(name.clone()).identifier_index(), src.clone(), None));
+        }
+        if let Some(init) = config.lvar_init.get(&format!("{start_state:?}")) {
+            for (name, value) in init {
+                if let Some(i) = registry.lvar_index(name) {
+                    registry.lvars[i].value = *value;
+                }
+            }
+        }
+        for l in registry.lvars.iter_mut() {
+            l.reads = 0;
+            l.writes = 0;
+        }
+        Self {
+            registry,
+            simulation,
+            copies,
+            from_sim,
+            max_delta: Duration::from_secs_f64(config.bridge.max_delta_s),
+            start_state,
+            sim_time: 0.0,
+            ticks: 0,
+        }
+    }
+
+    /// Every (dataref, index) the core reads on a tick: the A:vars and the sim-driven L:vars.
+    pub fn datarefs(&self) -> Vec<(String, Option<usize>)> {
+        let avars = self.registry.avars.iter().map(|(_, s, _)| s);
+        let lvars = self.from_sim.iter().map(|(_, s, _)| s);
+        let mut v: Vec<_> = avars.chain(lvars).filter_map(|s| s.dataref.clone().map(|d| (d, s.index))).collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    /// Sample every A:var through `read` (dataref name, index) -> value, then run one step.
+    pub fn tick(&mut self, delta: Duration, read: &mut dyn FnMut(&str, Option<usize>) -> Option<f64>) {
+        for (_, src, value) in self.registry.avars.iter_mut() {
+            if let Some(d) = &src.dataref {
+                if let Some(v) = read(d, src.index) {
+                    *value = v * src.scale + src.offset;
+                }
+            }
+        }
+        for (i, src, last) in self.from_sim.iter_mut() {
+            let Some(d) = &src.dataref else { continue };
+            if let Some(v) = read(d, src.index) {
+                if *last != Some(v) {
+                    self.registry.lvars[*i].value = v * src.scale + src.offset;
+                    *last = Some(v);
+                }
+            }
+        }
+        for &(from, to) in &self.copies {
+            self.registry.lvars[to].value = self.registry.lvars[from].value;
+        }
+        let delta = delta.min(self.max_delta);
+        self.sim_time += delta.as_secs_f64();
+        self.simulation.tick(delta, self.sim_time, &mut self.registry);
+        self.ticks += 1;
+    }
+}

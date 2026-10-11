@@ -80,7 +80,7 @@ about 270 uses, `docs/archive/01`) wait for the display work.
 | Click zones | invisible zones in one interior object, or clicks on visible geometry | Does a manipulator on `ATTR_draw_disable` geometry register clicks? | Yosh (in the sim) |
 | Display tech | Panel Graphics (C/C++ or XLua 2) vs other | One avionics device drawing a test pattern with Panel Graphics, in 12.4.4-b4 | Claude writes it, Yosh runs it |
 | EFB host | CEF window, or CEF on a cockpit screen if possible | One CEF window loading FBW's built flyPad shell with a stub bridge | Claude + Yosh |
-| Systems bridge | Rust `cdylib` plugin over the XPLM C API | Load `systems` natively, step it, publish 10 datarefs | Claude + Yosh |
+| Systems bridge | Rust `cdylib` plugin over the XPLM C API | Load `systems` natively, step it, publish 10 datarefs | Claude + Yosh. **Static part done 2026-10-11 (§9.2):** FBW's `systems` + `a380_systems` compile natively unchanged; the plugin publishes 1,889 L:vars; ground power → EXT PWR 1 → DC buses powered, natively and through the real `.xpl` in a stand-in XPLM host. In-sim load pending |
 | Texture tools | **Done:** KTX-Software 4.4.2 + texture2ddecoder; BC3/BC7/BC5-signed decode verified (`docs/50` §6). Still open: X-Plane's DDS support for BC5/BC7 | Load one rewrapped DDS in X-Plane | Yosh (in the sim) |
 | Plugin language for glue | C/C++/Rust vs XLua 2.0 | Decided after the two tests above | Claude |
 
@@ -139,7 +139,8 @@ reports, so their systems work and ours meet at the same dataref and command nam
 | 3 Normalise | glTF: MSFS packing, hierarchy, skinning, animations, part discovery. Behaviour XML: FBW template expansion (defaults, overrides, inherited scope, `#PARAM#`, simple conditions) to 1,805 leaf uses in the cockpit. Mapping spec: naming in `tools/fxpc/glue.py`, exceptions in `overlays/mapping.toml`. |
 | 4a Models | Exterior (7 parts) and cockpit, all LODs as OBJ8 `ATTR_LOD` (distances from MSFS `minSize`, §9.1); one OBJ per texture set; `baseColorFactor` baked into the albedo (glass alpha). |
 | 4b Behaviour | `FBW_Push_Toggle` rule: 135 of 205 uses converted (the rest call MSFS `K:` events or use parameters the rule does not cover; listed in `out/reports/models.md`). Animations become `ANIM_trans/rotate` keyframes; lamps get `ATTR_light_level` from derived datarefs; clicks are hidden zones in `A380_COCKPIT_CLICK.obj`. |
-| 4c Glue | Generated XLua script (Laminar XLua, MIT/X11): 261 L:var datarefs, 256 derived values, 137 commands; RPN translated to Lua (`tools/fxpc/rpn.py`). |
+| 4c Glue | Generated XLua script (Laminar XLua, MIT/X11): 264 L:var datarefs (137 found, owned by the systems plugin), 260 derived values, 137 commands; RPN translated to Lua (`tools/fxpc/rpn.py`). Initial values from FBW's flight files. |
+| 4c Systems | `bridge/` (Rust, GPLv3) + `tools/fxpc/systems.py`: FBW's A380 Rust systems as the XPLM plugin `fxpc_systems` (§9.2). |
 | 4e Textures | ALB/NRM/MAT/LIT PNGs from KTX2; LIT = emissive × emissiveFactor. |
 | 4g Lights | 21 exterior lights (`A380_LIGHTS.obj`) from FBW's 99 exterior lightdef layers. 51 interior lights not yet. |
 | 5 Assemble | **Test shell only**: Laminar's A330 `.acf` with our objects, A380 eye point, objects aligned to the A330 gear (local, never shared). The real base is a Plane Maker job. |
@@ -157,21 +158,61 @@ reports, so their systems work and ours meet at the same dataref and command nam
 - **Glass:** FBW glass transparency lives in `baseColorFactor` alpha (windshield 0.10, display glass
   0.01) [measured]; MSFS rain/wiper overlay materials are skipped.
 
+### 9.2 The systems bridge (2026-10-11)
+
+What it is: `bridge/` holds our code only (GPLv3): the core (`core.rs`: variable registry + FBW's
+`Simulation<A380>`), the plugin (`plugin.rs`, `xplm.rs`: XPLM declared from the SDK 4.3.0 headers) and
+a probe binary (`bin/probe.rs`) that runs the same core without X-Plane. `./fxpc systems` checks that
+every file of FBW's two crates is PORTABLE (154 files), generates a Cargo manifest pointing at the
+pinned upstream (FBW's `Cargo.lock` seeds ours), builds the plugin and the probe, and dumps every
+variable the systems register to `out/work/systems_vars.json`. `./fxpc assemble` installs
+`plugins/fxpc_systems/` with `systems.toml`, FBW's GPLv3 text and `THIRD_PARTY.md` (crates compiled in,
+from `cargo metadata`).
+
+How it maps [measured unless tagged]:
+- FBW's MSFS bridge (`a380_systems_wasm/src/lib.rs:429-564`) is the contract: 81 A:vars, each with its MSFS
+  unit. `overlays/systems.toml` maps 60 of them to X-Plane datarefs (unit and sign conversions; signs from
+  FBW's own comments, `update_context.rs:1242`, `shared/mod.rs:776-783`); 21 are reported stand-ins
+  (body accelerations, fuel tanks and payload stations the A330 shell lacks, doors, fires).
+- Every other name is an L:var `A32NX_<name>` (prefix `lib.rs:57`): 1,889 registered, 1,256 written by
+  the systems in 2 s at rest. The plugin publishes each as a writable `fxpc/lvar/<name>` and owns it; the
+  glue finds those (137 of its 264) and creates the rest, so each L:var has one owner.
+- Initial values: FBW's pushbuttons read their L:var every tick (`overhead/mod.rs:67-76`), so their state
+  must come from outside, as in MSFS from the flight file. FBW's `common/flt/*.flt` (PORTABLE) carry
+  `[LocalVars.0]` per start state (181-247 values); the factory writes them into the shipped config,
+  plus `GeneratorSwitch=True` → `OVHD_ELEC_ENG_GEN_n_PB_IS_ON` (FBW's bridge copies those, `lib.rs:579-599`).
+  The plugin picks the start state like MSFS hands FBW one: on ground + engines off → Apron, engines on
+  → Taxi, airborne → Cruise. The glue applies the same files to its own L:vars once the plugin reports it.
+- Sim-driven L:vars, applied when the dataref changes: X-Plane's ground power unit → `EXT_PWR_AVAIL:1-4`
+  [inferred: one GPU feeds all four], gear handle → `GEAR_LEVER_POSITION_REQUEST` (MSFS: `gear.rs:12-49`).
+- The plugin waits for an atmosphere (`barometer_current_pas` > 0): FBW's air conditioning panics in
+  flight at 0 Pa (NaN clamp in `PidController`) [measured with the probe]. Panics are caught, logged
+  with FBW stack frames, and stop the systems without taking X-Plane down. NaN outputs (FBW writes NaN
+  TR currents with no voltage) read as 0 through the datarefs.
+
+Open: the APU GEN pushbuttons start OFF (MSFS's default for `APU GENERATOR SWITCH` is not in any FBW
+file); MSFS K: events (generator, battery and gear switches) are not mapped yet; FBW's aspects that push
+values back into MSFS (gear positions, flight controls, fuel, electrical buses) have no X-Plane side yet
+(M6); the dataref names with `:` (`A32NX_EXT_PWR_AVAIL:1`) are untested in X-Plane.
+
 ## 10. Static readiness gate (sim testing starts when it is green)
 
 Yosh tests in X-Plane only after `./fxpc check` passes every line (decided 2026-10-08):
 
 | Check | What it proves |
 |---|---|
+| systems | The FBW systems plugin is installed and well-formed (5 entry points; imports only XPLM, libc, unwinder); every dataref its mapping reads exists; every scenario in `tools/fxpc/scenarios/` passes with FBW's Rust systems run natively (M4: cold and dark → ground power → EXT PWR 1 → DC 1 and 2 powered) |
+| plugin-host | The real `fxpc_systems.xpl` in a stand-in XPLM host (`tools/fxpc/xplm_host.c`): start, enable, each scenario replayed through its datarefs, a late-weather start (airborne, 0 Pa, then pressure), disable, stop; no panic, no unresolved dataref, everything unregistered |
 | obj8-lint | Every object is well-formed: header, counts, index and TRIS ranges, balanced ANIM, LOD rules, ascending key tables, known directives, LIGHT_PARAM arity, textures present |
 | names | Every dataref, command and light name an object uses exists (X-Plane's DataRefs.txt, Commands.txt, lights.txt, or created by our XLua script) |
-| glue-lua | The generated XLua script runs under LuaJIT with an XLua API stub: load, aircraft_load, after_physics and both phases of every command, with finite values throughout |
-| scenario-M2 | Pressing `fxpc/cockpit/PUSH_OVHD_ELEC_COMMERCIAL2` flips the L:var and turns the OFF lamp from 1 to 0 |
+| glue-lua | The generated XLua script runs under LuaJIT with an XLua API stub: load, aircraft_load, after_physics and both phases of every command, with finite values throughout. Datarefs the systems own hold the systems' state at the end of the M4 scenario |
+| scenario-M2 | Pressing `fxpc/cockpit/PUSH_OVHD_ELEC_COMMERCIAL2` flips the L:var and turns the OFF lamp from 1 to 0, with DC bus 2 powered by FBW's electrical model (no stand-in) |
 | assembly | An `.acf` attaches every object; every airfoil it names resolves |
 | coverage | The models report exists and no part loses triangles unexpectedly |
 
-What the gate cannot prove, and the sim test must: that X-Plane loads every object without errors in
-`Log.txt`; that the cockpit/click object flags (copied from the A330) make clicks work; normal-map
+What the gate cannot prove, and the sim test must: that X-Plane loads the systems plugin and XLua
+re-links the datarefs it finds (`xlua_relink_all_drefs` exists in XLua 1.5 [measured: strings]); that
+X-Plane loads every object without errors in `Log.txt`; that the cockpit/click object flags (copied from the A330) make clicks work; normal-map
 direction and MAT gloss; that `ATTR_poly_os` decals don't flicker; LOD switching; light placement.
 
 ### 10.1 Sim test log

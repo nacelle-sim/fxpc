@@ -4,6 +4,7 @@
     fxpc ingest   --upstream PATH                              stage 1: manifest of pinned upstream
     fxpc classify --upstream PATH                              stage 2: docs/10 classes per file
     fxpc models   --upstream PATH [--parts GLOB]               stages 4a/4e: OBJ8 + textures
+    fxpc systems  --upstream PATH                              stage 4c: FBW's Rust systems as an XPLM plugin
     fxpc preview  [--parts GLOB]                               stage 6 (static): render the output
 
 Outputs (all under --out, gitignored): work/ (manifest, classes), FXPC_A380X/objects/, reports/.
@@ -81,12 +82,18 @@ def cmd_models(args, classes=None):
     parts, problems = discover(up)
     for p in problems:
         print(f"parts: {p}")
-    sel = _select(parts, args.parts)
+    sel = _select(parts, args.parts or ",".join(rules.data.get("build", {}).get("parts", [])))
     if not sel:
         raise SystemExit(f"no parts match {args.parts!r}; known: {', '.join(p.name for p in parts)}")
     objects = out / "FXPC_A380X" / "objects"
     records = []
-    glue = Glue(_load("mapping.toml"))
+    from . import systems as sysmod
+    sys_cfg = out / "work" / "systems.toml"
+    flt_init = sysmod.flt_init(up, _load("systems.toml"))
+    owned = sysmod.owned_lvars(out)
+    if not owned:
+        print("glue: systems not built (./fxpc systems); every L:var is created by the glue")
+    glue = Glue(_load("mapping.toml"), owned=owned, flt_init=flt_init)
     behaviour_lines = []
     only = set(args.only_nodes.split(",")) if getattr(args, "only_nodes", None) else None
 
@@ -143,8 +150,9 @@ def cmd_models(args, classes=None):
         root = out / "FXPC_A380X" / "plugins" / "xlua"
         stats = glue.write(root / "scripts" / "fxpc" / "fxpc.lua")
         _bundle_xlua(root)
-        print(f"glue: {stats['lvars']} L:var datarefs, {stats['derived']} derived, {stats['commands']} commands "
-              f"-> {root / 'scripts/fxpc/fxpc.lua'}")
+        print(f"glue: {stats['lvars']} L:var datarefs ({stats['found']} owned by the systems plugin), "
+              f"{stats['derived']} derived, {stats['commands']} commands, up to {stats['flt_init']} flight-file "
+              f"initial values -> {root / 'scripts/fxpc/fxpc.lua'}")
     write_report([r for r in records if "blocked" not in r], out / "reports", behaviour_lines)
     _write_build_manifest(up, out, records)
     return records
@@ -230,11 +238,38 @@ def _eye_point(up):
     return (-gltf[0], gltf[1], -gltf[2])
 
 
+def cmd_systems(args):
+    from . import systems as sysmod
+    up = _upstream(args)
+    cp = Path(args.out) / "work" / "classes.json"
+    classes = json.loads(cp.read_text())["files"] if cp.exists() else cmd_classify(args)
+    n = sysmod.licence_gate(classes)
+    t0 = time.time()
+    cfg, init = sysmod.write_config(up, args.out)
+    paths = sysmod.build(up, args.out)
+    d = sysmod.probe_vars(paths, args.out, cfg)
+    written = sum(1 for v in d["lvars"] if v["writes"])
+    mapped = sum(1 for a in d["avars"] if a["ref"])
+    print(f"systems: FBW a380_systems built natively ({time.time() - t0:.0f} s): {len(d['lvars'])} L:vars "
+          f"({written} written by the systems), {len(d['avars'])} A:vars ({mapped} from datarefs), "
+          f"flight-file initial values for {len(init)} start states; {n} PORTABLE crate files compiled "
+          f"-> {args.out}/work/systems_vars.json")
+
+
 def cmd_assemble(args):
     from .assemble import assemble
+    from . import systems as sysmod
     up = _upstream(args)
     parts, _ = discover(up)
     assemble(args.out, XPLANE, [p.name for p in parts if p.interior], _eye_point(up), OVERLAYS)
+    pkg = Path(args.out) / "work" / "systems"
+    rel = pkg / "target" / "release"
+    if (rel / "libfxpc_systems.so").exists():
+        dst = sysmod.install({"plugin": rel / "libfxpc_systems.so", "pkg": pkg}, Path(args.out) / "FXPC_A380X",
+                             Path(args.out) / "work" / "systems.toml", up)
+        print(f"assemble: systems plugin -> {dst}")
+    else:
+        print("assemble: systems plugin not built (./fxpc systems)")
 
 
 def cmd_variant(args):
@@ -252,6 +287,7 @@ def cmd_check(args):
 def cmd_build(args):
     m = cmd_ingest(args)
     classes = cmd_classify(args, m)
+    cmd_systems(args)
     cmd_models(args, classes)
     cmd_assemble(args)
     if not args.no_preview:
@@ -262,7 +298,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="fxpc", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("build", "ingest", "classify", "models", "preview", "assemble", "check", "variant"):
+    for name in ("build", "ingest", "classify", "systems", "models", "preview", "assemble", "check", "variant"):
         sp = sub.add_parser(name)
         sp.add_argument("--upstream", help="FBW aircraft checkout (default: $FBW_UPSTREAM or ./fbw-aircraft)")
         sp.add_argument("--out", default=str(REPO / "out"))
@@ -278,9 +314,10 @@ def main(argv=None):
         if name == "variant":
             sp.add_argument("kind", choices=["nomat", "nrmkeep"])
     args = ap.parse_args(argv)
-    return {"build": cmd_build, "ingest": cmd_ingest, "classify": cmd_classify, "models": cmd_models,
-            "preview": cmd_preview, "assemble": cmd_assemble, "check": cmd_check,
+    rc = {"build": cmd_build, "ingest": cmd_ingest, "classify": cmd_classify, "models": cmd_models,
+            "preview": cmd_preview, "assemble": cmd_assemble, "check": cmd_check, "systems": cmd_systems,
             "variant": cmd_variant}[args.cmd](args)
+    return rc if isinstance(rc, int) else 0   # stage functions return their results, not exit codes
 
 
 if __name__ == "__main__":
