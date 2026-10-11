@@ -81,7 +81,7 @@ about 270 uses, `docs/archive/01`) wait for the display work.
 | Display tech | Panel Graphics (C/C++ or XLua 2) vs other | One avionics device drawing a test pattern with Panel Graphics, in 12.4.4-b4 | Claude writes it, Yosh runs it. **Built 2026-10-11:** `./fxpc variant display` (XLua 2.0.0-b3; `displays/proving/fxpc_display_test`) draws a test pattern on the captain PFD (`fxpc_test_pfd_capt`); gate `display-test` passes. In-sim run pending |
 | EFB host | CEF window, or CEF on a cockpit screen if possible | One CEF window loading FBW's built flyPad shell with a stub bridge | Claude + Yosh. **CEF on a cockpit screen is an API feature:** `contentType = xplm_WindowContentTypeBrowser` for devices a plugin creates (XLua 2.0.0-b3 `include/XPLMDisplay.lua:301`) [sourced]. The display variant shows a local page on the captain EFB (`fxpc_test_efb_capt`); the flyPad shell comes after |
 | Systems bridge | Rust `cdylib` plugin over the XPLM C API | Load `systems` natively, step it, publish 10 datarefs | Claude + Yosh. **Static part done 2026-10-11 (§9.2):** FBW's `systems` + `a380_systems` compile natively unchanged; the plugin publishes 1,889 L:vars; ground power → EXT PWR 1 → DC buses powered, natively and through the real `.xpl` in a stand-in XPLM host. In-sim load pending |
-| Texture tools | **Done:** KTX-Software 4.4.2 + texture2ddecoder; BC3/BC7/BC5-signed decode verified (`docs/50` §6). Still open: X-Plane's DDS support for BC5/BC7 | Load one rewrapped DDS in X-Plane | Yosh (in the sim) |
+| Texture tools | **Done:** KTX-Software 4.4.2 + texture2ddecoder; BC3/BC7/BC5-signed decode verified (`docs/50` §6). Still open: X-Plane's DDS support for BC5/BC7 | Load one rewrapped DDS in X-Plane | Yosh (in the sim). **Built 2026-10-11:** FBW's albedos are BC3/BC1 (129 of 130), normals BC5_SNORM (115), COMP BC7 (120) [measured]. `./fxpc variant dds` rewraps the FUSE1 and FUSE2 albedos (BC3, no FXPC processing) into DXT5 DDS without re-encoding: FUSE1 in KTX2 row order, FUSE2 flipped block by block (lossless; checked: the flipped decode equals the decode flipped at all 13 mips). The section that looks right gives X-Plane's DDS orientation. BC5/BC7 stay open: our normal and MAT maps are processed, so they need an encoder |
 | Plugin language for glue | C/C++/Rust vs XLua 2.0 | Decided after the two tests above | Claude |
 
 ## 5. Milestones
@@ -242,3 +242,6 @@ Run 5 plan (one session; rebuilt 2026-10-11 with the systems plugin):
    corner top-left, "TOP" upright, needle turning, "FBW systems RUNNING"); captain EFB shows the web page
    with a running clock. Log lines start with `FXPC display test:`. A mirrored or upside-down pattern
    tells us the UV convention; a black screen with "created" in the log points at the device binding.
+4. **FXPC_A380X_DDS** (M1 texture test): look at the forward fuselage (FUSE1, DDS in KTX2 row order)
+   and the next section aft (FUSE2, DDS flipped); one looks like the PNG aircraft, the other scrambled.
+   Log.txt: any `E/TEX` line naming `A380X_FUSE1_ALB.dds` or `A380X_FUSE2_ALB.dds`.

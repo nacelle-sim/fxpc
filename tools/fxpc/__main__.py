@@ -330,7 +330,7 @@ def main(argv=None):
         if name == "build":
             sp.add_argument("--no-preview", action="store_true")
         if name == "variant":
-            sp.add_argument("kind", choices=["nomat", "nrmkeep", "display"])
+            sp.add_argument("kind", choices=["nomat", "nrmkeep", "display", "dds"])
     args = ap.parse_args(argv)
     rc = {"build": cmd_build, "ingest": cmd_ingest, "classify": cmd_classify, "models": cmd_models,
             "preview": cmd_preview, "assemble": cmd_assemble, "check": cmd_check, "systems": cmd_systems,
