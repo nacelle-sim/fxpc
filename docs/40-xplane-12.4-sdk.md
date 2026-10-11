@@ -60,7 +60,17 @@ https://www.x-plane.com/2026/09/whats-new-in-12-4-4-the-sdk-update/ [sourced, ch
 
 ## 5. Open items
 
-1. The SDK 440 C headers are not public (Yosh found none). Track the X-Plane developer site.
-2. CEF on an avionics device: test in phase 2.
-3. The exact Panel Graphics API surface: names here come from one example plugin; a header listing
-   will be authoritative.
+1. The SDK 440 C headers: Laminar's 12.4.4 blog post links `XPSDK440b1.zip`, which returned 404 on
+   2026-10-11 (probably replaced by a later beta). XLua 2.0.0-b3 (github.com/X-Plane/XLua, 2026-10-01,
+   MIT) ships Lua stubs "auto-generated from the SDK headers" (`include/XPLM*.lua`, its docs) that list the
+   440 API: Panel Graphics, browser devices, maps, SVT. Copy in `toolchain/xlua-2.0.0-b3/`. API doc
+   sites: https://xpsdk-api.docs.staging.x-plane.com, https://xlua-api.docs.staging.x-plane.com [sourced].
+2. CEF on an avionics device: **supported** for devices a plugin creates: `contentType =
+   xplm_WindowContentTypeBrowser`, driven with `XPLMAvionicsSetURL`; "Browser content is only valid for
+   devices you create here, not when customising a built-in device" (XLua 2.0.0-b3
+   `include/XPLMDisplay.lua:301`) [sourced]. In-sim test: the display variant (`docs/60` §10.1 run 5).
+3. The exact Panel Graphics API surface: now from the XLua 2.0.0-b3 stubs (`include/XPLMPanelGraphics.lua`,
+   1,507 lines) rather than one example plugin.
+4. XLua 2.0 marks v2 scripts with `--[[ XLua 2.0 ]]` as the literal first line and runs v1 scripts
+   unchanged (`docs/migrating-v1-to-v2.md:125`; Laminar blog) [sourced]. Scripts live in
+   `<plugin folder>/scripts/<name>/<name>.lua`.

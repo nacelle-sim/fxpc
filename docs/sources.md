@@ -30,6 +30,7 @@ row when a pin changes, and keep the old pin in git history. Unless noted, rows 
 | Rust toolchain (`cargo`, `rustc`) | 1.99.0 (stable, 2026-08-27) | `cargo --version` | MIT / Apache-2.0 | Builds the systems bridge (`./fxpc systems`, 2026-10-11). FBW pins 1.96.0 for its wasm build (`rust-toolchain.toml`); the native build uses the local stable. |
 | crates.io dependencies of FBW's Rust systems | versions from FBW's `Cargo.lock` at `0a808f0` | `out/work/systems/Cargo.lock` (seeded from upstream) | per crate, mostly MIT OR Apache-2.0 | Listed per build, with licences from `cargo metadata`, in `plugins/fxpc_systems/THIRD_PARTY.md` (~100 crates for Linux). Fetched into `~/.cargo/registry` by cargo. |
 | GCC | 16.2.1 | `gcc --version` | GPL (compiler) | Compiles the gate's stand-in XPLM host (`tools/fxpc/xplm_host.c`). |
+| XLua 2.0 (beta) | **2.0.0-b3** (2026-10-01, pre-release) | `gh api repos/X-Plane/XLua/releases`; asset `xlua2_2.0.0-b3.zip` sha256 `1a665e1f4734b3301f26870381e5069d09c7404ac86bd394399fe8ef7567fccd` (matched GitHub's digest) | MIT/X11 (Laminar) | `toolchain/xlua-2.0.0-b3/` (gitignored), fetched 2026-10-11 for the M1 display tests; used only by `./fxpc variant display`. The main aircraft keeps XLua 1.5 from the A330. |
 
 ## Documentation
 

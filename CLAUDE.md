@@ -87,7 +87,7 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
   `agy --version`. `agy models` lists the models; briefs default to `gemini-3.1-pro-high`.
 - `gh` is logged in as `Yosh145`. Python 3.14 with Pillow and numpy, and ImageMagick, are installed.
   Blender is not installed; whether to use it is under evaluation (`docs/50`).
-- `toolchain/` (gitignored): KTX-Software 4.4.2 (`toolchain/ktx-4.4.2/bin`, needs
+- `toolchain/` (gitignored): XLua 2.0.0-b3 (beta, for `./fxpc variant display`), KTX-Software 4.4.2 (`toolchain/ktx-4.4.2/bin`, needs
   `LD_LIBRARY_PATH=toolchain/ktx-4.4.2/lib`) and a Python venv `toolchain/pyenv/` (texture2ddecoder,
   numpy, Pillow). Yosh approved installing needed tools there (2026-10-07); ask first for anything heavy.
   FBW's BC5 normal maps are **signed**: see `docs/50` §6.
@@ -132,6 +132,7 @@ fxpc/
   tools/fxpc/      the factory: upstream, ingest/classify, parts, msfs_gltf, models, obj8, textures, preview,
                    systems (+ scenarios/, xplm_host.c for the gate)
   bridge/          our Rust XPLM plugin running FBW's A380 systems crates (GPLv3; built by ./fxpc systems)
+  displays/        our display code; proving/ holds the M1 Panel Graphics + CEF test (XLua 2.0)
   overlays/        versioned factory inputs: classes.toml (docs/10 as rules), models.toml (skip rules, …),
                    mapping.toml (glue), systems.toml (A:var → dataref mapping for the systems bridge)
   blender/         empty; whether it is needed is decided in docs/50–60
