@@ -433,6 +433,7 @@ def apply(uses, glue, only_nodes=None, allow=None):
             out.uses.append((use, "not selected", ""))
             continue
         try:
+            glue.scope = use.target
             b = rule(use, glue)
             notes = b.notes + out.merge(b)
             out.uses.append((use, "partial" if b.partial else "converted",

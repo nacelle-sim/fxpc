@@ -10,8 +10,8 @@ Variables are passed through `var_lua(kind, name)`, which returns the Lua expres
 
 MSFS key events `(>K:EVENT)` take their parameter from the stack when there is one (FBW writes
 `#ID# (>K:APU_GENERATOR_SWITCH_TOGGLE)`) and none otherwise (`(>K:TOGGLE_ALTERNATOR1)`).
-`var_write("K", name)` returns a function of the parameter's Lua expression (or None) that builds
-the statement, or None when the event has no mapping. Instrument events `(>H:EVENT)` and FBW's custom
+`var_write("K", name)` returns a function of the parameters' Lua expressions (a list, [0] first)
+that builds the statement, or None when the event has no mapping. Instrument events `(>H:EVENT)` and FBW's custom
 key events `'NAME' (>F:KeyEvent)` go through `var_write("H"|"F", name)` the same way.
 
 Registers: `sN` stores the top of the stack in register N and keeps it, `spN` stores and pops, `lN`
@@ -89,8 +89,14 @@ def translate(code, var_lua, var_write=None):
                     event = var_write(kind, name)
                     if event is None:
                         raise Unsupported(f"no mapping for {'key' if kind == 'K' else 'instrument'} event {kind}:{name}")
-                    arg = stack.pop() if stack else None
-                    stmts.append(event(None if arg is None else _num(arg)))
+                    # "[1] [0] (>K:2:EVENT)": parameter [0] is the top of the stack [sourced: MSFS 2024
+                    # key-events index, "Event IDs As Key Events"]
+                    n = 2 if name.startswith("2:") else 1
+                    args = []
+                    for _ in range(n):
+                        if stack:
+                            args.append(_num(stack.pop()))
+                    stmts.append(event(args))
                     continue
                 if kind == "F":
                     if name.strip() != "KeyEvent" or not stack or not stack[-1].startswith("@s"):
@@ -98,7 +104,7 @@ def translate(code, var_lua, var_write=None):
                     event = var_write("F", stack.pop()[2:])
                     if event is None:
                         raise Unsupported("no mapping for F:KeyEvent")
-                    stmts.append(event(None))
+                    stmts.append(event([]))
                     continue
                 if not stack:
                     raise Unsupported(f"assignment to {kind}:{name} with empty stack")
@@ -131,6 +137,10 @@ def translate(code, var_lua, var_write=None):
             continue
         if "#" in op:
             raise Unsupported(f"unresolved template parameter in {op!r}")
+        if op == "quit":
+            # stops the code here
+            stmts.append("do return end")
+            continue
         if op.startswith("'") and op.endswith("'") and len(op) >= 2:
             stack.append("@s" + op[1:-1])
             continue
@@ -171,9 +181,9 @@ def translate(code, var_lua, var_write=None):
             stack.append(f"math.{op}({_num(a)}, {_num(b)})")
         else:
             raise Unsupported(f"token {op!r}")
-    if len(stack) > 1:
-        raise Unsupported(f"{len(stack)} values left on the stack")
-    return stmts, (_num(stack[0]) if stack else None)
+    # MSFS takes the top of the stack as the result; values below it are left over (FBW's EFIS codes
+    # keep the s0/s1 copies there) [inferred from FBW's codes, which would be wrong otherwise].
+    return stmts, (_num(stack[-1]) if stack else None)
 
 
 def _detok(t):

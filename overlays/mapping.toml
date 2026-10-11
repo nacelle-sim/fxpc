@@ -17,9 +17,20 @@
 # auxiliary generator on or off", listed without a parameter; FBW passes the generator index
 # (`#ID# (>K:APU_GENERATOR_SWITCH_TOGGLE)`, legacy/generated/A32NX_Interior_Elec.xml:11), so {arg}
 # selects the switch [inferred].
+# Lighting rheostats: LIGHT_POTENTIOMETER_SET "[0]: circuit.N name (or index) [1]: Potentiometer
+# value"; LIGHT_POTENTIOMETER_n_SET takes the value (same reference). FBW passes percent (0-100: its knobs
+# step ANIM_SIMVAR "A:LIGHT POTENTIOMETER:92" in Percent within 0..100); the glue holds 0-1.
 [kevents]
 "TOGGLE_ALTERNATOR{n}" = { toggle = "GENERAL ENG MASTER ALTERNATOR:{n}" }
 "APU_GENERATOR_SWITCH_TOGGLE" = { toggle = "APU GENERATOR SWITCH:{arg}" }
+"2:LIGHT_POTENTIOMETER_SET" = { set = "LIGHT POTENTIOMETER:{p0}", value = "p1", scale = 0.01 }
+"LIGHT_POTENTIOMETER_{n}_SET" = { set = "LIGHT POTENTIOMETER:{n}", value = "p0", scale = 0.01 }
+
+# MSFS environment variables (E:) -> X-Plane datarefs. FBW uses the time variables for timers, which only
+# compare differences, so the sim's running time serves both [inferred].
+[evars]
+"ABSOLUTE TIME" = "sim/time/total_running_time_sec"
+"SIMULATION TIME" = "sim/time/total_running_time_sec"
 
 # MSFS aircraft state X-Plane has no slot for, held by the glue as fxpc/avar/... datarefs. `flt` names
 # the flight-file entry that holds the initial value per start state ("Section/key"), `default` the value

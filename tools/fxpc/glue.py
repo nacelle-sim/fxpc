@@ -63,6 +63,8 @@ class Glue:
         self.from_sim = mapping.get("lvar_from_sim", {})
         self.avar_lvars = [(_pattern(k), v) for k, v in mapping.get("avar_lvars", {}).items()]
         self.avar_state = [(_pattern(k), v) for k, v in mapping.get("avar_state", {}).items()]
+        self.evars = {k.upper(): v for k, v in mapping.get("evars", {}).items()}
+        self.scope = None        # node of the template use being translated (for O: variables)
         self.states = {}         # dataref -> (lua global, initial-value spec)
         self.events = {}         # dataref -> lua global (event counters)
         self.kevents = [(_pattern(k), v) for k, v in mapping.get("kevents", {}).items()]
@@ -113,6 +115,14 @@ class Glue:
     def _read(self, kind, name, unit=""):
         if kind == "L":
             return self.lvar(name)
+        if kind == "O":
+            return self._ovar(name)
+        if kind == "E":
+            key = name.strip().upper()
+            if key in self.evars:
+                self.used_avars.add("E:" + key)
+                return "av_" + _ident("E:" + key)
+            return None
         if kind == "A":
             key = name.strip().upper()
             if key in self.avar_constants:
@@ -131,11 +141,19 @@ class Glue:
         if " " in ref or "#" in ref:
             raise Unsupported(f"bad event name {name!r}")
         var = self.events.setdefault(ref, "ev_" + _ident(f"{prefix}_{name.strip()}"))
-        return lambda arg: f"{var} = {var} + 1"
+        return lambda args: f"{var} = {var} + 1"
+
+    def _ovar(self, name):
+        """O: component variable -> an L:var private to the component's node (glue.scope)."""
+        if not self.scope:
+            raise Unsupported(f"O:{name} outside a component")
+        return self.lvar(f"XMLVAR_FXPC_O_{self.scope}_{_ident(name.strip())}")
 
     def _write(self, kind, name):
         if kind == "L":
             return self.lvar(name)
+        if kind == "O":
+            return self._ovar(name)
         if kind == "K":
             return self._kevent(name.strip().upper())
         if kind == "H":
@@ -150,16 +168,30 @@ class Glue:
         if rule is None:
             return None
 
-        def stmt(arg):
-            avar = rule["toggle"]
-            if "{arg}" in avar:
-                if arg is None or not re.fullmatch(r"\d+", arg):
-                    raise Unsupported(f"K:{name} needs a literal index, got {arg!r}")
-                avar = avar.replace("{arg}", arg)
-            target = self._avar_lvar(avar.format(**g))
-            if target is None:
-                raise Unsupported(f"K:{name} toggles {avar}, which has no mapping")
-            return f"{target} = b2n(not ({target} ~= 0))"
+        def literal(args, i):
+            if len(args) <= i or not re.fullmatch(r"\d+", args[i]):
+                raise Unsupported(f"K:{name} needs a literal parameter [{i}], got {args[i] if len(args) > i else None!r}")
+            return args[i]
+
+        def stmt(args):
+            if "toggle" in rule:
+                avar = rule["toggle"]
+                if "{arg}" in avar:
+                    avar = avar.replace("{arg}", literal(args, 0))
+                target = self._avar_lvar(avar.format(**g))
+                if target is None:
+                    raise Unsupported(f"K:{name} toggles {avar}, which has no mapping")
+                return f"{target} = b2n(not ({target} ~= 0))"
+            avar = rule["set"]
+            for i in range(2):
+                avar = avar.replace("{p%d}" % i, literal(args, i) if "{p%d}" % i in avar else "")
+            st = self._avar_state(avar.format(**g).upper())
+            if st is None:
+                raise Unsupported(f"K:{name} sets {avar}, which the glue does not hold")
+            vi = int(rule.get("value", "p0")[1:])
+            if len(args) <= vi:
+                raise Unsupported(f"K:{name} without its value parameter")
+            return f"{st[0]} = ({args[vi]}) * {float(rule.get('scale', 1.0))!r}"
         return stmt
 
     # -- expressions ----------------------------------------------------------------------------
@@ -198,7 +230,8 @@ class Glue:
              "-- Logic translated from FlyByWire A380X behaviour XML (GPLv3, (c) FlyByWire Simulations).",
              LUA_PRELUDE]
         for key in sorted(self.used_avars):
-            L.append(f'av_{_ident(key)} = find_dataref("{self.avars[key]}")')
+            ref = self.evars[key[2:]] if key.startswith("E:") else self.avars[key]
+            L.append(f'av_{_ident(key)} = find_dataref("{ref}")')
         for name in sorted(self.lvars):
             how = "find_dataref(\"{}\")" if name in self.owned else "create_dataref(\"{}\", \"number\")"
             L.append(f"{self.lvars[name]} = " + how.format(self.lvar_dataref(name)))

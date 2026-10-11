@@ -19,7 +19,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
-DEFS_ROOT = "../../../../../../ModelBehaviorDefs"   # from SimObjects/AirPlanes/<ac>/attachments/<x>/<part>
+DEFS_ROOT = "../../../../../../../ModelBehaviorDefs"   # from <pkg>/SimObjects/AirPlanes/<ac>/attachments/<x>/<part>/model
 
 
 @dataclass
@@ -60,6 +60,7 @@ class Library:
         self.up, self.problems = up, problems
         self.files = {}          # rel -> root element
         self.defs = {}           # template name -> (element, rel)
+        self.macros = {}         # <Macro Name="X">value</Macro> -> "@X" replacement
 
     def load(self, rel, pkg_root=None):
         rel = posixpath.normpath(rel.replace("\\", "/"))
@@ -81,9 +82,11 @@ class Library:
         for el in root.iter():
             if el.tag == "Template" and el.get("Name"):
                 self.defs.setdefault(el.get("Name"), (el, rel))
+            elif el.tag == "Macro" and el.get("Name"):
+                self.macros.setdefault(el.get("Name"), " ".join((el.text or "").split()))
             elif el.tag in ("Include", "IncludeBase"):
                 if el.get("RelativeFile"):
-                    self.load(posixpath.join(base, el.get("RelativeFile").replace("\\", "/")))
+                    self.load(posixpath.join(base, el.get("RelativeFile").replace("\\", "/")), pkg_root)
                 elif el.get("Path") and pkg_root is not None:
                     self.load(posixpath.join(pkg_root, el.get("Path").replace("\\", "/")), pkg_root)
         return root
@@ -224,6 +227,10 @@ def collect(up, xml_rel, leaves=(), problems=None):
         else:
             flags |= {k for k, v in p.items() if v == "" and k not in ("NODE_ID",)}
             node = next((n for _, n in reversed(comps) if n), None)
+            if lib.macros:
+                # @NAME macros (FBW's id_definitions.xml: <Macro Name="POT_EFIS_CS_OIT">78</Macro>)
+                p = {k: re.sub(r"@([A-Za-z_][A-Za-z0-9_]*)", lambda m: lib.macros.get(m.group(1), m.group(0)), v)
+                     for k, v in p.items()}
             uses.append(TemplateUse(name, {k: v for k, v in p.items() if v != ""}, [c for c, _ in comps], rel,
                                     flags, list(via), node if node and "#" not in node else None))
 

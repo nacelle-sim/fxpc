@@ -208,9 +208,11 @@ STUB = r"""
 local drefs, cmds, found = {}, {}, {}
 SYS = SYS or {}
 function create_dataref(name, typ) drefs[name] = true; return 0 end
+SIM_ARRAYS = SIM_ARRAYS or {}
 function find_dataref(name)
   if name:sub(1, 5) == "fxpc/" then found[name] = true; return SYS[name] or 0 end
-  return setmetatable({}, {__index = function() return 1 end})
+  if SIM_ARRAYS[name] then return setmetatable({}, {__index = function() return 1 end}) end
+  return 1   -- a scalar sim dataref reads as a number in XLua
 end
 function create_command(name, desc, fn) cmds[name] = fn; return name end
 function find_command(name) return { once = function() end } end
@@ -222,8 +224,26 @@ def _lua_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+_ARRAYS = None
+
+
+def _sim_arrays():
+    """Names of X-Plane's array datarefs (DataRefs.txt type with [n])."""
+    global _ARRAYS
+    if _ARRAYS is None:
+        d = Path(XPLANE_FOR_STUB) / "Resources/plugins/DataRefs.txt"
+        _ARRAYS = {ln.split()[0] for ln in d.read_text(errors="replace").splitlines()[1:]
+                   if len(ln.split()) > 1 and "[" in ln.split()[1]} if d.exists() else set()
+    return _ARRAYS
+
+
+XPLANE_FOR_STUB = "/mnt/data/X-Plane 12"
+
+
 def run_glue(script, scenario_lua="", sys_values=None):
     pre = "SYS = {" + ", ".join(f"[{_lua_str(k)}] = {v!r}" for k, v in (sys_values or {}).items()) + "}\n"
+    used = set(re.findall(r'find_dataref\("([^"]+)"\)', Path(script).read_text()))
+    pre += "SIM_ARRAYS = {" + ", ".join(f"[{_lua_str(n)}] = true" for n in sorted(used & _sim_arrays())) + "}\n"
     harness = pre + STUB + f'dofile("{script}")\n' + r"""
 if aircraft_load then aircraft_load() end
 if after_physics then after_physics() end
@@ -600,6 +620,8 @@ def check_plugin_host(out, xplane):
 
 
 def run(out, xplane, log=print):
+    global XPLANE_FOR_STUB
+    XPLANE_FOR_STUB = xplane
     root = Path(out) / "FXPC_A380X"
     objects = sorted((root / "objects").glob("*.obj"))
     results = []
