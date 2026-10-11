@@ -84,7 +84,17 @@ ASOBO_Interaction_Push_Event_Base_Template = ["*"]
 nodes = ["*_OVHD_ELEC_*", "*_OVHD_EMERELECPWR_*"]
 
 [behaviour.exterior]
-ASOBO_GT_Anim = ["l_b_gear", "r_b_gear", "l_w_gear", "r_w_gear", "c_gear"]
+# Animations whose driver exists in X-Plane (FBW systems L:vars, the glue's stand-ins, X-Plane datarefs).
+# Left out for now, because their FBW driver is not ported and 0 would show a wrong pose: nose and body
+# wheel steering and tire angles (FBW's steering aspects), N1 fan positions (FADEC), and the wing/engine/
+# elevator flex and wobble (FBW's structural flex reads fuel and accelerations that are still stand-ins:
+# the probe shows WING_FLEX_LEFT_INBOARD = 3.16 at rest, far past the animation's range).
+ASOBO_GT_Anim = ["l_b_gear", "r_b_gear", "l_w_gear", "r_w_gear", "c_gear", "*gear_door*", "*_door_cargo",
+                 "*aileron*", "*elevator_deflection", "*rudder_percent_key", "*spoiler*", "*flap_percent_key",
+                 "trimtab_elevator_key", "outflow_valve_*", "A32NX_HYD_RAT_*", "thrust_rev_*", "ANIM_DOOR_*"]
+ASOBO_GT_Anim_Code = ["*gear_door*", "*_door_cargo", "c_gear_door*", "l_blg_inner_door", "r_blg_inner_door",
+                      "*aileron*", "*elevator_deflection", "*rudder_percent_key", "*spoiler*", "*flap_percent_key",
+                      "trimtab_elevator_key", "outflow_valve_*", "A32NX_HYD_RAT_*", "thrust_rev_*", "ANIM_DOOR_*"]
 
 [[skip]]
 material_extension = "ASOBO_material_environment_occluder"

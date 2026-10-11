@@ -64,6 +64,8 @@ class Glue:
         self.avar_lvars = [(_pattern(k), v) for k, v in mapping.get("avar_lvars", {}).items()]
         self.avar_state = [(_pattern(k), v) for k, v in mapping.get("avar_state", {}).items()]
         self.evars = {k.upper(): v for k, v in mapping.get("evars", {}).items()}
+        self.avar_sim = [(_pattern(k), v) for k, v in mapping.get("avar_sim", {}).items()]
+        self.sim_arrays = {}     # dataref -> lua global (array datarefs read by element)
         self.scope = None        # node of the template use being translated (for O: variables)
         self.updates = []        # (statements, once) from ASOBO_GT_Update
         self.states = {}         # dataref -> (lua global, initial-value spec)
@@ -134,6 +136,11 @@ class Glue:
             st = self._avar_state(key)
             if st:
                 return f"({st[0]}{self._unit_scale(st[1], unit)})"
+            spec, g = _lookup(self.avar_sim, key)
+            if spec:
+                var = self.sim_arrays.setdefault(spec["ref"], "sa_" + _ident(spec["ref"]))
+                idx = int(spec.get("index", "0").format(**g))
+                return f"({var}[{idx}]{self._unit_scale(spec.get('unit', 'ratio'), unit)})"
             return self._avar_lvar(key)
         return None
 
@@ -234,6 +241,8 @@ class Glue:
         L = ["-- FXPC generated XLua glue. Do not edit: regenerate with ./fxpc build.",
              "-- Logic translated from FlyByWire A380X behaviour XML (GPLv3, (c) FlyByWire Simulations).",
              LUA_PRELUDE]
+        for ref, var in sorted(self.sim_arrays.items()):
+            L.append(f'{var} = find_dataref("{ref}")')
         for key in sorted(self.used_avars):
             ref = self.evars[key[2:]] if key.startswith("E:") else self.avars[key]
             L.append(f'av_{_ident(key)} = find_dataref("{ref}")')

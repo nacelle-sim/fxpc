@@ -185,6 +185,10 @@ ready_ref = "sim/weather/aircraft/barometer_current_pas"
 "EXT_PWR_AVAIL:4" = { ref = "sim/cockpit2/electrical/GPU_generator_on" }
 # MSFS turns the GEAR_* events into this request (a380_systems_wasm/src/gear.rs:12-49).
 "GEAR_LEVER_POSITION_REQUEST" = { ref = "sim/cockpit2/controls/gear_handle_down" }
+# Flap lever detent 0-4 (FLAPS_UP=0 ... FLAPS_DOWN=4, a380_systems_wasm/src/flaps.rs:22-26) from X-Plane's
+# flap handle; FBW's flap system then moves the flaps with hydraulic power [handle ratio x 4: inferred,
+# X-Plane's detents depend on the .acf].
+"FLAPS_HANDLE_INDEX" = { ref = "sim/cockpit2/controls/flap_handle_request_ratio", scale = 4.0, round = true }
 
 # Start-state flight files (FBW `common/flt/`, PORTABLE row 21). Their [LocalVars.0] sections give the
 # initial L:var values for each start state; the factory writes them into the shipped config as

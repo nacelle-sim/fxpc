@@ -13,6 +13,7 @@ import argparse
 import fnmatch
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -113,10 +114,10 @@ def cmd_models(args, classes=None):
     # Placement: where the aircraft sits in the base .acf, baked into all geometry.
     from .assemble import base_acf_path
     from .placement import compute as compute_placement
+    # The gear legs' extension animations (l_b_gear, r_w_gear, c_gear, …) set where the wheels are.
     gear_uses = [u for part in parts if not part.interior for u in uses_by_part[part.name]
                  if u.template == "ASOBO_GT_Anim"
-                 and any(fnmatch.fnmatchcase(u.params.get("ANIM_NAME", ""), q)
-                         for q in allow.get("exterior", {}).get("ASOBO_GT_Anim", []))]
+                 and re.fullmatch(r"[lrc](_[bw])?_gear", u.params.get("ANIM_NAME", ""))]
     offset, pinfo = compute_placement(base_acf_path(XPLANE, OVERLAYS), parts, gear_uses, rules.skip_reason)
     (out / "work").mkdir(parents=True, exist_ok=True)
     (out / "work" / "placement.json").write_text(json.dumps({"offset_m": [float(x) for x in offset], **pinfo},

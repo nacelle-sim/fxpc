@@ -141,6 +141,7 @@ reports, so their systems work and ours meet at the same dataref and command nam
 | 4b Behaviour | Cockpit: **1,790 of 2,101 template uses converted, 167 n/a** (2026-10-11; was 202 of 1,906), 759 click zones, 1,268 commands; per frame the glue reads each dataref once (481) and writes derived values only when they change. FBW rules: `FBW_Push_Toggle`, guards (`ASOBO_GT_Switch_Dummy`). Generic rules for Asobo's cockpit templates, read from the parameters FBW passes ([inferred] per rule in `templates.py`): pushbuttons, emissives (lit node = the enclosing `<Component Node>`), `ANIM_CODE` animations, rotary knobs (`ATTR_manip_command_knob`), multi-position switches (`_switch_up_down`/`_left_right`), click-code zones. Expander: `<Switch>`/`<Case>`, `NotEmpty`, `Match`, `<Test>`, scoped parameter blocks, document order. RPN: registers, string literals, `(>H:…)` and `(>F:KeyEvent)` as counter datarefs (`fxpc/hevent/*`, `fxpc/keyevent/*`). Mapping data: `[kevents]`, `[avar_lvars]`, `[avar_state]` (lighting rheostats from the flight files). Unresolved `#PARAM#` code is dropped (FBW's own code is broken there); other gaps keep the click and mark the use `partial`. Reports: `out/reports/models.md`, `behaviour.json`, `panels.md`. |
 | 4c Glue | Generated XLua script (Laminar XLua, MIT/X11): 337 L:var datarefs (149 found, owned by the systems plugin), 302 derived values, 178 commands; RPN translated to Lua (`tools/fxpc/rpn.py`). Initial values from FBW's flight files. |
 | 4c Systems | `bridge/` (Rust, GPLv3) + `tools/fxpc/systems.py`: FBW's A380 Rust systems as the XPLM plugin `fxpc_systems` (§9.2). |
+| 4b Exterior | 67 exterior animations (2026-10-11): gear doors, cargo doors, passenger doors, flaps and spoilers (FBW's systems; the flap lever comes from X-Plane's flap handle), ailerons, elevators, rudder and trim tab (**stand-ins**: X-Plane's deflections, signs unverified, until FBW's fly-by-wire laws run), outflow valves, RAT, reversers. Left out until their FBW driver is ported: wheel steering and tire angles, fan N1, structural flex and wobble (`overlays/models.toml [behaviour.exterior]`). Gate `exterior-rest`. |
 | 4d Screens | FBW's 15 display screens (`SCREEN_DU_*`, OIT, EFB; UV 0-1 [measured]) go to `A380_COCKPIT_SCREENS.obj`; `overlays/models.toml [[screen]]` binds a screen to a cockpit device (`ATTR_cockpit_device`), else it draws switched off. No device bound in the main build yet. |
 | 4e Textures | ALB/NRM/MAT/LIT PNGs from KTX2; LIT = emissive × emissiveFactor. |
 | 4g Lights | 21 exterior lights (`A380_LIGHTS.obj`) from FBW's 99 exterior lightdef layers. 51 interior lights not yet. |
@@ -203,6 +204,7 @@ Yosh tests in X-Plane only after `./fxpc check` passes every line (decided 2026-
 | Check | What it proves |
 |---|---|
 | systems | The FBW systems plugin is installed and well-formed (5 entry points; imports only XPLM, libc, unwinder); every dataref its mapping reads exists; every scenario in `tools/fxpc/scenarios/` passes with FBW's Rust systems run natively (M4: cold and dark → ground power → EXT PWR 1 → DC 1 and 2 powered) |
+| exterior-rest | At X-Plane rest values (doors closed, surfaces neutral) no animated exterior object other than the gear moves more than 0.5 m from its glTF pose |
 | plugin-host | The real `fxpc_systems.xpl` in a stand-in XPLM host (`tools/fxpc/xplm_host.c`): start, enable, each scenario replayed through its datarefs, a late-weather start (airborne, 0 Pa, then pressure), disable, stop; no panic, no unresolved dataref, everything unregistered |
 | obj8-lint | Every object is well-formed: header, counts, index and TRIS ranges, balanced ANIM, LOD rules, ascending key tables, known directives, LIGHT_PARAM arity, textures present |
 | names | Every dataref, command and light name an object uses exists (X-Plane's DataRefs.txt, Commands.txt, lights.txt, or created by our XLua script) |
@@ -242,6 +244,12 @@ Run 5 plan (one session; rebuilt 2026-10-11 with the systems plugin):
    corner top-left, "TOP" upright, needle turning, "FBW systems RUNNING"); captain EFB shows the web page
    with a running clock. Log lines start with `FXPC display test:`. A mirrored or upside-down pattern
    tells us the UV convention; a black screen with "created" in the log points at the device binding.
+5. **FXPC_A380X** (added 2026-10-11, cockpit and exterior behaviour): click around the cockpit (keyboards,
+   KCCU, RMP, EFIS and FCU buttons, knobs, switches): parts should move and lamps react; the lighting
+   knobs (e.g. integral lighting) should dim lamps. Outside view: move the stick and rudder; the ailerons,
+   elevators and rudder should follow **in the right direction** (stand-in signs unverified); select flaps
+   with engines running: FBW's flap system should extend them. Watch the frame rate with the cockpit
+   visible (the glue reads ~480 datarefs and evaluates ~1,800 expressions per frame).
 4. **FXPC_A380X_DDS** (M1 texture test): look at the forward fuselage (FUSE1, DDS in KTX2 row order)
    and the next section aft (FUSE2, DDS flipped); one looks like the PNG aircraft, the other scrambled.
    Log.txt: any `E/TEX` line naming `A380X_FUSE1_ALB.dds` or `A380X_FUSE2_ALB.dds`.

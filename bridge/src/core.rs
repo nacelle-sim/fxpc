@@ -35,6 +35,9 @@ pub struct AvarSource {
     /// Constant value when there is no dataref.
     #[serde(default)]
     pub value: f64,
+    /// Round the converted value to the nearest integer (lever detents such as FLAPS_HANDLE_INDEX).
+    #[serde(default)]
+    pub round: bool,
 }
 
 fn one() -> f64 {
@@ -259,7 +262,8 @@ impl Core {
             let Some(d) = &src.dataref else { continue };
             if let Some(v) = read(d, src.index) {
                 if *last != Some(v) {
-                    self.registry.lvars[*i].value = v * src.scale + src.offset;
+                    let x = v * src.scale + src.offset;
+                    self.registry.lvars[*i].value = if src.round { x.round() } else { x };
                     *last = Some(v);
                 }
             }

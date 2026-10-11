@@ -33,6 +33,9 @@ when all of them pass.
   scenario-gear  with the gear down (deploy_ratio = 1), our gear OBJ8 animations evaluated with the
                  glue's derived values put the lowest wheel at the ground height placement.py aimed
                  for (within 5 cm) — an end-to-end test of glue, keyframes, pivots and axes
+  exterior-rest  with X-Plane at rest (doors closed, surfaces neutral, X-Plane array datarefs 0) and the
+                 systems in the M4 state, no exterior object other than the gear moves more than 0.5 m from
+                 its glTF rest pose: catches an animation keyed the wrong way round
   lod-policy     no aircraft object has more than one ATTR_LOD (Laminar practice; sim run 3)
   coverage       models report exists; LOD0 triangles out >= 99% of in for every part
   extensions     every glTF extension in the converted models is handled in code or acknowledged in
@@ -448,6 +451,47 @@ def _interp(keys, v):
     return np.asarray(keys[-1][1], float)
 
 
+def animated_bbox(path, values, animate=True):
+    """(min, max) corner of an OBJ8 after evaluating its ANIM blocks with `values` (default 0), or of
+    the raw geometry when animate=False."""
+    lines = Path(path).read_text().splitlines()
+    V = np.array([l.split()[1:4] for l in lines if l.startswith("VT")], float)
+    I = np.array([t for l in lines if l.startswith("IDX") for t in l.split()[1:]], int)
+    stack, cur = [np.eye(4)], None
+    lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
+    for ln in lines:
+        t = ln.split()
+        if not t or t[0].startswith("#"):
+            continue
+        k = t[0]
+        if not animate and k.startswith("ANIM_"):
+            continue
+        if k == "ANIM_begin":
+            stack.append(stack[-1].copy())
+        elif k == "ANIM_end":
+            stack.pop()
+        elif k == "ANIM_trans" and len(t) >= 7:
+            M = np.eye(4); M[:3, 3] = list(map(float, t[1:4])); stack[-1] = stack[-1] @ M
+        elif k in ("ANIM_trans_begin", "ANIM_rotate_begin"):
+            cur = (k, t[1:4] if k == "ANIM_rotate_begin" else None, t[-1], [])
+        elif k in ("ANIM_trans_key", "ANIM_rotate_key"):
+            cur[3].append((float(t[1]), list(map(float, t[2:])) if k == "ANIM_trans_key" else float(t[2])))
+        elif k in ("ANIM_trans_end", "ANIM_rotate_end"):
+            kind, axis, dref, keys = cur
+            v = values.get(dref, 0.0)
+            M = np.eye(4)
+            if kind == "ANIM_trans_begin":
+                M[:3, 3] = _interp(keys, v)
+            else:
+                M = _rot(list(map(float, axis)), float(_interp([(a, [b]) for a, b in keys], v)[0]))
+            stack[-1] = stack[-1] @ M
+        elif k == "TRIS":
+            s0, c = int(t[1]), int(t[2])
+            P = V[I[s0:s0 + c]] @ stack[-1][:3, :3].T + stack[-1][:3, 3]
+            lo, hi = np.minimum(lo, P.min(0)), np.maximum(hi, P.max(0))
+    return lo, hi
+
+
 def animated_min_y(path, values):
     """Lowest Y of an OBJ8 after evaluating its ANIM blocks with dataref `values` (default 0)."""
     lines = Path(path).read_text().splitlines()
@@ -695,6 +739,33 @@ def run(out, xplane, log=print):
                f"gear down: lowest wheel {low:.3f} m, ground {target:.3f} m (difference {low - target:+.3f} m)")
     else:
         result("scenario-gear", False, "no glue, placement or gear objects")
+
+    # exterior-rest
+    ext = [o for o in objects if not o.name.startswith(("A380_COCKPIT", "A380_GEAR", "A380_LIGHTS"))
+           and "ANIM_" in o.read_text(errors="replace")]
+    if script.exists() and ext:
+        saved = STUB
+        globals()["STUB"] = STUB.replace("__index = function() return 1 end", "__index = function() return 0 end") \
+            .replace("return 1   -- a scalar", "return 0   -- a scalar")
+        try:
+            rc, so, se = run_glue(script, DUMP, sys_values)
+        finally:
+            globals()["STUB"] = saved
+        names = dict(re.findall(r'^(\w+) = (?:create|find)_dataref\("([^"]+)"', script.read_text(), re.M))
+        vals = {names[l.split()[1]]: float(l.split()[2]) for l in so.splitlines()
+                if l.startswith("FXPC_VAL") and l.split()[1] in names}
+        vals.update(sys_values)
+        moved = []
+        for o in ext:
+            a, r = animated_bbox(o, vals), animated_bbox(o, {}, animate=False)
+            d = float(np.abs(np.concatenate([a[0] - r[0], a[1] - r[1]])).max())
+            if d > 0.5:
+                moved.append(f"{o.name} {d:.2f} m")
+        result("exterior-rest", not moved and rc == 0,
+               f"{len(ext)} animated exterior objects at rest within 0.5 m of their glTF pose"
+               if not moved else f"moved at rest: {moved[:5]}")
+    else:
+        result("exterior-rest", True, "no animated exterior objects")
 
     # lod-policy
     multi = [o.name for o in objects if o.read_text(errors="replace").count("\nATTR_LOD") > 1]
