@@ -53,6 +53,23 @@ reason = "MSFS rain/wiper overlay layer; X-Plane 12 draws rain on glass itself [
 [behaviour.interior]
 FBW_Push_Toggle = ["*"]
 ASOBO_GT_Switch_Dummy = ["LOCK_*"]   # pushbutton guards (FBW_Covered_Push_Toggle)
+# Generic Asobo cockpit templates (tools/fxpc/templates.py, [inferred] semantics per rule)
+ASOBO_GT_Push_Button_Airliner = ["*"]
+ASOBO_GT_Push_Button = ["*"]
+ASOBO_GT_Push_Button_Held = ["*"]
+ASOBO_GT_Push_Button_Airliner_Dummy = ["*"]
+ASOBO_GT_Emissive_Gauge = ["*"]
+ASOBO_GT_Component_Emissive_Gauge = ["*"]
+ASOBO_LIGHTING_Panel_Emissive_Template = ["*"]
+ASOBO_LIGHTING_Potentiometer_Emissive_Template = ["*"]
+ASOBO_LIGHTING_Pedestal_Emissive_Template = ["*"]
+ASOBO_LIGHTING_Cabin_Emissive_Template = ["*"]
+ASOBO_GT_Anim_Code = ["*"]
+ASOBO_GT_Interaction_WheelAndContinuousLeft = ["*"]
+ASOBO_GT_Switch_3States = ["*"]
+ASOBO_GT_Switch_2States = ["*"]
+ASOBO_GT_Interaction_LeftSingle_Code = ["*"]
+ASOBO_GT_Interaction_LeftSingle_Leave_Code = ["*"]
 
 # Panels: node-name groups for the coverage report (reports/panels.md) and the gate's panel checks.
 # M3 (docs/60 §5): the ELEC panel converts with no per-node special cases.

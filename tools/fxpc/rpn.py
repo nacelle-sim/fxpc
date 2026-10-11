@@ -11,7 +11,12 @@ Variables are passed through `var_lua(kind, name)`, which returns the Lua expres
 MSFS key events `(>K:EVENT)` take their parameter from the stack when there is one (FBW writes
 `#ID# (>K:APU_GENERATOR_SWITCH_TOGGLE)`) and none otherwise (`(>K:TOGGLE_ALTERNATOR1)`).
 `var_write("K", name)` returns a function of the parameter's Lua expression (or None) that builds
-the statement, or None when the event has no mapping.
+the statement, or None when the event has no mapping. Instrument events `(>H:EVENT)` and FBW's custom
+key events `'NAME' (>F:KeyEvent)` go through `var_write("H"|"F", name)` the same way.
+
+Registers: `sN` stores the top of the stack in register N and keeps it, `spN` stores and pops, `lN`
+pushes register N (FBW's EFIS emissive codes use them) [inferred from FBW's use]. Registers are
+script globals `fxr_N`. Variable reads pass the unit too: `var_lua(kind, name, unit)`.
 """
 import html
 import re
@@ -21,7 +26,7 @@ class Unsupported(Exception):
     pass
 
 
-_TOKEN = re.compile(r"\((>?)([A-Z]):([^,)]+)(?:,\s*([^)]*))?\)|if\{|els\{|\}|[^\s]+")
+_TOKEN = re.compile(r"\((>?)([A-Z]):([^,)]+)(?:,\s*([^)]*))?\)|'[^']*'|if\{|els\{|\}|[^\s]+")
 BINOPS = {"+": "+", "-": "-", "*": "*", "/": "/", "%": "%", "==": "==", "!=": "~=", "<": "<",
           ">": ">", "<=": "<=", ">=": ">=", "and": "and", "or": "or", "&&": "and", "||": "or"}
 COMPARE = {"==", "~=", "<", ">", "<=", ">="}
@@ -38,10 +43,14 @@ def tokens(code):
 
 def _num(e):
     """Lua expression -> numeric (booleans from comparisons become 0/1)."""
+    if e.startswith("@s"):
+        raise Unsupported(f"string {e[2:]!r} used as a number")
     return f"b2n({e[2:]})" if e.startswith("@b") else e
 
 
 def _bool(e):
+    if e.startswith("@s"):
+        raise Unsupported(f"string {e[2:]!r} used as a condition")
     return e[2:] if e.startswith("@b") else f"({e} ~= 0)"
 
 
@@ -76,11 +85,20 @@ def translate(code, var_lua, var_write=None):
             if write:
                 if var_write is None:
                     raise Unsupported("assignment in a read-only expression")
-                if kind == "K":
+                if kind in ("K", "H"):
                     event = var_write(kind, name)
                     if event is None:
-                        raise Unsupported(f"no mapping for key event K:{name}")
-                    stmts.append(event(_num(stack.pop()) if stack else None))
+                        raise Unsupported(f"no mapping for {'key' if kind == 'K' else 'instrument'} event {kind}:{name}")
+                    arg = stack.pop() if stack else None
+                    stmts.append(event(None if arg is None else _num(arg)))
+                    continue
+                if kind == "F":
+                    if name.strip() != "KeyEvent" or not stack or not stack[-1].startswith("@s"):
+                        raise Unsupported(f"F:{name} needs a quoted event name")
+                    event = var_write("F", stack.pop()[2:])
+                    if event is None:
+                        raise Unsupported("no mapping for F:KeyEvent")
+                    stmts.append(event(None))
                     continue
                 if not stack:
                     raise Unsupported(f"assignment to {kind}:{name} with empty stack")
@@ -89,7 +107,7 @@ def translate(code, var_lua, var_write=None):
                     raise Unsupported(f"no writable mapping for {kind}:{name}")
                 stmts.append(f"{target} = {_num(stack.pop())}")
             else:
-                e = var_lua(kind, name)
+                e = var_lua(kind, name, unit)
                 if e is None:
                     raise Unsupported(f"no mapping for {kind}:{name}")
                 stack.append(e)
@@ -113,6 +131,22 @@ def translate(code, var_lua, var_write=None):
             continue
         if "#" in op:
             raise Unsupported(f"unresolved template parameter in {op!r}")
+        if op.startswith("'") and op.endswith("'") and len(op) >= 2:
+            stack.append("@s" + op[1:-1])
+            continue
+        reg = re.fullmatch(r"(s|sp|l)(\d)", op)
+        if reg:
+            kind_r, n = reg.groups()
+            if kind_r == "l":
+                stack.append(f"fxr_{n}")
+                continue
+            if not stack:
+                raise Unsupported(f"'{op}' with empty stack")
+            stmts.append(f"fxr_{n} = {_num(stack[-1])}")
+            stack[-1] = f"fxr_{n}"
+            if kind_r == "sp":
+                stack.pop()
+            continue
         if re.fullmatch(r"-?\d+(\.\d+)?", op):
             stack.append(op)
         elif op in BINOPS:

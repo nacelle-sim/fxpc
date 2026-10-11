@@ -91,10 +91,11 @@ def cmd_models(args, classes=None):
     from . import systems as sysmod
     sys_cfg = out / "work" / "systems.toml"
     flt_init = sysmod.flt_init(up, _load("systems.toml"))
+    flt_raw = sysmod.flt_raw(up, _load("systems.toml"))
     owned = sysmod.owned_lvars(out)
     if not owned:
         print("glue: systems not built (./fxpc systems); every L:var is created by the glue")
-    glue = Glue(_load("mapping.toml"), owned=owned, flt_init=flt_init)
+    glue = Glue(_load("mapping.toml"), owned=owned, flt_init=flt_init, flt_raw=flt_raw)
     behaviour_lines = []
     only = set(args.only_nodes.split(",")) if getattr(args, "only_nodes", None) else None
 

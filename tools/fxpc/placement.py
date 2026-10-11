@@ -44,7 +44,7 @@ def base_gear(acf_path):
 
 def anim_fraction(code, length=100.0):
     """Evaluate an ASOBO_GT_Anim ANIM_CODE with the gear down and uncompressed, via LuaJIT."""
-    def var(kind, name):
+    def var(kind, name, unit=""):
         if kind == "L" and re.search(r"GEAR_(LEFT|RIGHT|CENTER)_POSITION", name):
             return "100"
         if kind == "A" and "CONTACT POINT COMPRESSION" in name.upper():

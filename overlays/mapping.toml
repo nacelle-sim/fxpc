@@ -21,6 +21,15 @@
 "TOGGLE_ALTERNATOR{n}" = { toggle = "GENERAL ENG MASTER ALTERNATOR:{n}" }
 "APU_GENERATOR_SWITCH_TOGGLE" = { toggle = "APU GENERATOR SWITCH:{arg}" }
 
+# MSFS aircraft state X-Plane has no slot for, held by the glue as fxpc/avar/... datarefs. `flt` names
+# the flight-file entry that holds the initial value per start state ("Section/key"), `default` the value
+# without one, `unit` how the value is stored (MSFS code asking for "percent" gets value x 100).
+# LIGHT POTENTIOMETER:n: the cockpit lighting rheostats FBW's lamp templates multiply by
+# (POTENTIOMETER, BACKLIGHT_POTENTIOMETER, POTENTIOMETER_SEQ1 parameters); FBW's flight files store
+# them as 0-1 ([Switches.0] Potentiometer.86=0.5 in apron.FLT) [measured].
+[avar_state]
+"LIGHT POTENTIOMETER:{n}" = { dataref = "fxpc/avar/LIGHT_POTENTIOMETER/{n}", flt = "Switches.0/Potentiometer.{n}", default = 1.0, unit = "ratio" }
+
 # Stand-in values for L:vars nothing else sets (neither FBW's systems nor its flight files).
 # Each one is listed in the build report so none of them is mistaken for real behaviour.
 # (Emptied 2026-10-11: the DC bus stand-ins are now computed by FBW's systems through the bridge, and

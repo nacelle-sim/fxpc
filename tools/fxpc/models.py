@@ -395,7 +395,7 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                     c = clicks[prim.node]
                     cb = Batch(f"{prim.node_name} [click]", pos, nrm, np.zeros((len(pos), 2), np.float32),
                                tri.reshape(-1).astype(np.int64), anims=anims, hidden=True,
-                               manip=("button", c.command, c.tooltip), two_sided=True)
+                               manip=c.manip(), two_sided=True)
                     click_batches.append(cb)
                     rec["bindings"]["clicks"] += 1
         rec["bindings"]["anims"] += sum(len(v) for v in ops_by_node.values()) if li == 0 else 0

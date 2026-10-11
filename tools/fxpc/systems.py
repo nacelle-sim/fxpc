@@ -72,6 +72,16 @@ def read_flt(path):
     return out
 
 
+def flt_raw(upstream, overlay):
+    """Every start state's flight file, parsed: {state: {section: {key: number}}}."""
+    out = {}
+    for state, name in overlay.get("flt", {}).items():
+        path = upstream.resolve(f"common/flt/{name}")
+        if path is not None:
+            out[state] = read_flt(path)
+    return out
+
+
 def flt_init(upstream, overlay):
     """Initial L:var values per start state from FBW's flight files (overlay [flt], [flt_switches])."""
     prefix = overlay["bridge"]["prefix"]

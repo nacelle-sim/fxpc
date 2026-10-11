@@ -7,6 +7,12 @@ Naming (the mapping spec; docs/60 §8 hand-off: other developers meet us at thes
   A:<simvar>                   -> overlays/mapping.toml [avars] (a dataref) or [avar_lvars] (the systems
                                   L:var FBW's bridge copies it into); unmapped -> the use is skipped
   K:<event>                    -> overlays/mapping.toml [kevents]: what the event does to an A:var
+  A:<simvar> held by the glue  -> dataref  fxpc/avar/<NAME>/<index>  (mapping.toml [avar_state]: MSFS
+                                  state X-Plane has no slot for, e.g. LIGHT POTENTIOMETER:n; initial value
+                                  from FBW's flight file)
+  H:<event> / 'X' (>F:KeyEvent)-> dataref  fxpc/hevent/<NAME> / fxpc/keyevent/<NAME>: a counter the glue
+                                  increments; the code that handles the event in MSFS (FBW's instruments,
+                                  FCU, …) watches it in X-Plane [counters: FXPC's choice]
 
 XLua (Laminar, MIT/X11; github.com/X-Plane/XLua) runs the generated script. API used, as in
 Laminar's A330 scripts [measured]: create_dataref(name, "number"), create_command(name, desc,
@@ -47,14 +53,18 @@ START_STATES = {"Hangar": 1, "Apron": 2, "Taxi": 3, "Runway": 4, "Climb": 5, "Cr
 
 
 class Glue:
-    def __init__(self, mapping, owned=(), flt_init=None):
+    def __init__(self, mapping, owned=(), flt_init=None, flt_raw=None):
         self.owned = set(owned)          # L:vars the systems plugin publishes
         self.flt_init = flt_init or {}   # start state -> {L:var: value}
+        self.flt_raw = flt_raw or {}     # start state -> {section: {key: value}}
         self.avars = mapping.get("avars", {})
         self.avar_constants = {k.upper(): v for k, v in mapping.get("avar_constants", {}).items()}
         self.defaults = mapping.get("lvar_defaults", {})
         self.from_sim = mapping.get("lvar_from_sim", {})
         self.avar_lvars = [(_pattern(k), v) for k, v in mapping.get("avar_lvars", {}).items()]
+        self.avar_state = [(_pattern(k), v) for k, v in mapping.get("avar_state", {}).items()]
+        self.states = {}         # dataref -> (lua global, initial-value spec)
+        self.events = {}         # dataref -> lua global (event counters)
         self.kevents = [(_pattern(k), v) for k, v in mapping.get("kevents", {}).items()]
         self.lvars = {}          # name -> lua global
         self.derived = {}        # dataref -> (lua global, expr, statements-before)
@@ -79,7 +89,28 @@ class Glue:
         target, g = _lookup(self.avar_lvars, name.strip().upper())
         return self.lvar(target.format(**g)) if target else None
 
-    def _read(self, kind, name):
+    def _avar_state(self, key):
+        """A:var held by the glue -> (lua global, unit of the stored value) or None."""
+        spec, g = _lookup(self.avar_state, key)
+        if spec is None:
+            return None
+        ref = spec["dataref"].format(**g)
+        if ref not in self.states:
+            flt = spec.get("flt", "").format(**g)
+            self.states[ref] = ("as_" + _ident(ref.split("fxpc/avar/", 1)[-1]), flt, float(spec.get("default", 0)))
+        return self.states[ref][0], spec.get("unit", "ratio")
+
+    @staticmethod
+    def _unit_scale(stored, asked):
+        """MSFS unit conversion between a stored ratio and the unit the code asks for."""
+        asked = (asked or "").strip().lower()
+        if stored == "ratio" and asked in ("percent", "percentage"):
+            return " * 100"
+        if stored == "ratio" and asked in ("", "number", "percent over 100", "bool", "boolean", "ratio"):
+            return ""
+        raise Unsupported(f"unit {asked!r} for a value stored as {stored}")
+
+    def _read(self, kind, name, unit=""):
         if kind == "L":
             return self.lvar(name)
         if kind == "A":
@@ -89,14 +120,28 @@ class Glue:
             if key in self.avars:
                 self.used_avars.add(key)
                 return "av_" + _ident(key)
+            st = self._avar_state(key)
+            if st:
+                return f"({st[0]}{self._unit_scale(st[1], unit)})"
             return self._avar_lvar(key)
         return None
+
+    def _event(self, prefix, name):
+        ref = f"fxpc/{prefix}/{name.strip()}"
+        if " " in ref or "#" in ref:
+            raise Unsupported(f"bad event name {name!r}")
+        var = self.events.setdefault(ref, "ev_" + _ident(f"{prefix}_{name.strip()}"))
+        return lambda arg: f"{var} = {var} + 1"
 
     def _write(self, kind, name):
         if kind == "L":
             return self.lvar(name)
         if kind == "K":
             return self._kevent(name.strip().upper())
+        if kind == "H":
+            return self._event("hevent", name)
+        if kind == "F":
+            return self._event("keyevent", name)
         return None
 
     def _kevent(self, name):
@@ -125,10 +170,10 @@ class Glue:
             self.lvar(toks.group(1))
             return self.lvar_dataref(toks.group(1))
         stmts, expr = translate(code, self._read)
-        if expr is None or stmts:
+        if expr is None or any(not re.match(r"fxr_\d = ", st) for st in stmts):
             raise Unsupported(f"{what}: not a pure expression")
         ref = f"fxpc/derived/{node}/{what}"
-        self.derived[ref] = ("dv_" + _ident(f"{node}_{what}"), expr)
+        self.derived[ref] = ("dv_" + _ident(f"{node}_{what}"), expr, stmts)
         return ref
 
     def command(self, name, description, on_begin, on_end=""):
@@ -136,6 +181,15 @@ class Glue:
         begin = translate(on_begin, self._read, self._write)[0] if on_begin else []
         end = translate(on_end, self._read, self._write)[0] if on_end else []
         self.commands[name] = (description, begin, end)
+        return name
+
+    def statements(self, code):
+        """RPN -> Lua statements (for rules that assemble their own handlers)."""
+        return translate(code, self._read, self._write)[0] if code else []
+
+    def command_lua(self, name, description, begin, end=()):
+        """Command whose phases run ready Lua statements."""
+        self.commands[name] = (description, list(begin), list(end))
         return name
 
     # -- output ---------------------------------------------------------------------------------
@@ -148,7 +202,11 @@ class Glue:
         for name in sorted(self.lvars):
             how = "find_dataref(\"{}\")" if name in self.owned else "create_dataref(\"{}\", \"number\")"
             L.append(f"{self.lvars[name]} = " + how.format(self.lvar_dataref(name)))
-        for ref, (var, _) in sorted(self.derived.items()):
+        for ref, (var, _, _) in sorted(self.derived.items()):
+            L.append(f'{var} = create_dataref("{ref}", "number")')
+        for ref, (var, _, _) in sorted(self.states.items()):
+            L.append(f'{var} = create_dataref("{ref}", "number")')
+        for ref, var in sorted(self.events.items()):
             L.append(f'{var} = create_dataref("{ref}", "number")')
         L.append("")
         for i, (name, (desc, begin, end)) in enumerate(sorted(self.commands.items())):
@@ -176,8 +234,8 @@ class Glue:
             L.append(f'{var} = find_dataref("{base}")')
         L += ["", "function update_derived()"]
         L += sim_lines
-        for ref, (var, expr) in sorted(self.derived.items()):
-            L.append(f"  {var} = {expr}")
+        for ref, (var, expr, pre) in sorted(self.derived.items()):
+            L.append("  " + "; ".join(pre + [f"{var} = {expr}"]))
         L += ["end", ""]
         # Flight-file initial values for the L:vars the glue owns, per start state.
         L += ['sys_running = find_dataref("fxpc/systems/running")',
@@ -185,9 +243,14 @@ class Glue:
               "FLT_INIT = {"]
         n_init = 0
         for state, num in sorted(START_STATES.items(), key=lambda kv: kv[1]):
-            vals = {k: v for k, v in self.flt_init.get(state, {}).items() if k in self.lvars and k not in self.owned}
+            vals = {self.lvars[k]: v for k, v in self.flt_init.get(state, {}).items()
+                    if k in self.lvars and k not in self.owned}
+            raw = self.flt_raw.get(state, {})
+            for ref, (var, flt, default) in self.states.items():
+                sec, _, key = flt.partition("/")
+                vals[var] = raw.get(sec, {}).get(key, default)
             n_init = max(n_init, len(vals))
-            body = ", ".join(f"{self.lvars[k]} = {v!r}" for k, v in sorted(vals.items()))
+            body = ", ".join(f"{k} = {v!r}" for k, v in sorted(vals.items()))
             L.append(f"  [{num}] = {{ {body} }},   -- {state}")
         L += ["}", "flt_init_done = false", "",
               "function apply_flt_init()",
@@ -197,6 +260,8 @@ class Glue:
               "  flt_init_done = true",
               "end", ""]
         L += ["function aircraft_load()"]
+        for ref, (var, flt, default) in sorted(self.states.items()):
+            L.append(f"  {var} = {default!r}")
         for name, val in sorted(self.defaults.items()):
             if name in self.lvars and name not in self.owned:
                 L.append(f"  {self.lvars[name]} = {val}   -- stand-in (overlays/mapping.toml)")

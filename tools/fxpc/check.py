@@ -51,7 +51,8 @@ KNOWN = {
     "GLOBAL_specular", "GLOBAL_cockpit_lit", "POINT_COUNTS", "VT", "IDX", "IDX10", "TRIS",
     "ATTR_LOD", "ATTR_blend", "ATTR_no_blend", "ATTR_cull", "ATTR_no_cull", "ATTR_poly_os",
     "ATTR_draw_disable", "ATTR_draw_enable", "ATTR_light_level", "ATTR_light_level_reset",
-    "ATTR_manip_command", "ATTR_manip_none", "ANIM_begin", "ANIM_end", "ANIM_trans", "ANIM_rotate",
+    "ATTR_manip_command", "ATTR_manip_command_knob", "ATTR_manip_command_switch_up_down",
+    "ATTR_manip_command_switch_left_right", "ATTR_manip_none", "ANIM_begin", "ANIM_end", "ANIM_trans", "ANIM_rotate",
     "ANIM_trans_begin", "ANIM_trans_key", "ANIM_trans_end", "ANIM_rotate_begin", "ANIM_rotate_key",
     "ANIM_rotate_end", "ANIM_hide", "ANIM_show", "LIGHT_PARAM", "GLOBAL_cockpit_lit",
     "ATTR_cockpit_device", "ATTR_no_cockpit",
@@ -146,6 +147,8 @@ def lint_obj8(path):
             refs["datarefs"].add(t[3])
         elif k == "ATTR_manip_command":
             refs["commands"].add(t[2])
+        elif k.startswith("ATTR_manip_command_"):
+            refs["commands"].update(t[2:4])
         elif k == "LIGHT_PARAM":
             refs["lights"].add(t[1])
             if len(t) != 14:
@@ -268,6 +271,9 @@ def click_datarefs(obj):
             stack[-1].append(t[-1])
         elif t[0] == "ATTR_manip_command":
             out.setdefault(t[2], set()).update(d for lvl in stack for d in lvl)
+        elif t[0].startswith("ATTR_manip_command_"):
+            for c in t[2:4]:
+                out.setdefault(c, set()).update(d for lvl in stack for d in lvl)
     return out
 
 
@@ -460,6 +466,9 @@ def animated_min_y(path, values):
 
 
 M2 = r"""
+-- every command ran before this (glue-lua), so set what M2 assumes: ANN LT switch at BRT (1), as in
+-- FBW's flight files (0 TEST lights every lamp)
+lv_A32NX_OVHD_INTLT_ANN = 1
 lv_A32NX_OVHD_ELEC_COMMERCIAL_PB_IS_ON = 0; after_physics()
 local a0, l0 = lv_A32NX_OVHD_ELEC_COMMERCIAL_PB_IS_ON, dv_PUSH_OVHD_ELEC_COMMERCIAL2_seq2
 cmds["fxpc/cockpit/PUSH_OVHD_ELEC_COMMERCIAL2"](0, 0); cmds["fxpc/cockpit/PUSH_OVHD_ELEC_COMMERCIAL2"](2, 0.1)

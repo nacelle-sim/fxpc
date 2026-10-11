@@ -49,7 +49,7 @@ class Batch:
     anims: list = field(default_factory=list)   # outermost first
     light: str | None = None                    # dataref for ATTR_light_level 0 1
     hidden: bool = False                        # ATTR_draw_disable
-    manip: tuple | None = None                  # (cursor, command, tooltip)
+    manip: tuple | None = None                  # (directive, cursor, command(s)…, tooltip)
     screen: bool = False                        # a display screen: explicit cockpit-device state
     device: tuple | None = None                 # (device id, bus mask, rheostat, auto adjust)
 
@@ -171,8 +171,7 @@ class Obj8:
                 out.append(f"ATTR_light_level\t0\t1\t{light}" if light else "ATTR_light_level_reset")
             if b.manip != manip:
                 manip = b.manip
-                out.append(f"ATTR_manip_command\t{manip[0]}\t{manip[1]}\t{manip[2]}" if manip
-                           else "ATTR_manip_none")
+                out.append("\t".join(manip) if manip else "ATTR_manip_none")
             if b.screen:
                 # Every screen states its device binding: ATTR_cockpit_device is sticky until
                 # ATTR_no_cockpit (Laminar's Alia-250 Cockpit_screens.obj:8381-8395 [measured]), and
