@@ -1,0 +1,30 @@
+# Displays and lamps check (Yosh, 2026-10-11). OBJ frame: x right, y up, z aft; eye = acf/_pe_xyz.
+cmd sim/view/3d_cockpit_cmnd_look
+localtime 13
+wait 20
+origin -0.524 2.395 -0.810
+look -0.30 1.95 -1.60
+shot capt_mip_cold
+look -0.10 2.62 -1.05
+shot ovhd_cold
+dref fxpc/lvar/A32NX_OVHD_ELEC_BAT_1_PB_IS_AUTO 1
+dref fxpc/lvar/A32NX_OVHD_ELEC_BAT_2_PB_IS_AUTO 1
+dref fxpc/lvar/A32NX_OVHD_ELEC_BAT_ESS_PB_IS_AUTO 1
+dref fxpc/lvar/A32NX_OVHD_ELEC_BAT_APU_PB_IS_AUTO 1
+wait 3
+log fxpc/lvar/A32NX_ELEC_DC_ESS_BUS_IS_POWERED
+log fxpc/glue/lamps_lit
+log fxpc/derived/PUSH_OVHD_ELEC_GEN1/seq1
+shot ovhd_bat_day
+dref fxpc/lvar/A32NX_OVHD_INTLT_ANN 0
+wait 3
+log fxpc/glue/lamps_lit
+shot ovhd_annt_day
+look -0.30 1.95 -1.60
+shot capt_mip_annt_day
+localtime 23
+wait 6
+shot capt_mip_annt_night
+look -0.10 2.62 -1.05
+shot ovhd_annt_night
+quit

@@ -147,6 +147,14 @@ def cmd_models(args, classes=None):
                            gate=gate, bindings=bindings, offset=offset)
         rec["seconds"] = round(time.time() - t0, 1)
         records.append(rec)
+        # Objects this part no longer writes (e.g. renamed by the glass split, 2026-10-11) would still be
+        # attached by assemble.py, which takes every .obj in the folder.
+        made = {o["file"] for o in rec.get("objects", [])}
+        for old in objects.glob(f"{part.name}_*.obj"):
+            if old.name not in made and not any(old.name.startswith(f"{q.name}_") and q.name != part.name
+                                                 and len(q.name) > len(part.name) for q in parts):
+                print(f"  removed stale {old.name}")
+                old.unlink()
 
     if any(not p.interior for p in sel):
         from .lights import build as build_lights
@@ -304,6 +312,11 @@ def cmd_check(args):
     return 0 if ok else 1
 
 
+def cmd_shot(args):
+    from .simshot import run
+    run(args.out, XPLANE, REPO / "xplane-sdk", args.folder, args.script, timeout=args.timeout)
+
+
 def cmd_build(args):
     m = cmd_ingest(args)
     classes = cmd_classify(args, m)
@@ -318,7 +331,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="fxpc", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("build", "ingest", "classify", "systems", "models", "preview", "assemble", "check", "variant"):
+    for name in ("build", "ingest", "classify", "systems", "models", "preview", "assemble", "check", "variant", "shot"):
         sp = sub.add_parser(name)
         sp.add_argument("--upstream", help="FBW aircraft checkout (default: $FBW_UPSTREAM or ./fbw-aircraft)")
         sp.add_argument("--out", default=str(REPO / "out"))
@@ -331,12 +344,16 @@ def main(argv=None):
             sp.add_argument("--only-nodes", help="apply behaviour rules to these NODE_IDs only (comma-separated)")
         if name == "build":
             sp.add_argument("--no-preview", action="store_true")
+        if name == "shot":
+            sp.add_argument("script", help="fxpc_shot script (tools/fxpc/shot/fxpc_shot.c lists the commands)")
+            sp.add_argument("--folder", default="FXPC_A380X", help="output aircraft folder to test")
+            sp.add_argument("--timeout", type=int, default=420)
         if name == "variant":
-            sp.add_argument("kind", choices=["nomat", "nrmkeep", "display", "dds"])
+            sp.add_argument("kind", choices=["nomat", "display", "dds"])
     args = ap.parse_args(argv)
     rc = {"build": cmd_build, "ingest": cmd_ingest, "classify": cmd_classify, "models": cmd_models,
             "preview": cmd_preview, "assemble": cmd_assemble, "check": cmd_check, "systems": cmd_systems,
-            "variant": cmd_variant}[args.cmd](args)
+            "variant": cmd_variant, "shot": cmd_shot}[args.cmd](args)
     return rc if isinstance(rc, int) else 0   # stage functions return their results, not exit codes
 
 

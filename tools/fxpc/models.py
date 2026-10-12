@@ -25,6 +25,7 @@ import numpy as np
 
 from .msfs_gltf import Reader
 from .obj8 import AnimHide, AnimRotate, AnimTrans, Batch, Obj8, TextureSet
+from .templates import PANEL_NITS
 from .textures import TexRef, convert, flat_palette
 
 AXES = np.array([-1.0, 1.0, -1.0], dtype=np.float32)
@@ -36,7 +37,10 @@ class Rules:
         self.skips = data.get("skip", [])
         self.overrides = data.get("override", [])
         tex = data.get("textures", {})
-        self.max_size = int(tex.get("max_size", 4096))
+        # one edge for every kind, or {ALB = ..., NRM = ..., MAT = ..., LIT = ...}
+        ms = tex.get("max_size", 4096)
+        self.max_size = {k: int(ms.get(k, 4096) if isinstance(ms, dict) else ms) for k in ("ALB", "NRM", "MAT", "LIT")}
+        self.texel_budget = float(tex.get("texel_budget", 0))
         self.normal_green = tex.get("normal_green", "keep")
         lods = data.get("lods", {})
         self.lod_mode = lods.get("convert", "all")
@@ -105,8 +109,10 @@ class MaterialPlan:
 
     def __init__(self, g, idx, find, overrides=()):
         m = g["materials"][idx] if idx >= 0 else {}
+        self.override = None            # (pattern, glTF alphaMode before it): gate `overrides`
         for ov in overrides:
             if fnmatch.fnmatchcase(m.get("name", ""), ov["material"]):
+                self.override = (ov["material"], m.get("alphaMode", "OPAQUE"), ov.get("blend", "opaque"))
                 m = {"name": m.get("name"), "alphaMode": {"opaque": "OPAQUE", "mask": "MASK",
                                                           "blend": "BLEND"}[ov.get("blend", "opaque")],
                      "pbrMetallicRoughness": {"baseColorFactor": list(ov["color"])}}
@@ -147,7 +153,8 @@ class MaterialPlan:
             if n_src:
                 self.textures["NRM"] = TexRef(n_src, "NRM")
             if c_src:
-                self.textures["MAT"] = TexRef(c_src, "MAT")
+                mr = (round(float(pbr.get("metallicFactor", 1.0)), 2), round(float(pbr.get("roughnessFactor", 1.0)), 2))
+                self.textures["MAT"] = TexRef(c_src, "MAT", metal_rough=mr)
             if e_src:
                 f = tuple(round(min(1.0, x), 3) for x in efac) if any(efac) else (1.0, 1.0, 1.0)
                 self.textures["LIT"] = TexRef(e_src, "LIT", factor=f)
@@ -182,17 +189,53 @@ def _quat_matrix(q):
                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
-def _axis_angle(R):
-    ang = math.acos(max(-1.0, min(1.0, (np.trace(R) - 1) / 2)))
-    if ang < 1e-9:
-        return np.array([0.0, 0.0, 1.0]), 0.0
-    ax = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
-    n = np.linalg.norm(ax)
-    if n < 1e-9:     # 180°: axis from the symmetric part
-        w, v = np.linalg.eigh((R + np.eye(3)) / 2)
-        ax = v[:, np.argmax(w)]
-        n = np.linalg.norm(ax)
-    return ax / n, math.degrees(ang)
+def _quat_mul(a, b):
+    """Hamilton product of glTF quaternions (x, y, z, w)."""
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return np.array([aw * bx + ax * bw + ay * bz - az * by,
+                     aw * by - ax * bz + ay * bw + az * bx,
+                     aw * bz + ax * by - ay * bx + az * bw,
+                     aw * bw - ax * bx - ay * by - az * bz])
+
+
+def rotation_keys(rest_q, key_qs, Pr):
+    """Rotation of each key relative to the rest pose as one world axis and a signed angle per key.
+
+    Works on quaternions, not matrices: a matrix's axis comes from its antisymmetric part, which is
+    noise at 180° (sim run 5: KNOB_EFIS_SD's 180° key gave an axis at right angles to its shaft, so
+    the knob tipped over). The reference axis is that of the key turned furthest from rest. Angles are
+    unwrapped in time order so consecutive keys differ by at most 180°: glTF's slerp takes the short
+    path between consecutive quaternions [sourced: glTF 2.0.1 Appendix C.4]; acos folded every key into
+    0-180° (158 of 2,171 rotation tables jumped). Returns (axis, [angle in degrees], worst off-axis
+    angle in degrees); axis None when nothing turns."""
+    rest_inv = np.array([-rest_q[0], -rest_q[1], -rest_q[2], rest_q[3]]) / np.dot(rest_q, rest_q)
+    deltas = [_quat_mul(q / np.linalg.norm(q), rest_inv) for q in key_qs]      # = Rq · Rr^T
+    vec = [d[:3] for d in deltas]
+    ref = max(range(len(deltas)), key=lambda i: np.linalg.norm(vec[i]))
+    n = np.linalg.norm(vec[ref])
+    if n < 1e-6:
+        return None, [0.0] * len(deltas), 0.0
+    a = vec[ref] / n
+    angles, off = [], 0.0
+    for d, v in zip(deltas, vec):
+        along = float(np.dot(v, a))
+        across = float(np.linalg.norm(v - along * a))
+        off = max(off, math.degrees(2 * math.asin(min(1.0, across))))
+        ang = math.degrees(2 * math.atan2(along, d[3]))
+        if angles:
+            while ang - angles[-1] > 180.0:
+                ang -= 360.0
+            while ang - angles[-1] < -180.0:
+                ang += 360.0
+        elif ang > 180.0:
+            ang -= 360.0
+        elif ang <= -180.0:
+            ang += 360.0
+        angles.append(ang)
+    # The delta is in the parent frame; an axial vector maps with det(Pr) when Pr mirrors.
+    axis = np.linalg.det(Pr) * (Pr @ a)
+    return axis / np.linalg.norm(axis), angles, off
 
 
 def anim_ops(reader, scene, binding, notes, offset=np.zeros(3)):
@@ -223,25 +266,17 @@ def anim_ops(reader, scene, binding, notes, offset=np.zeros(3)):
                 ops.append(AnimTrans(binding.dataref, keys))
         if "rotation" in paths:
             times, vals, _ = paths["rotation"]
-            Rr = _quat_matrix(node.get("rotation", [0.0, 0.0, 0.0, 1.0]))
             U, _, Vt = np.linalg.svd(P3)
             Pr = U @ Vt                                    # parent rotation without scale
-            rel = []
-            for t, q in zip(times, vals):
-                Rw = Pr @ (_quat_matrix(q / np.linalg.norm(q)) @ Rr.T) @ Pr.T
-                ax, ang = _axis_angle(Rw)
-                rel.append((val(float(t)), ax * AXES, ang))
-            ref = max(rel, key=lambda r: r[2])
-            if ref[2] > 1e-4:
-                keys = []
-                for v, ax, ang in rel:
-                    d = float(np.dot(ax, ref[1]))
-                    if ang > 1e-3 and abs(d) < math.cos(math.radians(5)):
-                        notes.append(f"{binding.anim}: node {node.get('name')} rotates about more than one axis; "
-                                     "keys projected onto the main axis")
-                    keys.append((v, ang * (1 if d >= 0 else -1)))
+            axis, angles, off = rotation_keys(np.array(node.get("rotation", [0.0, 0.0, 0.0, 1.0]), float),
+                                              vals, Pr)
+            if axis is not None and max(abs(a) for a in angles) > 1e-4:
+                if off > 5.0:
+                    notes.append(f"{binding.anim}: node {node.get('name')} rotates about more than one axis "
+                                 f"(up to {off:.0f}° off the main axis); keys projected onto the main axis")
+                keys = [(val(float(t)), ang) for t, ang in zip(times, angles)]
                 pivot = tuple(scene.world[ni][:3, 3] * AXES + offset)
-                ops.append(AnimRotate(binding.dataref, tuple(ref[1]), pivot, keys))
+                ops.append(AnimRotate(binding.dataref, tuple(axis * AXES), pivot, keys))
         if "scale" in paths:
             sv = paths["scale"][1]
             if np.ptp(sv, axis=0).max() > 1e-4:
@@ -341,12 +376,12 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                 # bound to a cockpit device when the overlay names one, else drawn switched off.
                 pos = prim.positions * AXES + offset
                 tri = prim.indices.reshape(-1, 3)
-                if not prim.mirrored:
-                    tri = tri[:, ::-1]
+                if prim.mirrored:
+                    tri = tri[:, ::-1]          # see the winding note below
                 uv = prim.uvs.copy()
                 uv[:, 1] = 1.0 - uv[:, 1]
                 dev = sc.get("device")
-                device = (dev, sc.get("bus", 0), sc.get("rheostat", -1), sc.get("auto_adjust", 1)) if dev else None
+                device = (dev, sc.get("bus", 0), sc.get("rheostat", 0), sc.get("auto_adjust", 1)) if dev else None
                 screen_batches.append(Batch(f"{prim.node_name} [{mat.get('name')}]", pos, prim.normals * AXES, uv,
                                             tri.reshape(-1).astype(np.int64), anims=[op for a in _chain(parent, prim.node)
                                                                                      for op in ops_by_node.get(a, [])],
@@ -368,8 +403,15 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
             pos = prim.positions * AXES + offset       # placement baked in (placement.py)
             nrm = prim.normals * AXES
             tri = prim.indices.reshape(-1, 3)
-            if not prim.mirrored:
-                tri = tri[:, ::-1]          # glTF CCW -> OBJ8 CW
+            # Winding: FBW's MSFS glTF already has X-Plane's front faces. Measured 2026-10-11: in
+            # A380_COCKPIT_LOD00.gltf, (v1-v0)x(v2-v0) points against the vertex normal for 479,657 of
+            # 479,814 triangles, as in every Laminar object (A330 FMS, annunciators, int1, int3,
+            # fuselage, wings; C172 fuselage: 100%). The glTF spec says CCW fronts; MSFS's exporter does
+            # not follow it. Reversing every triangle (runs 3-8) turned all one-sided surfaces inside
+            # out: screens, pushbutton faces and decals were culled from the front (sim shots
+            # 2026-10-11). Only a mirrored world matrix (negative determinant) flips the winding.
+            if prim.mirrored:
+                tri = tri[:, ::-1]
             if plan.flat:
                 if (li, prim.material) not in flat_index:
                     flat_index[(li, prim.material)] = len(flat_colors)
@@ -383,14 +425,22 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                 blend = "opaque"
             light = lights.get(prim.node)
             if light is None and "LIT" in plan.textures:
-                light = rules.default_light_interior if part.interior else rules.default_light_exterior
+                # backlit panel textures: Laminar's panel backlight brightness (templates.PANEL_NITS)
+                light = ((rules.default_light_interior, PANEL_NITS) if part.interior and rules.default_light_interior
+                         else (rules.default_light_exterior, None) if rules.default_light_exterior else None)
             b = Batch(f"{prim.node_name} [{plan.name}]", pos, nrm, uv, tri.reshape(-1).astype(np.int64),
                       blend, plan.cutoff, plan.decal, plan.two_sided, plan.order, li, anims, light)
             b.flat_slot = flat_index.get((li, prim.material))
-            groups[plan.key()].append(b)
+            # Translucent geometry goes to its own object, attached as glass (assemble.py): "only objects
+            # tagged as glass will be drawn as properly translucent" (Plane Maker Manual.html:3330
+            # [sourced]). Runs 4-8 drew it inside opaque objects, and the PFD/ND showed the ground.
+            kind = (("DECAL",) if plan.decal else ("GLASS",)) if blend == "blend" else ()
+            groups[plan.key() + kind].append(b)
             plans_by_key.setdefault(plan.key(), plan)
             if li == 0:
                 mrec = rec["materials"].setdefault(plan.name, {"triangles": 0, "notes": plan.notes})
+                if plan.override:
+                    mrec["override"] = list(plan.override)
                 mrec["triangles"] += ntri
                 if prim.node in lights:
                     rec["bindings"]["lights"] += 1
@@ -425,7 +475,9 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
             b.lod = remap[b.lod]
         if not batches:
             continue
-        if key == ("FLAT",):
+        kind = key[-1] if key[-1] in ("GLASS", "DECAL") else None
+        tkey = key[:-1] if kind else key
+        if tkey == ("FLAT",):
             atlas = f"{part.name}_FLAT_ALB.png"
             slots = flat_palette(flat_colors, out_objects / atlas, alpha=any(c[3] < 0.999 for c in flat_colors))
             for b in batches:
@@ -433,25 +485,30 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
             tset = TextureSet(atlas)
             stem = f"{part.name}_FLAT"
         else:
-            alb, nrm_name, mat_name, lit_name = key
-            plan = plans_by_key[key]
+            alb, nrm_name, mat_name, lit_name = tkey
+            plan = plans_by_key[tkey]
             if textures:
                 for ref in plan.textures.values():
-                    convert(ref, out_objects, max_size=rules.max_size, normal_green=rules.normal_green,
+                    convert(ref, out_objects, max_size=rules.max_size[ref.kind], normal_green=rules.normal_green,
                             force=force)
             tset = TextureSet(alb, nrm_name, mat_name, lit_name)
             stem = f"{part.name}_{alb[:-len('_ALB.png')]}"
+        if kind:
+            stem += f"_{kind}"
         n = 2
         base_stem = stem
         while stem in used_stems:          # same albedo with another normal/material/LIT set
             stem, n = f"{base_stem}_{n}", n + 1
         used_stems.add(stem)
-        obj = Obj8(tset, batches, obj_lods, comment=(
+        # Laminar's glass objects carry BLEND_GLASS (translucent albedo, specular kept); its translucent
+        # decal sheets do not (Livery_decals, C90B_ext_decals, F4D_Ext_Decals) [measured].
+        obj = Obj8(tset, batches, obj_lods, globals=["BLEND_GLASS"] if kind == "GLASS" else [], comment=(
             f"FXPC conversion of FlyByWire A380X {part.name} ({', '.join(l.rel.rsplit('/', 1)[-1] for l in lods)}).\n"
             "Original 3D model (c) FlyByWire Simulations, CC BY-NC 4.0; modified (converted to OBJ8)."))
         stats = obj.write(out_objects / f"{stem}.obj")
         rec["objects"].append({"file": f"{stem}.obj", **stats, "textures": [t for t in
-                               (tset.albedo, tset.normal, tset.material, tset.lit) if t]})
+                               (tset.albedo, tset.normal, tset.material, tset.lit) if t],
+                               **({"role": kind.lower()} if kind else {})})
         rec["triangles_out"] += sum(len(b.indices) // 3 for b in batches if b.lod == 0)
         log(f"  {stem}.obj: {stats['triangles']:,} triangles in {len(obj_lods) or 1} LOD(s), {stats['batches']} batches")
     if screen_batches:

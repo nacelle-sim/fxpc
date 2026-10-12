@@ -52,9 +52,21 @@ local function value(name)
 	return XPLMGetDataf(d)   -- our status datarefs publish int and float, not double
 end
 
+local s_seen = {}
+local function report(which, handle, bus)
+	local bound = handle and XPLMIsAvionicsBound(handle)
+	local key = tostring(bound) .. " " .. tostring(bus)
+	if s_seen[which] ~= key then
+		s_seen[which] = key
+		log(string.format("%s bound=%s bus volts ratio=%s (-1 = not bound to this aircraft)", which,
+			tostring(bound), tostring(bus)))
+	end
+end
+
 -- PFD test pattern: orientation, colour, text and live data in one picture.
 local function pfd_draw(ref)
 	s_frames = s_frames + 1
+	if s_frames == 1 or s_frames % 600 == 0 then report("PFD (draw)", s_pfd, "n/a") end
 	local white = XPLMMakeColor(1, 1, 1, 1)
 	rect(XPLMMakeColor(0.02, 0.05, 0.15, 1), 0, 0, PW, PH)
 	-- grid every 128 px
@@ -95,8 +107,12 @@ local function pfd_draw(ref)
 			dcess == nil and "?" or (dcess > 0.5 and "POWERED" or "off")), J.xplm_JustCenter)
 end
 
--- Full brightness whatever the bus: the test is about drawing, not power.
-local function full_brightness(rheo, ambient, bus, ref) return 1.0 end
+-- Full brightness whatever the bus: the test is about drawing, not power. X-Plane passes the bus ratio
+-- in: 1.0 for a device on no bus, -1 if the device is not bound to the aircraft (XLua 2.0.0-b3
+-- include/XPLMDisplay.lua:267). Logged on the first call and on every change, with XPLMIsAvionicsBound,
+-- so Log.txt shows whether the screens object picked the device up (sim run 5: drew, never shown).
+local function pfd_brightness(rheo, ambient, bus, ref) report("PFD", s_pfd, bus); return 1.0 end
+local function efb_brightness(rheo, ambient, bus, ref) report("EFB", s_efb, bus); return 1.0 end
 
 function XPluginStart()
 	log("start, XLua " .. tostring(XLuaPluginVersion))
@@ -108,16 +124,19 @@ end
 function XPluginEnable()
 	s_pfd = XPLMCreateAvionicsEx({
 		screenWidth = PW, screenHeight = PH, bezelWidth = PW, bezelHeight = PH,
-		drawCallback = pfd_draw, brightnessCallback = full_brightness,
+		drawCallback = pfd_draw, brightnessCallback = pfd_brightness,
 		deviceID = "fxpc_test_pfd_capt", deviceName = "FXPC test: captain PFD (Panel Graphics)",
 		contentType = XPLMWindowContentType.xplm_WindowContentTypePanelGraphics,
 	})
 	log("Panel Graphics device fxpc_test_pfd_capt " .. (s_pfd and "created" or "NOT created"))
+	-- X-Plane remembers a device's popup state in Output/preferences/Miscellaneous.prf
+	-- (device_window_visible) [measured]; run 7 opened this one, so close it explicitly.
+	if s_pfd then XPLMSetAvionicsPopupVisible(s_pfd, false) end
 
 	local url = "file://" .. script_dir():gsub(" ", "%%20") .. "/web/index.html"
 	s_efb = XPLMCreateAvionicsEx({
 		screenWidth = EW, screenHeight = EH, bezelWidth = EW, bezelHeight = EH,
-		brightnessCallback = full_brightness,
+		brightnessCallback = efb_brightness,
 		deviceID = "fxpc_test_efb_capt", deviceName = "FXPC test: captain EFB (CEF)",
 		contentType = XPLMWindowContentType.xplm_WindowContentTypeBrowser,
 		browserLoadFinishedFunc = function(id, u, ref) log("EFB page loaded: " .. tostring(u)) end,

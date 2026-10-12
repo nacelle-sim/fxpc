@@ -1,0 +1,20 @@
+# DISPLAY variant (XLua 2 devices): captain PFD device (seen from the side, past the test quad),
+# floating test quad (A380_DEVTEST.obj), EFB.
+cmd sim/view/3d_cockpit_cmnd_look
+localtime 13
+wait 20
+origin -0.524 2.395 -0.810
+look -0.45 1.97 -1.60
+shot capt_pfd_quad
+eye -0.10 2.25 -1.05
+look -0.56 1.93 -1.67
+shot capt_pfd_side
+eye -0.60 2.35 -0.80
+look -0.95 2.07 -1.16
+shot capt_efb
+localtime 23
+wait 5
+eye -0.10 2.25 -1.05
+look -0.56 1.93 -1.67
+shot capt_pfd_side_night
+quit

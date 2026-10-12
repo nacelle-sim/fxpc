@@ -5,15 +5,22 @@ when all of them pass.
 
   obj8-lint      every OBJ8: header, POINT_COUNTS = VT/IDX records, indices in range, TRIS ranges in
                  range and multiples of 3, balanced ANIM blocks per LOD, ATTR_LOD rules (first command,
-                 starts at 0, consecutive, near < far), key tables ascending, finite numbers, directives
+                 starts at 0, consecutive, near < far), key tables ascending, rotation keys no more than
+                 180° apart (glTF's short path), finite numbers, directives
                  from the known vocabulary (OBJ8 spec + Laminar's shipped objects), textures exist
+  winding        every drawn object has X-Plane's front faces: (v1-v0)x(v2-v0) against the vertex normal,
+                 as on 100% of the triangles of every Laminar object measured; runs 3-8 had every
+                 triangle reversed, so one-sided screens, pushbutton faces and decals were never seen
+  overrides      no material override turns a translucent glTF material (BLEND) opaque: sim shots
+                 2026-10-11, "SCREEN_*" made the screens' backlight layer an opaque sheet over them
   systems        the FBW systems plugin is installed and well-formed (exports the XPlugin entry points,
                  imports nothing but XPLM, libc and the unwinder); every dataref its mapping reads exists;
                  every scenario in tools/fxpc/scenarios passes with FBW's Rust systems run natively by
                  the probe (e.g. M4: ground power -> EXT PWR -> DC buses powered)
   plugin-host    the real fxpc_systems.xpl, loaded by a stand-in XPLM host (tools/fxpc/xplm_host.c):
                  start, enable, every scenario replayed through its datarefs, disable, stop; no panic,
-                 every mapped dataref found, all datarefs and the flight loop unregistered at the end
+                 every mapped dataref found, all datarefs and the flight loop unregistered at the end;
+                 the Log.txt trace reports every L:var the scenario writes
   names          every dataref/command an object uses exists: sim/* in X-Plane's DataRefs.txt /
                  Commands.txt, fxpc/* created by the generated XLua script or published by the systems
                  plugin
@@ -37,6 +44,8 @@ when all of them pass.
                  systems in the M4 state, no exterior object other than the gear moves more than 0.5 m from
                  its glTF rest pose: catches an animation keyed the wrong way round
   lod-policy     no aircraft object has more than one ATTR_LOD (Laminar practice; sim run 3)
+  texture-budget the textures the objects reference total at most [textures] texel_budget texels
+                 (Laminar's A330: ~1.5 G; sim run 5 thrashed X-Plane's texture pager at 3.09 G)
   coverage       models report exists; LOD0 triangles out >= 99% of in for every part
   extensions     every glTF extension in the converted models is handled in code or acknowledged in
                  overlays/models.toml [extensions.acknowledged] with what is lost
@@ -51,7 +60,7 @@ import numpy as np
 
 KNOWN = {
     "I", "800", "OBJ", "A", "TEXTURE", "TEXTURE_LIT", "TEXTURE_NORMAL", "TEXTURE_MAP", "NORMAL_METALNESS",
-    "GLOBAL_specular", "GLOBAL_cockpit_lit", "POINT_COUNTS", "VT", "IDX", "IDX10", "TRIS",
+    "GLOBAL_specular", "GLOBAL_cockpit_lit", "BLEND_GLASS", "POINT_COUNTS", "VT", "IDX", "IDX10", "TRIS",
     "ATTR_LOD", "ATTR_blend", "ATTR_no_blend", "ATTR_cull", "ATTR_no_cull", "ATTR_poly_os",
     "ATTR_draw_disable", "ATTR_draw_enable", "ATTR_light_level", "ATTR_light_level_reset",
     "ATTR_manip_command", "ATTR_manip_command_knob", "ATTR_manip_command_switch_up_down",
@@ -75,6 +84,49 @@ def _png_size(path):
     return _SIZES[path]
 
 
+def winding_share(path):
+    """(share, reversed): the share of triangles whose winding normal (v1-v0)x(v2-v0) points against
+    the vertex normals (X-Plane's front faces: 100% of the triangles of Laminar's A330 and C172
+    objects, measured 2026-10-11), and the batches where most triangles point the other way (a
+    conversion error flips whole primitives; FBW's smoothed normals flip a few triangles inside one).
+    None for objects with nothing drawn (hidden click zones)."""
+    vt, idx, tris, hidden, name = [], [], [], False, ""
+    for ln in open(path, errors="replace"):
+        ln = ln.lstrip()                 # Laminar indents records inside ANIM blocks
+        if ln.startswith("VT\t") or ln.startswith("VT "):
+            vt.append(ln.split()[1:7])
+        elif ln.startswith("IDX10"):
+            idx += ln.split()[1:]
+        elif ln.startswith("IDX"):
+            idx.append(ln.split()[1])
+        elif ln.startswith("# "):
+            name = ln[2:].strip()
+        elif ln.startswith("ATTR_draw_disable"):
+            hidden = True
+        elif ln.startswith("ATTR_draw_enable"):
+            hidden = False
+        elif ln.startswith("TRIS") and not hidden:
+            a, n = ln.split()[1:3]
+            tris.append((int(a), int(n), name))
+    if not tris or not vt:
+        return None
+    v = np.array(vt, dtype=float)
+    ix = np.array(idx, dtype=np.int64)
+    p, nrm = v[:, :3], v[:, 3:6]
+    good = total = 0
+    reversed_ = []
+    for a, n, nm in tris:
+        t = ix[a:a + n].reshape(-1, 3)
+        w = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+        d = (w * nrm[t].sum(axis=1)).sum(axis=1)
+        d = d[np.abs(d) > 1e-12]
+        good += int((d < 0).sum())
+        total += len(d)
+        if len(d) >= 2 and (d > 0).mean() > 0.5:
+            reversed_.append(nm)
+    return (good / total if total else 1.0), reversed_
+
+
 def lint_obj8(path):
     errs = []
     lines = Path(path).read_text().splitlines()
@@ -85,7 +137,7 @@ def lint_obj8(path):
     anim_depth = 0
     lods = []
     first_cmd_seen = False
-    key_vals = []
+    key_vals, key_angles = [], []
     refs = {"datarefs": set(), "commands": set(), "textures": set(), "lights": set()}
     tris = []
     for no, ln in enumerate(lines, 1):
@@ -136,12 +188,18 @@ def lint_obj8(path):
                 anim_depth = 0
         elif k in ("ANIM_trans_begin", "ANIM_rotate_begin"):
             refs["datarefs"].add(t[-1])
-            key_vals = []
+            key_vals, key_angles = [], []
         elif k in ("ANIM_trans_key", "ANIM_rotate_key"):
             v = float(t[1])
             if key_vals and v < key_vals[-1]:
                 errs.append(f"{no}: key values not ascending")
             key_vals.append(v)
+            if k == "ANIM_rotate_key":
+                # glTF interpolates rotations along the short path, so a jump over 180° between
+                # neighbouring keys turns the part the wrong way round (sim run 5 knobs)
+                if key_angles and abs(float(t[2]) - key_angles[-1]) > 180.0 + 1e-3:
+                    errs.append(f"{no}: rotation keys jump {float(t[2]) - key_angles[-1]:+.0f}°")
+                key_angles.append(float(t[2]))
             if not all(math.isfinite(float(x)) for x in t[1:]):
                 errs.append(f"{no}: non-finite key")
         elif k == "ATTR_light_level":
@@ -390,6 +448,8 @@ function XPLMCreateAvionicsEx(t)
   devices[#devices + 1] = t; return t
 end
 function XPLMDestroyAvionics(h) end
+function XPLMIsAvionicsBound(h) assert(h); return false end
+function XPLMSetAvionicsPopupVisible(h, v) assert(h and v ~= nil) end
 function XPLMAvionicsSetURL(h, u) url = u end
 """
 
@@ -399,7 +459,10 @@ assert(XPluginEnable() == true)
 assert(#devices == 2, "devices created: " .. #devices)
 for _, d in ipairs(devices) do
   if d.drawCallback then for i = 1, 3 do d.drawCallback(nil) end end
-  if d.brightnessCallback then assert(d.brightnessCallback(0.5, 0.5, 1, nil) == 1.0) end
+  if d.brightnessCallback then
+    assert(d.brightnessCallback(0.5, 0.5, -1, nil) == 1.0)   -- not bound
+    assert(d.brightnessCallback(0.5, 0.5, 1, nil) == 1.0)    -- bound, no bus
+  end
   if d.browserLoadFinishedFunc then d.browserLoadFinishedFunc(d, "u", nil); d.browserLoadErrorFunc(d, "u", "e", nil) end
 end
 XPluginDisable(); XPluginStop()
@@ -545,6 +608,12 @@ print("FXPC_M2", a0, l0, a1, l1)
 """
 
 
+# The glue's self-report (fxpc/glue/*), read after the harness's frames (systems: running, Apron).
+GLUE_REPORT = r"""
+print("FXPC_GLUE\t" .. tostring(glue_flt_init) .. "\t" .. (type(glue_error) == "string" and glue_error or "-")
+      .. "\t" .. tostring(glue_lamps_lit))
+"""
+
 SCENARIOS = Path(__file__).resolve().parent / "scenarios"
 GLUE_STATE_SCENARIO = "m4_elec_ext_power"   # the systems' state the Lua checks run in
 
@@ -643,7 +712,13 @@ def check_plugin_host(out, xplane):
         text = r.stdout
         notfound = re.findall(r"dataref not found[^:]*: (\S+)", text)
         bad = [l for l in text.splitlines() if "FAIL" in l or "PANIC" in l or "panic" in l]
-        if r.returncode or "HOST_RESULT PASS" not in text or notfound:
+        # The in-sim trace ([trace] in systems.toml) must report the scenario's own cockpit writes:
+        # that is what Log.txt will show when Yosh clicks the same buttons.
+        wrote = {k for st in data["step"] for k, v in st.get("set", {}).items()}
+        traced = set(re.findall(r"trace t=[\d.]+ s: another plugin wrote (\S+)", text))
+        if conf.get("trace", {}).get("max_lines", 0) and ("trace on:" not in text or not wrote <= traced):
+            bad.append(f"trace missed writes: {sorted(wrote - traced)[:3]}")
+        if r.returncode or "HOST_RESULT PASS" not in text or notfound or bad:
             problems.append(f"{sc.stem}: {bad[:3] or notfound[:3] or text.strip()[-200:]}")
         else:
             passed.append(sc.stem)
@@ -697,13 +772,58 @@ def run(out, xplane, log=print):
            f"{len(objects)} objects, {len(errors)} with errors"
            + ("; first: " + f"{next(iter(errors))}: {errors[next(iter(errors))][:3]}" if errors else ""))
 
+    # winding (sim shots 2026-10-11: every triangle was reversed since run 3)
+    bad, low = [], 1.0
+    for o in objects:
+        w = winding_share(o)
+        if w is None:
+            continue
+        low = min(low, w[0])
+        bad += [f"{o.name}: {nm}" for nm in w[1]]
+    result("winding", bool(objects) and not bad,
+           f"{len(objects)} objects; no batch with most triangles reversed; lowest object share of "
+           f"front faces {low:.0%} (FBW's smoothed normals)" if not bad else
+           f"{len(bad)} batches mostly reversed: {bad[:4]}")
+
+    # overrides
+    rep_o = Path(out) / "reports/models.json"
+    forced = sorted({f"{name} (by {m['override'][0]})" for r in (json.loads(rep_o.read_text()) if rep_o.exists() else [])
+                     for name, m in r.get("materials", {}).items()
+                     if m.get("override") and m["override"][1] == "BLEND" and m["override"][2] == "opaque"})
+    n_ov = sum(1 for r in (json.loads(rep_o.read_text()) if rep_o.exists() else [])
+               for m in r.get("materials", {}).values() if m.get("override"))
+    result("overrides", rep_o.exists() and not forced,
+           f"{n_ov} overridden materials, none translucent in glTF made opaque" if not forced else
+           f"translucent glTF materials made opaque: {forced[:4]}")
+
     # glue-lua
     script = root / "plugins/xlua/scripts/fxpc/fxpc.lua"
     glue_drefs, glue_cmds, glue_found, glue_simfound, glue_xpcmds = set(), set(), set(), set(), set()
     if script.exists():
-        rc, so, se = run_glue(script, M2, sys_values)
+        rc, so, se = run_glue(script, M2 + GLUE_REPORT, sys_values)
         ok_line = [l for l in so.splitlines() if l.startswith("FXPC_OK")]
         bad = [l.split()[1] for l in so.splitlines() if l.startswith("FXPC_BAD")]
+        # XLua runs a script in a namespace whose parent is the master _G (init.lua create_namespace):
+        # writes through _G miss the script's dataref properties (sim run 6), and the stub cannot see it.
+        code = re.sub(r"--[^\n]*", "", re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', script.read_text()))
+        if re.search(r"\b_G\b", code):
+            bad.append("uses _G (XLua namespace: writes there miss the script's datarefs)")
+        # XLua turns a global table into a namespace proxy that pairs/ipairs/# cannot walk (run 7).
+        gtabs = set(re.findall(r"^([A-Za-z_]\w*) = \{", code, re.M))
+        walked = sorted(t for t in gtabs if re.search(rf"(?:\bi?pairs\(\s*{t}\s*\)|#{t}\b)", code))
+        if walked:
+            bad.append(f"walks global tables {walked} (XLua namespace proxies them; make them local)")
+        rep = [l.split("\t") for l in so.splitlines() if l.startswith("FXPC_GLUE")]
+        if rep:
+            flt, err, lamps = rep[0][1:4]
+            if flt != "2":
+                bad.append(f"flight-file values not applied (flt_init {flt})")
+            if err != "-":
+                bad.append(f"Lua error caught in after_physics: {err[:120]}")
+            if not float(lamps or 0) > 0:
+                bad.append("no lamp lit in the M4 state (lamps_lit 0)")
+        else:
+            bad.append("no glue self-report")
         glue_drefs = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_DREF")}
         glue_cmds = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_CMD")}
         glue_found = {l.split(None, 1)[1] for l in so.splitlines() if l.startswith("FXPC_FOUND")}
@@ -712,7 +832,8 @@ def run(out, xplane, log=print):
         ok = rc == 0 and ok_line and not bad
         result("glue-lua", ok, (f"{ok_line[0].split()[1]} datarefs, {ok_line[0].split()[2]} commands ran"
                                 if ok_line else "did not finish") + (f"; error: {se.strip()[:200]}" if rc else "")
-               + (f"; non-finite: {bad[:5]}" if bad else ""))
+               + (f"; flight-file values applied, {rep[0][3]} lamps lit in the M4 state" if rep and not bad else "")
+               + (f"; problems: {bad[:5]}" if bad else ""))
         m2 = [l.split()[1:] for l in so.splitlines() if l.startswith("FXPC_M2")]
         if m2:
             a0, l0, a1, l1 = map(float, m2[0])
@@ -776,6 +897,30 @@ def run(out, xplane, log=print):
     multi = [o.name for o in objects if o.read_text(errors="replace").count("\nATTR_LOD") > 1]
     result("lod-policy", not multi, f"{len(multi)} objects with several LODs" + (f": {multi[:3]}" if multi else ""))
 
+    # texture-budget (sim run 5: 3.09 G loaded texels; X-Plane scaled all textures 2-4x and reloaded them
+    # every ~10 s). Counts each texture an object references once, at its top level.
+    import tomllib
+    budget = float(tomllib.loads((Path(__file__).resolve().parents[2] / "overlays/models.toml").read_text())
+                   .get("textures", {}).get("texel_budget", 0))
+    names = {ln.split()[-1] for o in objects for ln in o.read_text(errors="replace").splitlines()
+             if ln.startswith("TEXTURE")}
+    texels, biggest = 0, []
+    for n in names:
+        tp = objects[0].parent / n if objects else Path(n)
+        if not tp.exists():
+            continue                     # obj8-lint reports missing textures
+        if tp.suffix.lower() == ".dds":
+            head = tp.read_bytes()[:20]
+            w, h = int.from_bytes(head[16:20], "little"), int.from_bytes(head[12:16], "little")
+        else:
+            w, h = _png_size(tp)
+        texels += w * h
+        biggest.append((w * h, n))
+    biggest.sort(reverse=True)
+    result("texture-budget", not budget or texels <= budget,
+           f"{len(names)} textures, {texels / 1e9:.2f} G texels loaded (budget {budget / 1e9:.2f} G, Laminar A330 ~1.5 G)"
+           + ("" if not budget or texels <= budget else f"; largest {[b[1] for b in biggest[:3]]}"))
+
     # names
     strip = lambda d: re.sub(r"\[\d+\]$", "", d)
     missing_d = sorted(d for d in all_refs["datarefs"]
@@ -788,6 +933,9 @@ def run(out, xplane, log=print):
     lt = Path(xplane) / "Resources/bitmaps/world/lites/lights.txt"
     xp_lights = set(re.findall(r"^\s*LIGHT_PARAM_DEF\s+(\S+)", lt.read_text(errors="replace"), re.M)) if lt.exists() else set()
     missing_c += sorted(f"light:{n}" for n in all_refs["lights"] if n not in xp_lights)
+    # A created name with spaces or parentheses is RPN that leaked into a name (sim run 5:
+    # "fxpc/lvar/A380X_RMP_1_HF_CALL_1 (L:A32NX_OVHD_INTLT_ANN", a template suffix dropped).
+    missing_d += [f"(malformed) {d}" for d in sorted(glue_drefs) if re.search(r"[\s()]", d)]
     result("names", not missing_d and not missing_c and bool(xp_d),
            f"{len(all_refs['datarefs'])} datarefs, {len(all_refs['commands'])} commands, "
            f"{len(all_refs['lights'])} light types used"
@@ -816,11 +964,30 @@ def run(out, xplane, log=print):
         airbus_panel = bool(re.search(r"rad_DCDU|MCDU", panel))
         fmgs = airbus_panel or (bool(logic) and logic.group(1) == "12")
         mcdu = any("ATTR_cockpit_device\tMCDU" in o.read_text(errors="replace") for o in objects) if fmgs else True
-        result("assembly", not missing and not no_afl and mcdu,
+        # Draw order (sim run 7): translucent glass drawn before the screens hid them, so every object
+        # with glTF BLEND geometry (models.json "translucent") must come after every other object.
+        order = [Path(f).name for _, f in sorted((int(i), f) for i, f in
+                 re.findall(r"^P _obja/(\d+)/_v10_att_file_stl (\S+)$", text, re.M))]
+        rep_j = Path(out) / "reports/models.json"
+        transl = {o["file"] for r in json.loads(rep_j.read_text()) for o in r.get("objects", [])
+                  if o.get("translucent")} if rep_j.exists() else set()
+        first_t = next((i for i, f in enumerate(order) if f in transl), len(order))
+        late_opaque = [f for f in order[first_t:] if f not in transl]
+        # Glass (runs 4-8: the PFD/ND showed the ground through the panel): "only objects tagged as
+        # glass will be drawn as properly translucent" (Plane Maker Manual.html:3330 [sourced]); the
+        # glass lighting mode is bit 1 of _obj_flags on every glass object Laminar ships [measured].
+        flags = {Path(f).name: int(v) for i, v in re.findall(r"^P _obja/(\d+)/_obj_flags (\S+)$", text, re.M)
+                 for j, f in re.findall(r"^P _obja/(\d+)/_v10_att_file_stl (\S+)$", text, re.M) if i == j}
+        not_glass = sorted(f for f in transl if not flags.get(f, 0) & 2)
+        result("assembly", not missing and not no_afl and mcdu and not late_opaque and not not_glass,
                f"{acfs[0].name} attaches {len(attached)} objects, {len(afls)} airfoils resolve"
                + (f"; not attached: {missing[:5]}" if missing else "")
                + (f"; missing airfoils: {no_afl}" if no_afl else "")
-               + ("; Airbus FMGS logic without an MCDU device (X-Plane will refuse to load)" if not mcdu else ""))
+               + ("; Airbus FMGS logic without an MCDU device (X-Plane will refuse to load)" if not mcdu else "")
+               + (f"; {len(transl)} translucent objects drawn last" if not late_opaque else
+                  f"; drawn after translucent objects: {late_opaque[:3]}")
+               + (f"; translucent but not attached as glass: {not_glass[:3]} ({len(not_glass)})" if not_glass
+                  else "; all attached as glass"))
 
     # extensions
     rep = Path(out) / "reports/models.json"

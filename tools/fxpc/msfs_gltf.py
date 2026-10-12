@@ -37,7 +37,7 @@ class Primitive:
     positions: np.ndarray      # (n, 3) float32, world space (glTF axes)
     normals: np.ndarray        # (n, 3) float32, world space, unit
     uvs: np.ndarray            # (n, 2) float32, glTF convention (v down)
-    indices: np.ndarray        # (m*3,) uint32, counter-clockwise front faces (glTF)
+    indices: np.ndarray        # (m*3,) uint32; MSFS fronts are clockwise, unlike the glTF spec [measured]
     mirrored: bool = False     # world matrix has negative determinant: winding is flipped
 
 

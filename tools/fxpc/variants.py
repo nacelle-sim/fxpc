@@ -4,7 +4,6 @@ Each variant is a sibling folder of out/FXPC_A380X with everything hard-linked e
 and its own .acf name, so Yosh can load them one after another in the same X-Plane session:
 
   nomat    no normal or material maps (albedo, LIT and geometry only): isolates the material maps
-  nrmkeep  normal maps with the green channel NOT flipped (the pre-run-4 convention)
   dds      M1 proving test "Texture tools" (docs/60 §4): the fuselage albedos FUSE1 and FUSE2 (BC3 in
            FBW's KTX2, no FXPC processing) rewrapped losslessly into DXT5 DDS: FUSE1 in KTX2 row order,
            FUSE2 flipped vertically block by block. Whichever section looks right settles X-Plane's
@@ -14,7 +13,8 @@ and its own .acf name, so Yosh can load them one after another in the same X-Pla
            displays/proving/fxpc_display_test, which draws a Panel Graphics test pattern on the captain
            PFD and a CEF page on the captain EFB (both screens bound in A380_COCKPIT_SCREENS.obj)
 
-Used for the open run-4 questions (see-through engine cowls, mirror-like cockpit reflections).
+The run-4 question (see-through cowls, mirror-like reflections) was settled by run 5's A/B: the
+normal-map green flip was wrong, so the nrmkeep variant became the main build and was retired.
 """
 import os
 import re
@@ -22,16 +22,18 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
-KINDS = {"nomat": "no material maps", "nrmkeep": "normal green not flipped",
+KINDS = {"nomat": "no material maps",
          "display": "Panel Graphics + CEF screen test", "dds": "DDS rewrap test (FUSE1 as is, FUSE2 flipped)"}
 
 REPO = Path(__file__).resolve().parents[2]
 XLUA2 = REPO / "toolchain/xlua-2.0.0-b3/unpacked/xlua2/xlua2"     # Laminar XLua 2.0.0-b3 (MIT/X11)
 DISPLAY_TEST = REPO / "displays/proving/fxpc_display_test"
-# screen node -> (device id, bus mask, rheostat, auto adjust); the script creates the devices
-TEST_DEVICES = {"SCREEN_DU_PFDL": ("fxpc_test_pfd_capt", 0, -1, 1), "SCREEN_EFB": ("fxpc_test_efb_capt", 0, -1, 1)}
+# screen node -> (device id, bus mask, rheostat, auto adjust); the script creates the devices. Bus 0 =
+# no bus, so the device always counts as powered ("1.0 if the author assigned the device to no bus at
+# all", XLua 2.0.0-b3 include/XPLMDisplay.lua:267); FBW's electrical model, not X-Plane's, will power the
+# real screens. Rheostat: zero-based instrument brightness index [sourced: OBJ8 spec]; run 5 used -1.
+TEST_DEVICES = {"SCREEN_DU_PFDL": ("fxpc_test_pfd_capt", 0, 0, 1), "SCREEN_EFB": ("fxpc_test_efb_capt", 0, 0, 1)}
 
 
 def _bc3_flip(blocks, w, h):
@@ -108,19 +110,13 @@ def build(out, kind, log=print):
     _link_tree(src, dst)
     objects = dst / "objects"
     if kind == "nomat":
-        drop = re.compile(r"^(TEXTURE_MAP normal|TEXTURE_MAP material_gloss|NORMAL_METALNESS|TEXTURE_NORMAL)\b")
+        drop = re.compile(r"^(TEXTURE_MAP normal|TEXTURE_MAP material_gloss|NORMAL_METALNESS|TEXTURE_NORMAL|GLOBAL_specular)\b")
         for o in objects.glob("*.obj"):
             text = o.read_text().splitlines(keepends=True)
             new = [ln for ln in text if not drop.match(ln)]
             if len(new) != len(text):
                 o.unlink()                      # break the hard link before writing
                 o.write_text("".join(new))
-    elif kind == "nrmkeep":
-        for p in objects.glob("*_NRM.png"):
-            a = np.asarray(Image.open(p)).copy()
-            a[..., 1] = 255 - a[..., 1]
-            p.unlink()
-            Image.fromarray(a).save(p, compress_level=1)
     elif kind == "dds":
         import glob
         from .upstream import Upstream

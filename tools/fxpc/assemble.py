@@ -13,7 +13,12 @@ Base aircraft, in order of preference:
      model, weights and systems are the A330's. Written to out/ only; never committed or shared
      (Laminar's file).
 Object flags copy the A330's measured roles: exterior 24, cockpit visual 13, click object 2053 (the
-A330's only clickable cockpit object) [inferred meaning; measured values].
+A330's only clickable cockpit object) [inferred meaning; measured values]. Translucent objects
+(models.py `_GLASS`/`_DECAL`) get the glass lighting mode: "only objects tagged as glass will be drawn
+as properly translucent" (Plane Maker Manual.html:3330 [sourced]). Its bits, from all 767 objects of
+Laminar's aircraft [measured]: every glass object has bit 1 (2), interior ones also bit 0 (1); the
+A330's cockpit and display glass is 8195, its exterior glass 8194; its decal sheets use 2-6 without
+BLEND_GLASS. Bit 13 (8192) is on 62 glass objects; its meaning is not documented [unverified].
 """
 import json
 import re
@@ -23,7 +28,8 @@ from pathlib import Path
 import numpy as np
 
 FT = 0.3048
-FLAGS = {"exterior": 24, "cockpit": 13, "click": 2053}
+FLAGS = {"exterior": 24, "cockpit": 13, "click": 2053,
+         "cockpit-glass": 8195, "exterior-glass": 8194, "cockpit-decal": 3, "exterior-decal": 2}
 
 
 def _vt_extent(obj, pred=None):
@@ -36,15 +42,25 @@ def _vt_extent(obj, pred=None):
     return a
 
 
-def _role(name, interior_parts):
+def _role(name, interior_parts, kinds=None):
     if name.endswith("_CLICK.obj"):
         return "click"
-    return "cockpit" if any(name.startswith(p + "_") for p in interior_parts) else "exterior"
+    where = "cockpit" if any(name.startswith(p + "_") for p in interior_parts) else "exterior"
+    kind = (kinds or {}).get(name)
+    return f"{where}-{kind}" if kind in ("glass", "decal") else where
 
 
 def assemble(out, xplane, interior_parts, eye_xp_m, overlays, log=print):
     root = Path(out) / "FXPC_A380X"
-    objects = sorted((root / "objects").glob("*.obj"))
+    # Draw order: objects with glTF BLEND geometry come last, as Laminar lists its glass, and they are
+    # attached as glass (FLAGS). The run-7 reason given here ("glass drawn first hid the screens") was
+    # wrong: the PFD/ND showed the ground because every triangle was reversed (models.py winding note;
+    # Claude's sim shots 2026-10-11).
+    rep = Path(out) / "reports/models.json"
+    objs = [o for r in json.loads(rep.read_text()) for o in r.get("objects", [])] if rep.exists() else []
+    translucent = {o["file"] for o in objs if o.get("translucent")}
+    kinds = {o["file"]: o["role"] for o in objs if o.get("role") in ("glass", "decal")}
+    objects = sorted((root / "objects").glob("*.obj"), key=lambda o: (o.name in translucent, o.name))
     base = Path(overlays) / "base.acf"
     shell = False
     if not base.exists():
@@ -61,7 +77,7 @@ def assemble(out, xplane, interior_parts, eye_xp_m, overlays, log=print):
     keep = [ln for ln in lines if not ln.startswith("P _obja/")]
     entries = []
     for i, o in enumerate(objects):
-        role = _role(o.name, interior_parts)
+        role = _role(o.name, interior_parts, kinds)
         fields = {"_obj_flags": FLAGS[role], "_v10_att_body": -1, "_v10_att_file_stl": o.name,
                   "_v10_att_gear": -1, "_v10_att_phi_ref": "0.000000000", "_v10_att_psi_ref": "0.000000000",
                   "_v10_att_the_ref": "0.000000000", "_v10_att_wing": -1,

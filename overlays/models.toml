@@ -9,10 +9,19 @@
 parts = ["A380_FUSELAGE", "A380_WINGS", "A380_GEAR_*", "A380_COCKPIT"]
 
 [textures]
-max_size = 4096          # largest texture edge written; bigger sources use a smaller mip
-# FBW normal maps are DirectX convention (ASOBO_normal_map_convention, measured). Whether X-Plane wants
-# the green channel flipped is [unverified]; "keep" until the in-sim test (docs/60 §4) settles it.
-normal_green = "flip"     # sim run 3: "keep" gave warped, chrome-like reflections; OBJ8 t is flipped vs glTF v [inferred]
+# Largest texture edge written (one value, or per kind: {ALB = 4096, NRM = 2048, ...}); bigger sources
+# use a smaller mip. Sim run 5: X-Plane had ~1.6-2.7 GB for textures on Yosh's 8 GB card and our 3.09 G
+# loaded texels made it scale every texture down 2-4x and reload them every ~10 s ("Target scale moved
+# to 2/4", Log.txt) [measured]. Laminar's A330 loads ~1.5 G texels (102 DDS, 1.04 G; large PNGs 0.48 G)
+# [measured]. 2048 everywhere: 1.23 G texels, no blurrier than run 5 showed and without the reloads.
+max_size = 2048
+# The gate (texture-budget) fails above this many loaded texels: Laminar's A330 [measured].
+texel_budget = 1.55e9
+# FBW normal maps are DirectX convention (ASOBO_normal_map_convention, measured). Sim run 5 (A/B in one
+# session, 2026-10-11): "flip" looked mangled (see-through cowls, mirror-like walls) and the nrmkeep
+# variant ("keep") looked right [Yosh, observed]. Run 3's opposite reading came with that run's other
+# bugs (shared buffers, LOD slab, occluder, unclamped normals), so it did not isolate the green channel.
+normal_green = "keep"
 
 [lods]
 convert = "first"        # "all" | "first". Laminar: 476 of 486 aircraft objects have no ATTR_LOD and no
@@ -118,7 +127,9 @@ reason = "MSFS collision proxy (ASOBO_tags Collision, no visual role)"
 # Display screens (docs/60 §4d): drawn in <part>_SCREENS.obj with their own UVs (FBW's screens span
 # UV 0-1 [measured]). `device` binds a screen to a cockpit device through ATTR_cockpit_device; the id is
 # what the plugin passes to XPLMCreateAvionicsEx (XPLMDisplay.h:734-740). No device: drawn switched off.
-# Optional: bus (bit mask), rheostat (-1 = none), auto_adjust (Laminar objects: "<bus> <rheostat> <auto>").
+# Optional: bus (bit mask of the powering buses; default 0 = none, always powered: XLua 2.0.0-b3
+# XPLMDisplay.lua:267), rheostat (zero-based instrument brightness index; default 0), auto_adjust
+# (default 1). Laminar's A330 MCDUs: "8 6 1" [measured].
 [[screen]]
 material = "SCREEN_DU_*"
 [[screen]]
@@ -128,11 +139,32 @@ material = "SCREEN_EFB"
 
 # Material overrides: applied before conversion. Display render targets (MSFS draws instruments into
 # them) are drawn as switched-off black screens until the display lane exists (docs/60 §4d).
+# Named per family, not "SCREEN_*": that also matched SCREEN_DISPLAY_BACKLIGHT (FBW: black, alpha 0.02,
+# emissive), a layer 0.9 mm in front of every screen, and made it an opaque black sheet that hid the
+# screens' device images (Claude's sim shots, 2026-10-11). Gate `overrides` now fails on that.
 [[override]]
-material = "SCREEN_*"
+material = "SCREEN_DU_*"
 color = [0.005, 0.005, 0.005, 1.0]
 blend = "opaque"
 reason = "display render target: drawn as an unpowered screen until displays exist"
+
+[[override]]
+material = "SCREEN_OIT_*"
+color = [0.005, 0.005, 0.005, 1.0]
+blend = "opaque"
+reason = "display render target"
+
+[[override]]
+material = "SCREEN_ISIS_*"
+color = [0.005, 0.005, 0.005, 1.0]
+blend = "opaque"
+reason = "display render target"
+
+[[override]]
+material = "SCREEN_EFB"
+color = [0.005, 0.005, 0.005, 1.0]
+blend = "opaque"
+reason = "display render target"
 
 [[override]]
 material = "RTPI"

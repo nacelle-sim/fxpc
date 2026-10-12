@@ -47,7 +47,7 @@ class Batch:
     order: int = 0           # draw order within its blend class
     lod: int = 0
     anims: list = field(default_factory=list)   # outermost first
-    light: str | None = None                    # dataref for ATTR_light_level 0 1
+    light: tuple | None = None                  # (dataref, nits or None) for ATTR_light_level 0 1
     hidden: bool = False                        # ATTR_draw_disable
     manip: tuple | None = None                  # (directive, cursor, command(s)…, tooltip)
     screen: bool = False                        # a display screen: explicit cockpit-device state
@@ -120,8 +120,15 @@ class Obj8:
         head = ["I", "800", "OBJ", ""]
         if self.comment:
             head += [f"# {line}" for line in self.comment.splitlines()] + [""]
-        head += list(self.globals)
+        tail = [g for g in self.globals if g == "BLEND_GLASS"]     # after the textures, as in Laminar's
+        head += [g for g in self.globals if g not in tail]        # A330_glass_interior.obj [measured]
         t = self.textures
+        # Laminar's A330: every object with a LIT texture or light levels starts with GLOBAL_cockpit_lit
+        # (all its lit objects, interior and exterior [measured]); ours lacked it, and no lamp glowed in
+        # sim run 7 although the trace showed lamp values at 1 (the OBJ8 spec calls it implied since
+        # X-Plane 11, so this follows Laminar rather than the spec) [inferred].
+        if ((t is not None and t.lit) or any(b.light for b in batches)) and "GLOBAL_cockpit_lit" not in head:
+            head.append("GLOBAL_cockpit_lit")
         if t is not None:
             head.append(f"TEXTURE\t{t.albedo}")
             if t.lit:
@@ -131,8 +138,12 @@ class Obj8:
                          "NORMAL_METALNESS"]
             elif t.normal:
                 head.append(f"TEXTURE_NORMAL\t{t.normal}")
-            head.append("GLOBAL_specular\t1")
-        head += [f"POINT_COUNTS\t{len(v)}\t0\t0\t{len(ix)}", ""]
+            # Laminar's A330: GLOBAL_specular 1 goes with a normal map (41 of 52 objects); 9 of the 11
+            # without one have none [measured]. Without a map it made screens and flat colours chrome
+            # (sim run 5: display screens, the nomat variant).
+            if t.normal:
+                head.append("GLOBAL_specular\t1")
+        head += tail + [f"POINT_COUNTS\t{len(v)}\t0\t0\t{len(ix)}", ""]
 
         with open(path, "w", encoding="ascii", newline="\n") as f:
             f.write("\n".join(head) + "\n")
@@ -152,7 +163,9 @@ class Obj8:
                     near, far = self.lods[li]
                     f.write(f"ATTR_LOD\t{_f(near)}\t{_f(far)}\n")
                 self._write_state(f, by_lod.get(li, []))
-        return {"vertices": len(v), "indices": len(ix), "triangles": len(ix) // 3, "batches": len(draws)}
+        # translucent: glTF BLEND geometry. assemble.py draws such objects after all others (run 7).
+        return {"vertices": len(v), "indices": len(ix), "triangles": len(ix) // 3, "batches": len(draws),
+                "translucent": any(b.blend == "blend" for b in batches)}
 
     @staticmethod
     def _write_state(f, draws):
@@ -176,7 +189,11 @@ class Obj8:
                 out.append("ATTR_draw_disable" if hidden else "ATTR_draw_enable")
             if b.light != light:
                 light = b.light
-                out.append(f"ATTR_light_level\t0\t1\t{light}" if light else "ATTR_light_level_reset")
+                if light:
+                    dref, nits = light
+                    out.append(f"ATTR_light_level\t0\t1\t{dref}" + (f"\t{nits:g}" if nits else ""))
+                else:
+                    out.append("ATTR_light_level_reset")
             if b.manip != manip:
                 manip = b.manip
                 out.append("\t".join(manip) if manip else "ATTR_manip_none")

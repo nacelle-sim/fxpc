@@ -15,7 +15,9 @@ planning) is closed: Yosh accepted the licensing audit (`docs/10`) and the facto
 2026-10-08. The factory lives in `tools/fxpc/` and is run with `./fxpc` (see "Factory" below).
 Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.
 **Sim testing:** Yosh tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by
-`./fxpc check`) passes. Claude owns that gate and says when it is green.
+`./fxpc check`) passes. Claude owns that gate and says when it is green. Since 2026-10-11 Claude may
+also run X-Plane itself (`./fxpc shot`, below) and verifies visual fixes with its own screenshots
+before handing Yosh a run.
 
 ## Licensing is gate zero
 
@@ -146,6 +148,10 @@ ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, xplane-sdk/, fxpc-co
 ./fxpc build    # ingest + classify + systems + models + assemble + preview (default parts: overlays/models.toml)
 ./fxpc ingest | classify | systems | models [--parts GLOB] [--no-textures] [--only-nodes IDS] | assemble | preview
 ./fxpc check    # static readiness gate (docs/60 §10); sim testing starts only when it prints READY
+./fxpc shot tools/fxpc/shot/scripts/<script>.txt [--folder FXPC_A380X_DISPLAY]
+                # Claude's own sim check: X-Plane windowed at UT43 (grass strip), scripted camera,
+                # datarefs and screenshots -> out/simshots/<stamp>/ (tools/fxpc/shot/, ~1.5 min)
+python -m fxpc.shot.rays OBJDIR EYE TARGET   # ray-cast what lies in front of a surface (PYTHONPATH=tools)
 ```
 Pipeline modules: `systems.py` (FBW's Rust systems → `fxpc_systems` plugin; owns 1,889 L:vars,
 docs/60 §9.2) → `behaviour.py` (FBW template expansion) → `templates.py` (one rule per template;
@@ -163,7 +169,11 @@ Measured while building it (2026-10-08; details in the module docstrings):
 - **Package merge:** FBW's build copies the source tree, then large-files over it; on a clash the
   large-files copy wins (`igniter.config.mjs:143-145`). The resolver does the same.
 - **Axes:** glTF +X = aircraft left, +Y up, +Z forward → X-Plane (−x, y, −z). Left verified against
-  Laminar's red nav light at −X. OBJ8 fronts are clockwise, so triangles are reversed.
+  Laminar's red nav light at −X.
+- **Winding (2026-10-11):** FBW's MSFS glTF already has X-Plane's front faces (winding normal against
+  the vertex normal: 479,657 of 479,814 cockpit triangles; every Laminar object 100%), unlike the glTF
+  spec. Only mirrored nodes are reversed. Runs 3-8 reversed everything: screens, pushbutton faces and
+  decals were culled from the front. Gate `winding`.
 - **Assembly:** all parts hang off attach nodes with no transform → one shared origin.
 - **Skins:** 12 stabiliser primitives store vertices in the frame of an ancestor (`Bone`), not world
   space as glTF requires; the reader detects this per primitive [inferred rule, reported].
@@ -174,7 +184,25 @@ Measured while building it (2026-10-08; details in the module docstrings):
 - **LODs:** MSFS `minSize` = % of screen height of the bounding sphere [sourced]; FBW's 1 km bounds
   helpers make exterior spheres 707 m.
 - **Materials:** COMP = glTF metal-rough (G rough, B metal); NORM is DirectX (`ASOBO_normal_map_convention`).
-  X-Plane MAT = R metal, G gloss [inferred from Laminar A330]; normal green convention [unverified].
+  X-Plane MAT = R metal, G gloss [inferred from Laminar A330]. Normal maps keep FBW's green channel
+  (sim run 5 A/B: the flipped maps looked mangled; judged on inside-out geometry, so re-check with
+  `./fxpc shot` [unverified]). `GLOBAL_specular 1` only with a normal map (Laminar).
+- **XLua 1.5:** a script runs in a namespace whose `parent` is the master `_G` (`init.lua`
+  `create_namespace`): never write datarefs through `_G[...]` (run 6 lost every flight-file value);
+  the gate's LuaJIT stub does not model the namespace.
+  It also turns a global table into a proxy that `pairs`/`ipairs`/`#` cannot walk (run 7): keep tables local.
+- **Glass objects (2026-10-11):** "only objects tagged as glass will be drawn as properly translucent"
+  (Plane Maker Manual.html:3330): translucent batches go to `_GLASS` (BLEND_GLASS, flags 8195/8194) or
+  `_DECAL` (flags 3/2) objects, as Laminar does; they also go last in the `.acf`. Every lit object
+  starts with `GLOBAL_cockpit_lit`, as all of Laminar's do. Overrides must not make a BLEND material
+  opaque (gate `overrides`: "SCREEN_*" once turned the screens' backlight into a black sheet).
+- **Plugin devices (2026-10-11):** XPLMCreateAvionicsEx devices draw on 3D screens (`ATTR_cockpit_device`,
+  flags 13 or 5 both work); X-Plane saves a device's popup state in Output/preferences/Miscellaneous.prf.
+- **DDS:** X-Plane reads DDS in KTX2's row order (run 6); FBW's BC3 albedos rewrap with no flip.
+- **MAT:** glTF's metallicFactor/roughnessFactor are baked in (glass has metallicFactor 0).
+- **Animations:** rotation keys come from quaternions and are unwrapped along glTF's short path
+  (matrix axes are noise at 180°: run 5's tipped-over knobs). **Texture budget:** X-Plane had ~2 GB
+  for textures in run 5; the gate holds loaded texels to Laminar's A330 (~1.5 G), max edge 2048.
 
 ## Key measured facts (details in `docs/archive/01` and `04`)
 

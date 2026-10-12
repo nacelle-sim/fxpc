@@ -1,0 +1,32 @@
+# Lamps with ground power (the M4 scenario: GPU, EXT PWR 1), batteries, then ANN LT TEST.
+cmd sim/view/3d_cockpit_cmnd_look
+localtime 13
+wait 20
+origin -0.524 2.395 -0.810
+dref sim/cockpit2/electrical/GPU_generator_on 1
+wait 2
+dref fxpc/lvar/A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON 1
+dref fxpc/lvar/A32NX_OVHD_ELEC_BAT_1_PB_IS_AUTO 1
+dref fxpc/lvar/A32NX_OVHD_ELEC_BAT_2_PB_IS_AUTO 1
+dref fxpc/lvar/A32NX_OVHD_ELEC_BAT_ESS_PB_IS_AUTO 1
+dref fxpc/lvar/A32NX_OVHD_ELEC_BAT_APU_PB_IS_AUTO 1
+wait 5
+log fxpc/lvar/A32NX_ELEC_DC_1_BUS_IS_POWERED
+log fxpc/lvar/A32NX_ELEC_DC_2_BUS_IS_POWERED
+log fxpc/glue/lamps_lit
+look -0.10 2.62 -1.05
+shot ovhd_power_day
+dref fxpc/lvar/A32NX_OVHD_INTLT_ANN 0
+wait 3
+log fxpc/glue/lamps_lit
+shot ovhd_annt_day
+look 0.0 2.15 -1.45
+shot glareshield_annt_day
+localtime 23
+wait 6
+shot glareshield_annt_night
+look -0.10 2.62 -1.05
+shot ovhd_annt_night
+look -0.30 1.95 -1.60
+shot mip_annt_night
+quit
