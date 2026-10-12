@@ -333,7 +333,7 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
         parent = _parents(g)
         name_to_idx = {n.get("name"): i for i, n in enumerate(g.get("nodes", []))}
         ops_by_node = {}
-        lights, clicks = {}, {}
+        lights, clicks, click_lamps = {}, {}, {}
         if bindings is not None and li == 0:
             anim_names = {a.get("name") for a in g.get("animations", [])}
             for key, ab in bindings.anims.items():
@@ -346,6 +346,14 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                     ops_by_node.setdefault(name_to_idx[n], []).append(AnimHide(d))
             lights = {name_to_idx[n]: d for n, d in bindings.lights.items() if n in name_to_idx}
             clicks = {name_to_idx[n]: c for n, c in bindings.clicks.items() if n in name_to_idx}
+            # A control's lamp legends (<NODE_ID>_SEQn, the templates' default SEQn_NODE_ID) are part of
+            # its face. Most are its children; the RMP knobs' and two keyboard keys' are root nodes
+            # (73 of 768). All lie on or within 1 mm of their control's box [measured, 2026-10-11].
+            for ni, c in clicks.items():
+                for k in range(1, 10):
+                    lamp = name_to_idx.get(f"{g['nodes'][ni].get('name')}_SEQ{k}")
+                    if lamp is not None and lamp not in clicks:
+                        click_lamps[lamp] = ni
             missing = ([b.anim for b in bindings.anims.values() if b.anim not in anim_names]
                        + [n for n in bindings.lights if n not in name_to_idx])
             rec["bindings_missing_nodes"] = sorted(set(missing))
@@ -444,9 +452,17 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                 mrec["triangles"] += ntri
                 if prim.node in lights:
                     rec["bindings"]["lights"] += 1
-                if prim.node in clicks:
-                    c = clicks[prim.node]
-                    cb = Batch(f"{prim.node_name} [click]", pos, nrm, np.zeros((len(pos), 2), np.float32),
+                # A control's click zone is every mesh under its node and its lamp legends, each owned
+                # by the nearest control up its chain. FBW's pushbutton node is only the frame and rim;
+                # its face is the lamp legends (PUSH_OVHD_ELEC_BAT1 -> _SEQ1/_SEQ2) [measured]. Copying
+                # the node's own mesh left a hole over the face: clicks landed only on the rim (Yosh's
+                # run 9; X-Plane's click-spot overlay showed rims only, sim shot 2026-10-11). Gate: clicks.
+                owner = next((a if a in clicks else click_lamps[a] for a in reversed(chain)
+                              if a in clicks or a in click_lamps), None)
+                if owner is not None:
+                    c = clicks[owner]
+                    cb = Batch(f"{prim.node_name} [click {g['nodes'][owner].get('name')}]", pos, nrm,
+                               np.zeros((len(pos), 2), np.float32),
                                tri.reshape(-1).astype(np.int64), anims=anims, hidden=True,
                                manip=c.manip(), two_sided=True)
                     click_batches.append(cb)

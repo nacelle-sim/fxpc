@@ -56,17 +56,14 @@ file ends up as *converted*, *skipped*, *excluded* or *unsupported*, with a reas
 
 <table>
 <tr>
-<td width="50%"><img src="docs/img/sim-captain-pfd.png" alt="Captain's side in X-Plane: FXPC panel graphics on the PFD screen"></td>
-<td width="50%"><img src="docs/img/sim-night.png" alt="Captain's side at night with the cockpit lit"></td>
+<td width="50%"><img src="to-fbw/FBWA380x-XP12-Displays.png" alt="A380x Displays"></td>
+<td width="50%"><img src="to-fbw/FBWA380x-XP12-EFB.png" alt="EFB showing the Chromium Embedded Framework being able to be loaded "></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/img/sim-efb.png" alt="EFB showing the ground operations page"></td>
-<td width="50%"><img src="docs/img/preview-cockpit.png" alt="Captain's cockpit rendered from the converted objects"></td>
+<td width="50%"><img src="to-fbw/FBWA380x-XP12-Overhead.png" alt="A380x overhead panel"></td>
+<td width="50%"><img src="to-fbw/FBWA380x-XP12-Takeoff.png" alt="A380x Takeoff"></td>
 </tr>
 </table>
-
-<sub>Sim shots are from X-Plane 12.4 beta, windowed at UT43, the grass strip. The PFD is a placeholder test
-display (FXPC panel graphics, not the final clean-room PFD).</sub>
 
 ## How it works
 

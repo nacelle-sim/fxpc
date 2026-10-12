@@ -194,7 +194,10 @@ class Obj8:
                     out.append(f"ATTR_light_level\t0\t1\t{dref}" + (f"\t{nits:g}" if nits else ""))
                 else:
                     out.append("ATTR_light_level_reset")
-            if b.manip != manip:
+            # Every click zone states its manipulator: each animated block in Laminar's A330_cockpit.obj
+            # does, and none relies on one set before it [measured]. A control's zone spans several
+            # batches (models.py: every mesh under its node).
+            if b.manip or b.manip != manip:
                 manip = b.manip
                 out.append("\t".join(manip) if manip else "ATTR_manip_none")
             if b.screen:

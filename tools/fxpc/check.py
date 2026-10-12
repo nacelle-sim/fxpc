@@ -11,7 +11,11 @@ when all of them pass.
   winding        every drawn object has X-Plane's front faces: (v1-v0)x(v2-v0) against the vertex normal,
                  as on 100% of the triangles of every Laminar object measured; runs 3-8 had every
                  triangle reversed, so one-sided screens, pushbutton faces and decals were never seen
-  overrides      no material override turns a translucent glTF material (BLEND) opaque: sim shots
+  clicks         every control that travels (ANIM_trans) has a click zone over its whole visible face:
+                 rays along the travel that hit its node or <node>_SEQn legends also hit its click zone
+                 (run 9: the zones lacked the legends, so clicks landed only on the rim); every click
+                 batch states its own ATTR_manip, as each block of Laminar's A330_cockpit.obj does
+  overrides     no material override turns a translucent glTF material (BLEND) opaque: sim shots
                  2026-10-11, "SCREEN_*" made the screens' backlight layer an opaque sheet over them
   systems        the FBW systems plugin is installed and well-formed (exports the XPlugin entry points,
                  imports nothing but XPLM, libc and the unwinder); every dataref its mapping reads exists;
@@ -125,6 +129,106 @@ def winding_share(path):
         if len(d) >= 2 and (d > 0).mean() > 0.5:
             reversed_.append(nm)
     return (good / total if total else 1.0), reversed_
+
+
+def _batches(path, keep=None):
+    """{comment name: [triangles (n, 3, 3) at the raw pose, travel axis or None, manipulator stated]}
+    for the batches of an OBJ8 (models.py writes '# <node> [<material or click owner>]' before each
+    TRIS). The travel axis is the innermost ANIM_trans key span; 'stated' is whether an ATTR_manip line
+    comes between the previous TRIS and this one."""
+    lines = Path(path).read_text(errors="replace").splitlines()
+    V = np.array([l.split()[1:4] for l in lines if l.startswith("VT")], float)
+    I = np.array([t for l in lines if l.startswith("IDX") for t in l.split()[1:]], int)
+    out, axes, keys, name, stated = {}, [None], [], "", False
+    for ln in lines:
+        t = ln.split()
+        if not t:
+            continue
+        k = t[0]
+        if k == "ANIM_begin":
+            axes.append(axes[-1])
+        elif k == "ANIM_end":
+            axes.pop()
+        elif k == "ANIM_trans_begin":
+            keys = []
+        elif k == "ANIM_trans_key":
+            keys.append(np.array(t[2:5], float))
+        elif k == "ANIM_trans_end" and len(keys) > 1 and np.linalg.norm(keys[-1] - keys[0]) > 1e-6:
+            axes[-1] = (keys[-1] - keys[0]) / np.linalg.norm(keys[-1] - keys[0])
+        elif k.startswith("ATTR_manip"):
+            stated = True
+        elif k == "#":
+            name = ln[2:].strip()
+        elif k == "TRIS":
+            if keep is None or name.split(" [")[0] in keep:
+                tri = V[I[int(t[1]):int(t[1]) + int(t[2])]].reshape(-1, 3, 3)
+                b = out.setdefault(name, [np.zeros((0, 3, 3)), axes[-1], stated])
+                b[0] = np.concatenate([b[0], tri])
+            stated = False
+    return out
+
+
+def _ray_hits(T, O, d):
+    """Which rays O[i] + t d (t > 0) hit a triangle of T (n, 3, 3), either face (Moller-Trumbore)."""
+    if not len(T):
+        return np.zeros(len(O), bool)
+    e1, e2 = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+    h = np.cross(d, e2)
+    a = (e1 * h).sum(1)
+    ok = np.abs(a) > 1e-14
+    f = np.where(ok, 1 / np.where(ok, a, 1), 0)
+    s = O[:, None, :] - T[None, :, 0]
+    u = f * (s * h).sum(2)
+    q = np.cross(s, e1)
+    v = f * (q @ d)
+    t = f * (q * e2[None]).sum(2)
+    return (ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0)).any(1)
+
+
+def click_holes(click_obj, visible_objs, n=9):
+    """Controls whose click zone has holes where the control is seen: rays along each control's travel
+    (ANIM_trans), on an n x n grid over the central 80% of its visible meshes (its node and its
+    <node>_SEQn lamp legends), that hit those meshes but miss the click zone. Sim run 9 (Yosh): FBW's
+    pushbutton node is only frame and rim; the face is the _SEQn legends, which the click zone lacked,
+    so clicks landed only on the rim. Returns ({control: share of its face that misses}, controls
+    checked, batches without their own ATTR_manip)."""
+    zones, unstated = {}, 0
+    for name, (tri, axis, stated) in _batches(click_obj).items():
+        node, _, rest = name.partition(" [click")
+        owner = rest.strip(" ]") or node          # '[click OWNER]'; older output '[click]'
+        z = zones.setdefault(owner, [np.zeros((0, 3, 3)), axis])
+        z[0] = np.concatenate([z[0], tri])
+        z[1] = z[1] if z[1] is not None else axis
+        unstated += not stated
+    want = set(zones) | {f"{c}_SEQ{k}" for c in zones for k in range(1, 10)}
+    seen = {}
+    for o in visible_objs:
+        for name, (tri, _, _) in _batches(o, want).items():
+            node = name.split(" [")[0]
+            c = node if node in zones else node.rsplit("_SEQ", 1)[0]
+            seen[c] = np.concatenate([seen.get(c, np.zeros((0, 3, 3))), tri])
+    holes, checked = {}, 0
+    for c, (ztri, axis) in zones.items():
+        vis = seen.get(c)
+        if axis is None or vis is None or not len(vis):
+            continue
+        u = np.cross(axis, [1.0, 0, 0] if abs(axis[0]) < 0.9 else [0, 1.0, 0])
+        u /= np.linalg.norm(u)
+        w = np.cross(axis, u)
+        P = vis.reshape(-1, 3)
+        grid = np.linspace(-0.4, 0.4, n)
+        cu, cw = ((P @ u).min() + (P @ u).max()) / 2, ((P @ w).min() + (P @ w).max()) / 2
+        su, sw = np.ptp(P @ u), np.ptp(P @ w)
+        front = (P @ axis).min() - 0.05
+        O = np.array([u * (cu + a * su) + w * (cw + b * sw) + axis * front for a in grid for b in grid])
+        hv = _ray_hits(vis, O, axis)
+        if not hv.any():
+            continue
+        checked += 1
+        miss = (hv & ~_ray_hits(ztri, O, axis)).sum() / hv.sum()
+        if miss > 0.1:
+            holes[c] = float(miss)
+    return holes, checked, unstated
 
 
 def lint_obj8(path):
@@ -784,6 +888,23 @@ def run(out, xplane, log=print):
            f"{len(objects)} objects; no batch with most triangles reversed; lowest object share of "
            f"front faces {low:.0%} (FBW's smoothed normals)" if not bad else
            f"{len(bad)} batches mostly reversed: {bad[:4]}")
+
+    # clicks (Yosh's run 9: pushbutton clicks only landed on the rim, left of the button)
+    click_objs = [o for o in objects if o.name.endswith("_CLICK.obj")]
+    holes, checked, unstated = {}, 0, 0
+    for co in click_objs:
+        prefix = co.name[:-len("CLICK.obj")]
+        h, n, u = click_holes(co, [o for o in objects if o.name.startswith(prefix) and o != co])
+        holes.update(h)
+        checked += n
+        unstated += u
+    worst = sorted(holes.items(), key=lambda kv: -kv[1])
+    result("clicks", bool(click_objs) and checked > 0 and not holes and not unstated,
+           f"{checked} travelling controls: each click zone covers the control's visible face (node and "
+           f"_SEQn legends) along its travel; every click batch states its manipulator"
+           if not holes and not unstated and checked else
+           f"{len(holes)} of {checked} controls have click-zone holes over their face "
+           f"{[f'{c} {m:.0%}' for c, m in worst[:4]]}; {unstated} click batches without their own ATTR_manip")
 
     # overrides
     rep_o = Path(out) / "reports/models.json"
