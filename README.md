@@ -2,9 +2,13 @@
 
 <img src="docs/img/header.png" alt="FXPC: the FlyByWire A380X as a wireframe mesh, with the FXPC title in B612" width="100%">
 
-### A faithful re-conversion of FlyByWire's A380X for X-Plane 12
+### A re-conversion of FlyByWire's A380X for X-Plane 12
 
-<sub>Free · non-commercial · factory build · **all credit for the aircraft belongs to the FlyByWire Simulations team**</sub>
+<sub>**all credit for the aircraft belongs to the FlyByWire Simulations team**</sub>
+<sub>a **Human/Agentic** conversion project</sub>
+
+<a href="https://claude.ai/new"><img src="https://img.shields.io/badge/Claude-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude" /></a>
+<a href="https://gemini.google.com/app"><img src="https://img.shields.io/badge/Google%20Gemini-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Gemini" /></a>
 
 </div>
 
@@ -97,12 +101,12 @@ file ends up as *converted*, *skipped*, *excluded* or *unsupported*, with a reas
 | `displays/` | Clean-room display code and proving tests |
 | `orchestration/` | The Claude × Antigravity review loop used to read and check large trees |
 
-## Licence
+## License
 
 FXPC combines material under different terms. Full details are in [`NOTICE.md`](NOTICE.md) and
 [`CREDITS.md`](CREDITS.md).
 
-| Part | Licence |
+| Part | License |
 |---|---|
 | Code derived from FlyByWire source | GNU GPLv3 |
 | 3D models, textures and liveries converted from FlyByWire assets | CC BY-NC 4.0 |
