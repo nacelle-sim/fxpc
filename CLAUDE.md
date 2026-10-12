@@ -198,6 +198,12 @@ Measured while building it (2026-10-08; details in the module docstrings):
   opaque (gate `overrides`: "SCREEN_*" once turned the screens' backlight into a black sheet).
 - **Plugin devices (2026-10-11):** XPLMCreateAvionicsEx devices draw on 3D screens (`ATTR_cockpit_device`,
   flags 13 or 5 both work); X-Plane saves a device's popup state in Output/preferences/Miscellaneous.prf.
+- **Click zones (2026-10-11):** a control's zone is every mesh under its node plus its `<NODE_ID>_SEQn`
+  lamp legends. FBW's pushbutton node is only frame and rim, so copying its own mesh left a hole over the
+  face (run 10: clicks landed only on the rim, "left of the button"). Every click batch states its own
+  `ATTR_manip`. X-Plane draws click regions with `sim/graphics/misc/show_panel_click_spots`
+  (`shot/scripts/click_spots.txt`). X-Plane saves that flag on quit (`_show_hotspots` in
+  `Output/preferences/X-Plane.prf`), so a shot script must set it back to 0 before `quit`. Gate `clicks`.
 - **DDS:** X-Plane reads DDS in KTX2's row order (run 6); FBW's BC3 albedos rewrap with no flip.
 - **MAT:** glTF's metallicFactor/roughnessFactor are baked in (glass has metallicFactor 0).
 - **Animations:** rotation keys come from quaternions and are unwrapped along glTF's short path

@@ -5,6 +5,7 @@
 ### A re-conversion of FlyByWire's A380X for X-Plane 12
 
 <sub>**all credit for the aircraft belongs to the FlyByWire Simulations team**</sub>
+
 <sub>a **Human/Agentic** conversion project</sub>
 
 <a href="https://claude.ai/new"><img src="https://img.shields.io/badge/Claude-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Claude" /></a>

@@ -249,6 +249,17 @@ def cmd_preview(args):
         t0 = time.time()
         stats = render(objs, png, cam=cam, title=title)
         print(f"preview: {png} ({stats['pixels']:,} px covered, {time.time() - t0:.0f} s)")
+    # Captain's view (docs/60 stage 6), from the eye point assemble gives the .acf (placement is
+    # baked into the geometry, so the eye moves with it).
+    cockpit = [o for o in objs if o.name.startswith("A380_COCKPIT_")]
+    if cockpit:
+        pl = out / "work" / "placement.json"
+        placed = json.loads(pl.read_text())["offset_m"] if pl.exists() else (0.0, 0.0, 0.0)
+        eye = [e + p for e, p in zip(_eye_point(_upstream(args)), placed)]
+        png = out / "preview" / "cockpit_captain.png"
+        t0 = time.time()
+        stats = render(cockpit, png, eye=eye, title=title)
+        print(f"preview: {png} ({stats['pixels']:,} px covered, {time.time() - t0:.0f} s)")
 
 
 def _eye_point(up):
