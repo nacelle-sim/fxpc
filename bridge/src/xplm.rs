@@ -13,6 +13,7 @@ pub const XPLM_TYPE_FLOAT: c_int = 2;
 pub const XPLM_TYPE_DOUBLE: c_int = 4;
 pub const XPLM_TYPE_FLOAT_ARRAY: c_int = 8;
 pub const XPLM_TYPE_INT_ARRAY: c_int = 16;
+pub const XPLM_TYPE_DATA: c_int = 32;
 
 // XPLMPlugin.h:194, 212
 pub const XPLM_MSG_PLANE_LOADED: c_int = 102;
@@ -51,6 +52,7 @@ extern "C" {
     pub fn XPLMGetDatad(inDataRef: XPLMDataRef) -> f64;
     pub fn XPLMGetDatavi(inDataRef: XPLMDataRef, outValues: *mut c_int, inOffset: c_int, inMax: c_int) -> c_int;
     pub fn XPLMGetDatavf(inDataRef: XPLMDataRef, outValues: *mut c_float, inOffset: c_int, inMax: c_int) -> c_int;
+    pub fn XPLMGetDatab(inDataRef: XPLMDataRef, outValue: *mut c_void, inOffset: c_int, inMaxBytes: c_int) -> c_int;
     pub fn XPLMRegisterDataAccessor(
         inDataName: *const c_char,
         inDataType: c_int,
@@ -98,6 +100,20 @@ impl Reader {
         }
         let types = unsafe { XPLMGetDataRefTypes(dref) };
         Some(Self { dref, types })
+    }
+
+    /// A byte-array dataref (XLua's "string" datarefs) as text, up to its first NUL; None if not one.
+    pub fn get_text(&self) -> Option<String> {
+        if self.types & XPLM_TYPE_DATA == 0 || self.types & (XPLM_TYPE_INT | XPLM_TYPE_FLOAT | XPLM_TYPE_DOUBLE) != 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; 512];
+        let n = unsafe { XPLMGetDatab(self.dref, buf.as_mut_ptr() as *mut c_void, 0, buf.len() as c_int) };
+        buf.truncate(n.clamp(0, 512) as usize);
+        if let Some(z) = buf.iter().position(|b| *b == 0) {
+            buf.truncate(z);
+        }
+        Some(String::from_utf8_lossy(&buf).into_owned())
     }
 
     pub fn get(&self, index: Option<usize>) -> Option<f64> {

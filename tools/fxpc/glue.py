@@ -116,6 +116,8 @@ class Glue:
             return " * 100"
         if stored == "ratio" and asked in ("", "number", "percent over 100", "bool", "boolean", "ratio"):
             return ""
+        if stored == "number" and asked in ("", "number", "enum", "bool", "boolean"):
+            return ""
         raise Unsupported(f"unit {asked!r} for a value stored as {stored}")
 
     def _read(self, kind, name, unit=""):
@@ -165,6 +167,9 @@ class Glue:
             return self.lvar(name)
         if kind == "O":
             return self._ovar(name)
+        if kind == "A":
+            st = self._avar_state(name.strip().upper())
+            return st[0] if st else None
         if kind == "K":
             return self._kevent(name.strip().upper())
         if kind == "H":
@@ -187,6 +192,15 @@ class Glue:
         def stmt(args):
             if "command" in rule:
                 return f"{self.xp_command(rule['command'])}:once()"
+            if "toggle_state" in rule:
+                avar = rule["toggle_state"]
+                for i in range(2):
+                    if "{p%d}" % i in avar:
+                        avar = avar.replace("{p%d}" % i, literal(args, i))
+                st = self._avar_state(avar.format(**g).upper())
+                if st is None:
+                    raise Unsupported(f"K:{name} toggles {avar}, which the glue does not hold")
+                return f"{st[0]} = b2n(not ({st[0]} ~= 0))"
             if "toggle" in rule:
                 avar = rule["toggle"]
                 if "{arg}" in avar:
@@ -324,13 +338,18 @@ class Glue:
                 sec, _, key = flt.partition("/")
                 vals[var] = raw.get(sec, {}).get(key, default)
             n_init = max(n_init, len(vals))
-            body = ", ".join(f"{k} = {v!r}" for k, v in sorted(vals.items()))
-            L.append(f"  [{num}] = {{ {body} }},   -- {state}")
+            # Plain assignments inside a function defined in this chunk: XLua runs each script in a
+            # namespace whose parent is the master _G (init.lua create_namespace), so `_G[k] = v` never
+            # reached the dataref properties (sim run 6: ANN LT stayed 0, every value from the flight
+            # files was lost). A function written here shares the script's namespace.
+            body = "; ".join(f"{k} = {v!r}" for k, v in sorted(vals.items())) or "do end"
+            L.append(f"  [{num}] = function() {body} end,   -- {state}")
         L += ["}", "flt_init_done = false", "",
               "function apply_flt_init()",
               "  if flt_init_done or sys_running ~= 1 then return end",
-              "  local t = FLT_INIT[math.floor(sys_start_state + 0.5)]",
-              "  if t then for k, v in pairs(t) do _G[k] = v end end",
+              "  local s = math.floor(sys_start_state + 0.5)",
+              "  if FLT_INIT[s] then FLT_INIT[s]() end",
+              "  glue_flt_init = s",
               "  flt_init_done = true",
               "end", ""]
         L += ["function aircraft_load()"]
@@ -347,8 +366,32 @@ class Glue:
             ref = self.sim_ref("sim/cockpit2/switches/landing_lights_on")
             anyon = " or ".join(f"math.floor({g} + 0.5) == 1" for g in self.landing_switches)
             L.append(f"  {ref} = ({anyon}) and 1 or 0")
-        L += ["  updates_done_once = true", "end", "",
-              "function after_physics()", "  apply_flt_init()", "  update_derived()", "  run_updates()", "end", ""]
+        # Self-report for the systems plugin's Log.txt trace (sim run 6: the lamps stayed dark and nothing
+        # in the log said whether the glue computed them): frames completed, lamp values above 0, the
+        # start state whose flight-file values were applied, and the last Lua error (XLua 1.5 does not
+        # put errors from callbacks in Log.txt [unverified], so they are caught here).
+        L += ["  updates_done_once = true", "end", ""]
+        lamps = [i for i, (ref, _) in enumerate(derived, 1) if re.search(r"/(seq\d|emissive)$", ref)]
+        L += ['glue_frames = create_dataref("fxpc/glue/frames", "number")',
+              'glue_lamps_lit = create_dataref("fxpc/glue/lamps_lit", "number")',
+              'glue_flt_init = create_dataref("fxpc/glue/flt_init", "number")',
+              'glue_error = create_dataref("fxpc/glue/error", "string")',
+              # local: XLua turns a global table into a namespace proxy that ipairs cannot walk (run 7:
+              # lamps_lit stayed 0 with lamps at 1; init.lua namespace_write) [measured].
+              "local LAMPS = {" + ", ".join(map(str, lamps)) + "}",
+              "local glue_n, glue_last_error = 0, nil",
+              "local function frame_body() apply_flt_init(); update_derived(); run_updates() end",
+              "function after_physics()",
+              "  local ok, err = pcall(frame_body)",
+              "  if not ok and tostring(err) ~= glue_last_error then glue_last_error = tostring(err); glue_error = glue_last_error end",
+              "  glue_n = glue_n + 1",
+              "  glue_frames = glue_n",
+              "  if glue_n % 30 == 1 then",
+              "    local n = 0",
+              "    for _, i in ipairs(LAMPS) do if (P[i] or 0) > 0 then n = n + 1 end end",
+              "    glue_lamps_lit = n",
+              "  end",
+              "end", ""]
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text("\n".join(L))
         return {"lvars": len(self.lvars), "found": len(set(self.lvars) & self.owned), "derived": len(self.derived),

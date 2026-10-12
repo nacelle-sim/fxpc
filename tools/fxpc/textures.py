@@ -5,20 +5,21 @@ Channel mapping:
   NORM (BC5_SNORM, DirectX per  -> <name>_NRM.png   R,G = tangent-space X,Y (128 = 0); B = 0
         ASOBO_normal_map_convention [measured, fuselage glTF])
   EMIS (emissiveTexture)        -> <name>[_rrggbb]_LIT.png  RGB x emissiveFactor (clamped to 1)
-  COMP (glTF metallicRoughness: -> <name>_MAT.png   R = metalness (COMP.B), G = gloss (255 - COMP.G), B = 0
+  COMP (glTF metallicRoughness: -> <name>[_mXXrYY]_MAT.png   R = metalness (COMP.B x metallicFactor),
+                                   G = gloss (255 - COMP.G x roughnessFactor), B = 0
         G = roughness, B = metalness [sourced: glTF 2.0 spec]; R = AO per FBW's sidecar flag
         FL_BITMAP_METAL_ROUGH_AO_DATA [measured])
 
 The X-Plane side of MAT (R metalness, G gloss, B unused) and NRM (B = 0) is [inferred] from Laminar's
-A330 textures (MAT: R low on paint, higher on engine metal; G high; B = 0). Whether X-Plane expects
-DirectX or OpenGL normal maps is [unverified]: `normal_green` in the overlay chooses; a proving test in
-the sim settles it (docs/60 §4).
+A330 textures (MAT: R low on paint, higher on engine metal; G high; B = 0). Normal maps keep FBW's
+green channel: sim run 5 compared both in one session and the unflipped maps looked right [Yosh,
+observed]; `normal_green` in the overlay still chooses.
 """
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 from . import ktx2
 
@@ -32,6 +33,7 @@ class TexRef:
     alpha_scale: float = 1.0  # ALB only: decal base-colour blend factor baked into alpha
     factor: tuple = (1.0, 1.0, 1.0)   # LIT only: glTF emissiveFactor (linear) baked in
     tint: tuple = (1.0, 1.0, 1.0, 1.0)  # ALB only: glTF baseColorFactor (linear RGBA) baked in
+    metal_rough: tuple = (1.0, 1.0)     # MAT only: glTF metallicFactor, roughnessFactor baked in
 
     @property
     def out_name(self):
@@ -46,6 +48,8 @@ class TexRef:
             tag += "_" + "".join(f"{min(255, round(c * 255)):02x}" for c in self.tint)
         if self.kind == "LIT" and tuple(self.factor) != (1.0, 1.0, 1.0):
             tag = "_" + "".join(f"{min(255, round(c * 255)):02x}" for c in self.factor)
+        if self.kind == "MAT" and tuple(self.metal_rough) != (1.0, 1.0):
+            tag = f"_m{round(self.metal_rough[0] * 100):02d}r{round(self.metal_rough[1] * 100):02d}"
         return f"{base}{tag}_{self.kind}.png"
 
 
@@ -58,14 +62,26 @@ def _linear_from_srgb(c):
     return np.where(c <= 0.04045, c / 12.92, np.power((c + 0.055) / 1.055, 2.4))
 
 
+def _settings_of(path):
+    try:
+        with Image.open(path) as im:
+            return im.text.get("fxpc")
+    except (OSError, ValueError):
+        return None
+
+
 def convert(ref, out_dir, *, max_size=4096, normal_green="keep", force=False):
     """Write one texture; returns the output path.
 
-    Skips work when the output is newer than its source. Changing the [textures] overlay settings
-    (max_size, normal_green) needs --force, because they are not part of the file name.
+    Skips work when the output is newer than its source and was written with the same settings
+    (max_size, normal_green: kept in the PNG's "fxpc" text chunk, since they are not in the file name).
+    A texture whose pixels all lie within 2 of each other per channel is written as 8 x 8: it carries
+    no detail, and X-Plane's texture budget is the limit (sim run 5, docs/60 §10.1).
     """
     out = Path(out_dir) / ref.out_name
-    if out.exists() and not force and out.stat().st_mtime >= Path(ref.src).stat().st_mtime:
+    settings = f"max_size={max_size} normal_green={normal_green if ref.kind == 'NRM' else '-'}"
+    if (out.exists() and not force and out.stat().st_mtime >= Path(ref.src).stat().st_mtime
+            and _settings_of(out) == settings):
         return out
     meta = ktx2.info(ref.src)
     level = 0
@@ -101,15 +117,24 @@ def convert(ref, out_dir, *, max_size=4096, normal_green="keep", force=False):
         lin = _linear_from_srgb(rgba[..., :3].astype(np.float64) / 255.0) * np.clip(ref.factor, 0, 1)
         img = Image.fromarray((_srgb_from_linear(lin) * 255).round().astype(np.uint8), "RGB")
     elif ref.kind == "MAT":
+        # glTF: metalness = metallicFactor x B, roughness = roughnessFactor x G [sourced: glTF 2.0,
+        # material.pbrMetallicRoughness]. FBW's display and windshield glass set metallicFactor 0 over a
+        # texture with metal in B; copying B unscaled made that glass metallic (sim run 6: chrome screens).
+        mf, rf = (min(1.0, max(0.0, float(x))) for x in ref.metal_rough)
         rgb = np.zeros(rgba.shape[:2] + (3,), np.uint8)
-        rgb[..., 0] = rgba[..., 2]
-        rgb[..., 1] = 255 - rgba[..., 1]
+        rgb[..., 0] = np.round(rgba[..., 2].astype(np.float32) * mf).astype(np.uint8)
+        rgb[..., 1] = 255 - np.round(rgba[..., 1].astype(np.float32) * rf).astype(np.uint8)
         img = Image.fromarray(rgb, "RGB")
     else:
         raise ValueError(ref.kind)
+    a = np.asarray(img)
+    if a.size and int((a.reshape(-1, a.shape[-1]).max(0).astype(int) - a.reshape(-1, a.shape[-1]).min(0)).max()) <= 2:
+        img = img.resize((8, 8), Image.BOX)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp.png")
-    img.save(tmp, compress_level=1)
+    info = PngImagePlugin.PngInfo()
+    info.add_text("fxpc", settings)
+    img.save(tmp, compress_level=1, pnginfo=info)
     tmp.replace(out)
     return out
 

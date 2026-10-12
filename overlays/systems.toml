@@ -216,3 +216,33 @@ Final = "final.FLT"
 "Engine Parameters.2.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_2_PB_IS_ON"
 "Engine Parameters.3.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_3_PB_IS_ON"
 "Engine Parameters.4.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_4_PB_IS_ON"
+
+# What the plugin logs to Log.txt while it runs (lines start "FXPC systems: trace"). Sim run 5: BAT 1,
+# BAT 2, ESS and APU clicked, caps moved, lamps stayed dark; the log could not tell whether FBW's buses
+# got power or the lamps failed to show. Each link of that chain is watched here: the pushbutton L:vars
+# (written by the glue's commands), FBW's buses, the ANN LT switch (glue-owned) and the glue's lamp
+# values (fxpc/derived/*, ATTR_light_level in the cockpit). Writes from other plugins to the systems'
+# L:vars are logged too (first 10 per L:var), and summaries say how many L:vars other plugins read.
+[trace]
+max_lines = 400
+watch = [
+  "A32NX_OVHD_ELEC_BAT_1_PB_IS_AUTO", "A32NX_OVHD_ELEC_BAT_2_PB_IS_AUTO",
+  "A32NX_OVHD_ELEC_BAT_ESS_PB_IS_AUTO", "A32NX_OVHD_ELEC_BAT_APU_PB_IS_AUTO",
+  "A32NX_ELEC_DC_1_BUS_IS_POWERED", "A32NX_ELEC_DC_2_BUS_IS_POWERED", "A32NX_ELEC_DC_ESS_BUS_IS_POWERED",
+  "A32NX_ELEC_AC_1_BUS_IS_POWERED", "A32NX_ELEC_AC_ESS_BUS_IS_POWERED",
+  "A32NX_OVHD_INTLT_ANN",
+  "fxpc/derived/PUSH_OVHD_ELEC_BAT1/seq1", "fxpc/derived/PUSH_OVHD_ELEC_BAT1/seq2",
+  "fxpc/derived/PUSH_OVHD_ELEC_BATESS/seq2", "fxpc/derived/PUSH_OVHD_ELEC_COMMERCIAL2/seq2",
+  # Run 6: the BAT lamps stayed 0, as FBW's formula says on batteries alone (OFF = !AUTO and DC ESS,
+  # and a BAT off drops DC ESS). These lamps are lit in that state by the glue run statically (FBW's
+  # systems at BAT 1/2/ESS/APU on, the probe): ENG GEN 1 FAULT, FCU AP1, RMP 1 OFF/BRT, display backlight.
+  "fxpc/derived/PUSH_OVHD_ELEC_GEN1/seq1", "fxpc/derived/PUSH_FCU_AP1_SEQ1/emissive",
+  "fxpc/derived/KNOB_RMP_1_OFFBRT_SEQ1/emissive", "fxpc/derived/DYN_SCREEN/emissive",
+  # The glue's self-report: lamp values above 0 (statically ~180-380 in that state), the start state
+  # whose flight-file values it applied, and the last Lua error it caught.
+  "fxpc/glue/lamps_lit", "fxpc/glue/flt_init", "fxpc/glue/error",
+]
+summary = [
+  "A32NX_ELEC_BAT_1_POTENTIAL", "A32NX_ELEC_BAT_2_POTENTIAL", "A32NX_ELEC_BAT_3_POTENTIAL",
+  "A32NX_ELEC_BAT_4_POTENTIAL", "sim/time/total_flight_time_sec", "fxpc/glue/frames",
+]

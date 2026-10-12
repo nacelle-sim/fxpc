@@ -84,6 +84,25 @@ pub struct Config {
     /// (`common/flt/*.flt` `[LocalVars.0]`), generated into the shipped config by the factory.
     #[serde(default)]
     pub lvar_init: HashMap<String, HashMap<String, f64>>,
+    /// What the plugin logs to Log.txt while it runs (sim run 5: the lamps stayed dark and the log
+    /// could not say which link of click -> L:var -> FBW's buses -> glue lamp value failed).
+    #[serde(default)]
+    pub trace: TraceConfig,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct TraceConfig {
+    /// Logged on every change: an L:var the systems own (full name), any other name containing `/` as
+    /// a dataref, and any other name as the glue's `fxpc/lvar/<name>`. Not the plugin's own status
+    /// datarefs: read back through XPLM while the plugin is busy, they would read 0.
+    #[serde(default)]
+    pub watch: Vec<String>,
+    /// Logged only in the periodic summaries (continuous values such as battery potentials).
+    #[serde(default)]
+    pub summary: Vec<String>,
+    /// Upper bound on trace lines, so a long session cannot flood Log.txt (0 = trace off).
+    #[serde(default)]
+    pub max_lines: usize,
 }
 
 impl Config {

@@ -91,6 +91,8 @@ int XPLMGetDatavi(void *r, int *out, int off, int max) {
     for (int i = off; i < 16 && n < max; i++, n++) if (out) out[n] = (int)d->value[i];
     return n;
 }
+/* The host has no byte-array (string) datarefs: nothing to copy. */
+int XPLMGetDatab(void *r, void *out, int off, int max) { (void)r; (void)out; (void)off; (void)max; return 0; }
 void *XPLMRegisterDataAccessor(const char *name, int types, int writable, GetI gi, SetI si, GetF gf, SetF sf,
                                GetD gd, SetD sd, void *a, void *b, void *c, void *e, void *f, void *g,
                                void *rr, void *wr) {

@@ -43,7 +43,7 @@ class ClickBinding:
 @dataclass
 class Bindings:
     anims: dict = field(default_factory=dict)    # node name -> AnimBinding
-    lights: dict = field(default_factory=dict)   # node name -> dataref (ATTR_light_level 0 1)
+    lights: dict = field(default_factory=dict)   # node name -> (dataref, nits) for ATTR_light_level 0 1
     clicks: dict = field(default_factory=dict)   # node name -> ClickBinding
     visibility: dict = field(default_factory=dict)  # node name -> dataref (hidden while <= 0.5)
     uses: list = field(default_factory=list)     # (TemplateUse, status, detail) for the report
@@ -139,7 +139,7 @@ def fbw_push_toggle(use, glue):
             code = f"({toggle}, Bool){inv} {POWER_TEST} or {pw}"
         else:
             code = f"{POWER_TEST} {pw}"
-        b.lights[f"{node}_SEQ{n}"] = glue.value_dataref(code, node, f"seq{n}")
+        b.lights[f"{node}_SEQ{n}"] = (glue.value_dataref(code, node, f"seq{n}"), LAMP_NITS)
     return b
 
 
@@ -230,11 +230,19 @@ def _try_statements(glue, code, b):
         return []
 
 
+# Lamp brightness for ATTR_light_level's photometric form (5th field, nits: "the maximum brightness of
+# your LIT texture" [sourced: OBJ8 spec]). Laminar's A330: annunciator and warning lamps 4000 (364 of
+# its light levels), panel backlighting on instrument_brightness_ratio_manual 500 (117) [measured].
+# Without it the lamps had no photometric brightness at all (sim run 5 lamps: 4-field form).
+LAMP_NITS = 4000
+PANEL_NITS = 500
+
+
 def _lamp(b, glue, node, code, what):
     if not node or not code:
         return
     try:
-        b.lights[node] = glue.value_dataref(code, node, what)
+        b.lights[node] = (glue.value_dataref(code, node, what), LAMP_NITS)
     except Unsupported as e:
         b.notes.append(f"{what} lamp not converted ({e})")
 
@@ -299,7 +307,8 @@ def asobo_emissive(use, glue):
     b = Bindings()
     pot = p.get("POTENTIOMETER")
     try:
-        b.lights[node] = glue.value_dataref(_product(code, _pot(pot) if pot else ""), node, "emissive")
+        b.lights[node] = (glue.value_dataref(_product(code, _pot(pot) if pot else ""), node, "emissive"),
+                          PANEL_NITS if pot else LAMP_NITS)
     except Unsupported as e:
         if "unresolved template parameter" in str(e):
             raise

@@ -7,6 +7,9 @@
 //!   the plugin) and steps the systems by the flight-time delta (zero while paused).
 //! - Status: `fxpc/systems/running` (1 while stepping), `fxpc/systems/tick_ms`, `fxpc/systems/start_state`.
 //! - A panic inside FBW's code is caught, logged to Log.txt and stops the systems; X-Plane keeps running.
+//! - Trace (`[trace]` in systems.toml): watched values logged on change, L:var writes from other
+//!   plugins (the glue's commands), and summaries of how many L:vars other plugins read, so one
+//!   Log.txt shows where a cockpit chain breaks (sim run 5: lamps dark, cause not in the log).
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{c_char, c_float, c_int, c_void, CStr, CString};
@@ -17,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use systems::simulation::StartState;
 
-use crate::core::{start_state_from_name, Config, Core};
+use crate::core::{start_state_from_name, Config, Core, TraceConfig};
 use crate::xplm::*;
 
 struct Plugin {
@@ -31,11 +34,157 @@ struct Plugin {
     tick_ms: f32,
     started: bool,
     running: bool,
+    trace: Option<Trace>,
 }
 
 thread_local! {
     static STATE: RefCell<Option<Plugin>> = const { RefCell::new(None) };
     static CONFIG: RefCell<Option<Config>> = const { RefCell::new(None) };
+    static EXTERNAL: RefCell<External> = RefCell::new(External::default());
+}
+
+/// What other plugins did through our L:var datarefs (filled by the accessors).
+#[derive(Default)]
+struct External {
+    on: bool,
+    read: Vec<bool>,
+    writes: u64,
+    changed: Vec<(usize, f64, f64)>,
+}
+
+enum Source {
+    Lvar(usize),
+    Ref(Option<Reader>),
+}
+
+struct Watch {
+    name: String,
+    source: Source,
+    last: Option<String>,
+}
+
+impl Watch {
+    fn new(name: &str, core: &Core) -> Self {
+        let bare = name.strip_prefix("fxpc/lvar/").unwrap_or(name);
+        let source = match core.registry.lvar_index(bare) {
+            Some(i) => Source::Lvar(i),
+            None if name.contains('/') => Source::Ref(Reader::find(name)),
+            None => Source::Ref(Reader::find(&format!("fxpc/lvar/{name}"))),
+        };
+        Self { name: name.to_owned(), source, last: None }
+    }
+
+    fn value(&self, core: &Core) -> Option<f64> {
+        match &self.source {
+            Source::Lvar(i) => core.registry.lvars.get(*i).map(|l| l.value),
+            Source::Ref(r) => r.as_ref().and_then(|r| r.get(None)),
+        }
+    }
+
+    /// The value as logged: a number, or the text of a string dataref (the glue's last Lua error).
+    fn shown(&self, core: &Core) -> String {
+        if let Source::Ref(Some(r)) = &self.source {
+            if let Some(t) = r.get_text() {
+                return format!("{t:?}");
+            }
+        }
+        fmt(self.value(core))
+    }
+}
+
+fn fmt(v: Option<f64>) -> String {
+    match v {
+        None => "n/a".to_owned(),
+        Some(v) if v.fract() == 0.0 && v.abs() < 1e9 => format!("{v:.0}"),
+        Some(v) => format!("{v:.3}"),
+    }
+}
+
+/// Seconds of flight time after stepping starts at which a summary line is written.
+const SUMMARY_AT: [f64; 6] = [5.0, 30.0, 120.0, 300.0, 900.0, 1800.0];
+
+struct Trace {
+    watch: Vec<Watch>,
+    summary: Vec<Watch>,
+    lines: usize,
+    max_lines: usize,
+    start: Option<f64>,
+    next_summary: usize,
+    writes_per_lvar: HashMap<usize, u32>,
+}
+
+impl Trace {
+    fn new(cfg: &TraceConfig, core: &Core) -> Option<Self> {
+        if cfg.max_lines == 0 {
+            return None;
+        }
+        let mut t = Self {
+            watch: cfg.watch.iter().map(|n| Watch::new(n, core)).collect(),
+            summary: cfg.summary.iter().map(|n| Watch::new(n, core)).collect(),
+            lines: 0,
+            max_lines: cfg.max_lines,
+            start: None,
+            next_summary: 0,
+            writes_per_lvar: HashMap::new(),
+        };
+        let missing: Vec<&str> = t.watch.iter().chain(&t.summary)
+            .filter(|w| matches!(w.source, Source::Ref(None))).map(|w| w.name.as_str()).collect();
+        let own = t.watch.iter().chain(&t.summary).filter(|w| matches!(w.source, Source::Lvar(_))).count();
+        t.line(&format!(
+            "trace on: {} watched, {} in summaries ({} owned here, {} datarefs of other plugins){}",
+            t.watch.len(), t.summary.len(), own, t.watch.len() + t.summary.len() - own - missing.len(),
+            if missing.is_empty() { String::new() } else { format!("; not found: {}", missing.join(", ")) }));
+        Some(t)
+    }
+
+    fn line(&mut self, msg: &str) {
+        if self.lines < self.max_lines {
+            log(&format!("trace {msg}"));
+        } else if self.lines == self.max_lines {
+            log("trace: line limit reached, no more trace lines");
+        }
+        self.lines += 1;
+    }
+
+    fn frame(&mut self, now: f64, core: &Core, tick_ms: f32) {
+        let t0 = *self.start.get_or_insert(now);
+        let t = now - t0;
+        let changed = EXTERNAL.with(|e| e.try_borrow_mut().map(|mut e| std::mem::take(&mut e.changed)).unwrap_or_default());
+        for (i, old, new) in changed {
+            let n = {
+                let n = self.writes_per_lvar.entry(i).or_insert(0);
+                *n += 1;
+                *n
+            };
+            if n <= 10 {
+                let name = core.registry.lvars.get(i).map(|l| l.name.as_str()).unwrap_or("?").to_owned();
+                self.line(&format!("t={t:.1} s: another plugin wrote {name} {} -> {}{}", fmt(Some(old)), fmt(Some(new)),
+                                   if n == 10 { " (further writes counted only)" } else { "" }));
+            }
+        }
+        let mut msgs = vec![];
+        for w in &mut self.watch {
+            let v = Some(w.shown(core));
+            if v != w.last {
+                msgs.push(match &w.last {
+                    None => format!("t={t:.1} s: {} = {}", w.name, v.as_deref().unwrap_or("")),
+                    Some(old) => format!("t={t:.1} s: {} {} -> {}", w.name, old, v.as_deref().unwrap_or("")),
+                });
+                w.last = v;
+            }
+        }
+        for m in msgs {
+            self.line(&m);
+        }
+        if self.next_summary < SUMMARY_AT.len() && t >= SUMMARY_AT[self.next_summary] {
+            self.next_summary += 1;
+            let (read, writes) = EXTERNAL.with(|e| e.try_borrow().map(|e| (e.read.iter().filter(|r| **r).count(), e.writes)).unwrap_or((0, 0)));
+            let values: Vec<String> = self.summary.iter().chain(&self.watch).map(|w| format!("{}={}", w.name, w.shown(core))).collect();
+            self.line(&format!(
+                "t={t:.0} s summary: other plugins read {read} of {} L:vars and wrote {writes} times; tick {tick_ms:.2} ms; {}",
+                core.registry.lvars.len(), values.join(" ")));
+        }
+    }
 }
 
 fn guard<T: Default>(what: &str, f: impl FnOnce() -> T) -> T {
@@ -107,12 +256,17 @@ impl Plugin {
             }
             log(&format!("start state {:?}; stepping (after {} frames)", self.core.start_state, self.frames));
             self.running = true;
+            self.trace = Trace::new(&self.config.trace, &self.core);
+            EXTERNAL.with(|e| *e.borrow_mut() = External { on: self.trace.is_some(), ..External::default() });
         }
         if !self.running {
             return;
         }
         let paused = self.read("sim/time/paused", None).unwrap_or(0.0) > 0.5;
         let now = self.read("sim/time/total_flight_time_sec", None).unwrap_or(0.0);
+        if let Some(t) = self.trace.as_mut() {
+            t.frame(now, &self.core, self.tick_ms);
+        }
         let delta = match self.last_flight_time {
             Some(t) if !paused && now > t => now - t,
             _ => 0.0,
@@ -140,6 +294,17 @@ impl Plugin {
 /// Non-finite values (FBW writes NaN for e.g. TR currents with no voltage) read as 0: X-Plane
 /// consumers such as OBJ8 animations have no use for NaN.
 fn lvar_get(refcon: *mut c_void) -> f64 {
+    EXTERNAL.with(|e| {
+        if let Ok(mut e) = e.try_borrow_mut() {
+            let i = refcon as usize;
+            if e.on {
+                if e.read.len() <= i {
+                    e.read.resize(i + 1, false);
+                }
+                e.read[i] = true;
+            }
+        }
+    });
     STATE.with(|s| {
         s.try_borrow()
             .ok()
@@ -153,7 +318,18 @@ fn lvar_set(refcon: *mut c_void, v: f64) {
     STATE.with(|s| {
         if let Ok(mut p) = s.try_borrow_mut() {
             if let Some(l) = p.as_mut().and_then(|p| p.core.registry.lvars.get_mut(refcon as usize)) {
+                let old = l.value;
                 l.value = v;
+                EXTERNAL.with(|e| {
+                    if let Ok(mut e) = e.try_borrow_mut() {
+                        if e.on {
+                            e.writes += 1;
+                            if old != v && e.changed.len() < 1000 {
+                                e.changed.push((refcon as usize, old, v));
+                            }
+                        }
+                    }
+                });
             }
         }
     })
@@ -318,6 +494,7 @@ pub unsafe extern "C" fn XPluginEnable() -> c_int {
                 tick_ms: 0.0,
                 started: false,
                 running: false,
+                trace: None,
             })
         });
         XPLMRegisterFlightLoopCallback(Some(flight_loop), -1.0, null_mut());

@@ -42,6 +42,10 @@
 "RUDDER_TRIM_RIGHT" = { command = "sim/flight_controls/rudder_trim_right" }
 "RUDDER_TRIM_RESET" = { command = "sim/flight_controls/rudder_trim_center" }
 "AUTOPILOT_OFF" = { command = "sim/autopilot/servos_off_any" }
+# "[0]: Source bus.N name (or index) [1]: circuit.N name (or index) Toggle circuit connection state with a
+# bus" (aircraft-electrical-events); FUELSYSTEM_VALVE_TOGGLE takes the valve index (FBW: `46 (>K:…)`).
+"2:ELECTRICAL_BUS_TO_CIRCUIT_CONNECTION_TOGGLE" = { toggle_state = "CIRCUIT CONNECTION ON:{p1}" }
+"FUELSYSTEM_VALVE_TOGGLE" = { toggle_state = "FUELSYSTEM VALVE SWITCH:{p0}" }
 "LIGHT_POTENTIOMETER_{n}_SET" = { set = "LIGHT POTENTIOMETER:{n}", value = "p0", scale = 0.01 }
 
 # MSFS A:vars read from an element of an X-Plane array dataref ({n} from the A:var index). `unit`: how
@@ -65,6 +69,15 @@
 # them as 0-1 ([Switches.0] Potentiometer.86=0.5 in apron.FLT) [measured].
 [avar_state]
 "LIGHT POTENTIOMETER:{n}" = { dataref = "fxpc/avar/LIGHT_POTENTIOMETER/{n}", flt = "Switches.0/Potentiometer.{n}", default = 1.0, unit = "ratio" }
+# MSFS electrical circuits and fuel valves (FBW's fuel panel toggles them; MSFS's own fuel model uses them,
+# FBW's Rust does not read them [measured: not among the systems' variables]). Held here so the panel's
+# buttons latch and light. Circuits start connected, as systems.cfg lists their bus connections
+# (circuit.2 = Type:CIRCUIT_FUEL_PUMP:1#Connections:bus.1, systems.cfg:366) [inferred]; valves start from the
+# flight file ([FuelSystem.0] Valve.n). BUS LOOKUP INDEX selects the bus a CIRCUIT CONNECTION ON read refers
+# to; FBW's fuel circuits each have one bus, so the state is kept per circuit.
+"CIRCUIT CONNECTION ON:{n}" = { dataref = "fxpc/avar/CIRCUIT_CONNECTION_ON/{n}", default = 1.0, unit = "ratio" }
+"FUELSYSTEM VALVE SWITCH:{n}" = { dataref = "fxpc/avar/FUELSYSTEM_VALVE_SWITCH/{n}", flt = "FuelSystem.0/Valve.{n}", default = 0.0, unit = "ratio" }
+"BUS LOOKUP INDEX" = { dataref = "fxpc/avar/BUS_LOOKUP_INDEX", default = 0.0, unit = "number" }
 
 # Stand-in values for L:vars nothing else sets (neither FBW's systems nor its flight files).
 # Each one is listed in the build report so none of them is mistaken for real behaviour.
