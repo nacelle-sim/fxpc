@@ -44,7 +44,7 @@ ready_ref = "sim/weather/aircraft/barometer_current_pas"
 "PLANE ALT ABOVE GROUND" = { ref = "sim/flightmodel/position/y_agl", scale = 3.2808399 }             # Feet <- m
 "VELOCITY WORLD Y" = { ref = "sim/flightmodel/position/vh_ind_fpm" }                                 # feet per minute
 "PLANE PITCH DEGREES" = { ref = "sim/flightmodel/position/theta", scale = -1.0 }                     # MSFS pitch up negative
-"PLANE BANK DEGREES" = { ref = "sim/flightmodel/position/phi", scale = -1.0 }                        # MSFS bank right negative [inferred: X-Plane phi right positive]
+"PLANE BANK DEGREES" = { ref = "sim/flightmodel/position/phi", scale = -1.0 }                        # MSFS bank right negative; X-Plane phi right positive [measured: Claude's PFD shot 2026-10-13, phi +20 reads as a right bank]
 "PLANE HEADING DEGREES TRUE" = { ref = "sim/flightmodel/position/true_psi" }                         # Degrees
 "PLANE HEADING DEGREES MAGNETIC" = { ref = "sim/flightmodel/position/mag_psi" }                      # Degrees
 "PLANE LATITUDE" = { ref = "sim/flightmodel/position/latitude" }                                     # degree latitude

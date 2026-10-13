@@ -3,7 +3,11 @@
 //! Copyright (C) 2026 FXPC. GPLv3 (it links FlyByWire's GPLv3 `systems` and `a380_systems` crates,
 //! (c) FlyByWire Simulations; docs/10 rows 5-6).
 pub mod core;
+pub mod draw;
+pub mod pfd;
 #[cfg(feature = "plugin")]
 mod plugin;
 #[cfg(feature = "plugin")]
 mod xplm;
+#[cfg(feature = "plugin")]
+mod pg;

@@ -155,6 +155,7 @@ ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, xplane-sdk/, fxpc-co
                 # Claude's own sim check: X-Plane windowed at UT43 (grass strip), scripted camera,
                 # datarefs and screenshots -> out/simshots/<stamp>/ (tools/fxpc/shot/, ~1.5 min)
 python -m fxpc.shot.rays OBJDIR EYE TARGET   # ray-cast what lies in front of a surface (PYTHONPATH=tools)
+out/work/systems/target/release/fxpc_pfd_preview OUT.svg [--pitch D --roll D --no-att ...]  # PFD as SVG, no X-Plane
 ```
 Pipeline modules: `systems.py` (FBW's Rust systems → `fxpc_systems` plugin; owns 1,889 L:vars,
 docs/60 §9.2) → `behaviour.py` (FBW template expansion) → `templates.py` (one rule per template;
@@ -208,6 +209,14 @@ Measured while building it (2026-10-08; details in the module docstrings):
   (`shot/scripts/click_spots.txt`). X-Plane saves that flag on quit (`_show_hotspots` in
   `Output/preferences/X-Plane.prf`), so a shot script must set it back to 0 before `quit`. Gate `clicks`.
 - **DDS:** X-Plane reads DDS in KTX2's row order (run 6); FBW's BC3 albedos rewrap with no flip.
+- **Native displays (2026-10-13):** drawn in the systems plugin (`bridge/src/pfd.rs` on `draw.rs`'s
+  Canvas; `pg.rs` = Panel Graphics, declared from the XPLM 440 headers in XLua's repo,
+  `xplane-sdk/xlua-master-headers/`). Panel Graphics: convex polygons only; no scissor/stencil setup
+  while a rotation is active (clip the sphere with a stencil mask recorded first). The captain PFD
+  (`fxpc_pfd_capt`, 768 x 1024) is clean-room from the FCOM: geometry and colours measured on its
+  figures (`fcom/figs/`, rendered with `pdftoppm`), never from FBW's PFD. FBW's IR needs 28 s of
+  attitude initialisation after NAV (2 s in its preset quick mode). Shot tests tilt the parked aircraft
+  with `override_planepath`; releasing it after a tilt crashes the flight.
 - **MAT:** glTF's metallicFactor/roughnessFactor are baked in (glass has metallicFactor 0).
 - **Animations:** rotation keys come from quaternions and are unwrapped along glTF's short path
   (matrix axes are noise at 180°: run 5's tipped-over knobs). **Texture budget:** X-Plane had ~2 GB

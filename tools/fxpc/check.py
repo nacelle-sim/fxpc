@@ -797,7 +797,7 @@ def check_plugin_host(out, xplane):
     declare = []
     for r in refs + ["sim/time/paused", "sim/time/total_flight_time_sec", "sim/flightmodel/engine/ENGN_running"]:
         declare += ["simt", r, str(types.get(r, 2)), "0"]
-    passed, problems = [], []
+    passed, problems, outputs = [], [], {}
     for sc in sorted(SCENARIOS.glob("*.toml")):
         data = tomllib.loads(sc.read_text())
         script = list(declare)
@@ -814,6 +814,7 @@ def check_plugin_host(out, xplane):
         # The probe's REST environment, which the host also defaults to, sets the parked aircraft.
         r = subprocess.run([str(host), str(so), *script], capture_output=True, text=True, timeout=120)
         text = r.stdout
+        outputs[sc.stem] = text
         notfound = re.findall(r"dataref not found[^:]*: (\S+)", text)
         bad = [l for l in text.splitlines() if "FAIL" in l or "PANIC" in l or "panic" in l]
         # The in-sim trace ([trace] in systems.toml) must report the scenario's own cockpit writes:
@@ -834,15 +835,36 @@ def check_plugin_host(out, xplane):
         "sim", "sim/weather/aircraft/barometer_current_pas", "101325", "frames", "40",
         "expect", "fxpc/systems/running", "1", "expect", "fxpc/systems/start_state", "6"]
     r = subprocess.run([str(host), str(so), *script], capture_output=True, text=True, timeout=120)
+    outputs["late-weather"] = r.stdout
     bad = [l for l in r.stdout.splitlines() if "FAIL" in l or "PANIC" in l]
     if r.returncode or "HOST_RESULT PASS" not in r.stdout:
         problems.append(f"late-weather: {bad[:3] or r.stdout.strip()[-200:]}")
     else:
         passed.append("late-weather")
     summary = [l for l in text.splitlines() if l.startswith("HOST:") and "frames" in l]
+    # Native displays (docs/60 §4d): every device the screens object binds that the plugin owns
+    # (fxpc_*, not the XLua display test's fxpc_test_*) is created and drawn in every scenario; in the
+    # PFD scenario, where IR 1 is aligned, the captain PFD draws the attitude sphere (a mask), not the
+    # ATT flag alone.
+    screens = out / "FXPC_A380X/objects/A380_COCKPIT_SCREENS.obj"
+    bound = sorted({m for m in re.findall(r"ATTR_cockpit_device\s+(\S+)", screens.read_text() if screens.exists() else "")
+                    if m.startswith("fxpc_") and not m.startswith("fxpc_test_")})
+    drawn = {}
+    for name, out_text in outputs.items():
+        for m in re.finditer(r"HOST: device (\S+) (\d+)x(\d+): (\d+) draws, (\d+) polygons, (\d+) line calls, "
+                             r"(\d+) texts, (\d+) masks", out_text):
+            drawn.setdefault(m.group(1), {})[name] = (int(m.group(4)), int(m.group(5)), int(m.group(8)))
+    for dev in bound:
+        runs = drawn.get(dev, {})
+        if len(runs) < len(outputs) or any(d == 0 for d, _, _ in runs.values()):
+            problems.append(f"device {dev}: created and drawn in {len(runs)} of {len(outputs)} runs")
+        elif dev == "fxpc_pfd_capt" and runs.get("pfd_attitude", (0, 0, 0))[2] == 0:
+            problems.append("fxpc_pfd_capt: no attitude sphere drawn with IR 1 aligned (pfd_attitude)")
+    devs = "; ".join(f"{d}: {sum(v[0] for v in drawn.get(d, {}).values())} draws, "
+                     f"{drawn.get(d, {}).get('pfd_attitude', (0, 0, 0))[1]} polygons with IR 1 aligned" for d in bound)
     return not problems, ("; ".join(problems) if problems else
                           f"scenarios through the real plugin: {', '.join(passed)}; "
-                          + (summary[-1][6:] if summary else ""))
+                          + (summary[-1][6:] if summary else "") + (f"; devices {devs}" if devs else ""))
 
 
 def run(out, xplane, log=print):

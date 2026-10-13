@@ -44,6 +44,7 @@ extern "C" {
         outDescription: *mut c_char,
     );
     pub fn XPLMEnableFeature(inFeature: *const c_char, inEnable: c_int);
+    pub fn XPLMGetSystemPath(outSystemPath: *mut c_char); // XPLMUtilities.h:95
 
     pub fn XPLMFindDataRef(inDataRefName: *const c_char) -> XPLMDataRef;
     pub fn XPLMGetDataRefTypes(inDataRef: XPLMDataRef) -> c_int;

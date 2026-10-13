@@ -1,0 +1,50 @@
+# Captain PFD, native (bridge/src/pfd.rs, device fxpc_pfd_capt): the ATT flag while FBW's IR 1 is off,
+# then the attitude section once it has aligned (28 s attitude initialisation, FBW adirs.rs:1710), then
+# banked and pitched attitudes set through X-Plane's plane-path override (phi +20 must read as a RIGHT
+# bank: checks the PLANE BANK sign in overlays/systems.toml, [inferred] until this shot).
+# Screen centre (-0.559, 1.927, -1.670), normal (0, 0.333, 0.943) in OBJ coordinates [measured: SCREENS obj].
+# The camera stays world-fixed while the override tilts the aircraft, so banked shots show the whole screen
+# tilted; read the bank against the display's own frame. Releasing the override after a tilt made X-Plane
+# report a crash (run 2026-10-13), so the script quits with the override still on.
+cmd sim/view/3d_cockpit_cmnd_look
+localtime 13
+wait 20
+origin -0.524 2.395 -0.810
+eye -0.559 2.127 -1.104
+look -0.559 1.927 -1.670
+dref sim/graphics/view/field_of_view_deg 35
+wait 2
+shot pfd_cold
+dref sim/cockpit2/electrical/GPU_generator_on 1
+wait 2
+dref fxpc/lvar/A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON 1
+dref fxpc/lvar/A32NX_CONFIG_ADIRS_IR_ALIGN_TIME 1
+dref fxpc/lvar/A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB 1
+dref fxpc/lvar/A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB 1
+dref fxpc/lvar/A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB 1
+wait 5
+shot pfd_aligning
+wait 30
+log fxpc/lvar/A32NX_ADIRS_ADIRU_1_STATE
+log fxpc/lvar/A32NX_ADIRS_IR_1_PITCH
+log fxpc/lvar/A32NX_ADIRS_IR_1_ROLL
+shot pfd_aligned
+eye -0.524 2.395 -0.810
+look -0.559 1.927 -1.670
+dref sim/graphics/view/field_of_view_deg 60
+wait 2
+shot pfd_pilot_view
+eye -0.559 2.127 -1.104
+look -0.559 1.927 -1.670
+dref sim/graphics/view/field_of_view_deg 35
+dref sim/operation/override/override_planepath[0] 1
+dref sim/flightmodel/position/theta 5
+dref sim/flightmodel/position/phi 20
+wait 3
+log fxpc/lvar/A32NX_ADIRS_IR_1_ROLL
+shot pfd_bank_right_20_pitch_5
+dref sim/flightmodel/position/theta 28
+dref sim/flightmodel/position/phi -30
+wait 3
+shot pfd_pitch_28_bank_left_30
+quit

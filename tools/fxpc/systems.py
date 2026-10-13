@@ -36,6 +36,10 @@ crate-type = ["cdylib", "rlib"]
 name = "fxpc_systems_probe"
 path = "{bridge}/src/bin/probe.rs"
 
+[[bin]]
+name = "fxpc_pfd_preview"
+path = "{bridge}/src/bin/pfd_preview.rs"
+
 [features]
 plugin = []
 
@@ -149,8 +153,10 @@ def build(upstream, out):
         shutil.copy2(lock, pkg / "Cargo.lock")
     _cargo(pkg, "--lib", "--features", "plugin")
     _cargo(pkg, "--bin", "fxpc_systems_probe")
+    _cargo(pkg, "--bin", "fxpc_pfd_preview")
     rel = pkg / "target" / "release"
-    return {"plugin": rel / "libfxpc_systems.so", "probe": rel / "fxpc_systems_probe", "pkg": pkg}
+    return {"plugin": rel / "libfxpc_systems.so", "probe": rel / "fxpc_systems_probe",
+            "pfd_preview": rel / "fxpc_pfd_preview", "pkg": pkg}
 
 
 def probe_vars(paths, out, config):
