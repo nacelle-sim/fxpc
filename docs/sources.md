@@ -21,7 +21,7 @@ row when a pin changes, and keep the old pin in git history. Unless noted, rows 
 |---|---|---|---|---|
 | X-Plane 12 | **12.4.4-b4** (beta) installed | Yosh, 2026-10-07; binary `X-Plane-x86_64` modified 2026-10-06 15:34; `Resources/plugins/DataRefs.txt:1` = `2 1210 Tue Oct  6 15:00:48 2026` | Commercial product of Laminar Research (EULA not reviewed) | `Log.txt:1` still reads `X-Plane 12.4.4-b3-5bfd5a53 (build 124413 Intel 64-bit, Vulkan …)` from the last launch (2026-10-03), because X-Plane has not been launched since the update. Install: `/mnt/data/X-Plane 12/`. Plane Maker and Airfoil Maker binaries share the 2026-10-06 date. |
 | Google Antigravity CLI (`agy`) | **1.3.1** | `agy --version` | Google product (terms not reviewed) | It was 1.2.15 earlier the same day, so the version can change between sessions. Flags checked with `agy --help`; the changelog facts used are in `orchestration/PROTOCOL.md`. |
-| GitHub CLI (`gh`) | — | `gh auth status` | — | Logged in as `Yosh145`; used for https://github.com/Yosh145/fxpc. |
+| GitHub CLI (`gh`) | — | `gh auth status` | — | Active account `nacelle-sim` (repo transferred from `Yosh145`, 2026-10-13); used for https://github.com/nacelle-sim/fxpc. |
 | Python | 3.14.7 | `python3 --version` | PSF | Pillow and numpy present (`docs/archive/04-xplane-target.md:101`). |
 | ImageMagick | — | `command -v magick` | — | Cannot decode KTX2 (`docs/archive/04-xplane-target.md:104-108`). |
 | Blender, `basisu` | **absent** | `command -v` | — | Unchanged since 2026-09-20. |

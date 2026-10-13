@@ -28,7 +28,7 @@ developer once they are complete. For the record: the A380X ISIS (`ISISlegacy`) 
 with no msfs-sdk imports, so it is in the portable group of the audit (`docs/10`, row 14). How that
 port was made is not known to us.
 
-Repo: https://github.com/Yosh145/fxpc (private; being handed off, 2026-10-08).
+Repo: https://github.com/nacelle-sim/fxpc (private; being handed off, 2026-10-08).
 
 ## Ground rules
 

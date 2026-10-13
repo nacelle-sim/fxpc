@@ -6,7 +6,7 @@ open-source **A380X** (`fbw-a380x` in https://github.com/flybywiresim/aircraft) 
 scope, because a study-level one already exists for X-Plane (ToLiss).
 
 **Solo project:** Yosh, Claude (Claude Code) and Google Antigravity (`agy`). Yosh owns every part:
-models, animations, systems, displays, flight model, sound. Repo: https://github.com/Yosh145/fxpc
+models, animations, systems, displays, flight model, sound. Repo: https://github.com/nacelle-sim/fxpc
 (**private**: Yosh, 2026-10-08, keeps it private because the project is being handed off to someone else;
 do not make it public without a new decision).
 
@@ -87,7 +87,7 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
   at launch, so it can lag the installed version.
 - agy **1.3.3** at `~/.local/bin/agy` (was 1.3.1). Its version can change between sessions, so check
   `agy --version`. `agy models` lists the models; briefs default to `gemini-3.8-flash-high` (1.3.3 dropped `gemini-3.1-pro-high`).
-- `gh` is logged in as `Yosh145`. Python 3.14 with Pillow and numpy, and ImageMagick, are installed.
+- `gh` is logged in as `nacelle-sim` (active; owns the repo since 2026-10-13) and `Yosh145`. Python 3.14 with Pillow and numpy, and ImageMagick, are installed.
   Blender is not installed; whether to use it is under evaluation (`docs/50`).
 - `toolchain/` (gitignored): XLua 2.0.0-b3 (beta, for `./fxpc variant display`), KTX-Software 4.4.2 (`toolchain/ktx-4.4.2/bin`, needs
   `LD_LIBRARY_PATH=toolchain/ktx-4.4.2/lib`) and a Python venv `toolchain/pyenv/` (texture2ddecoder,
