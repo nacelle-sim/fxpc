@@ -126,4 +126,4 @@ Non-commercial only: the converted aircraft may not be sold or bundled into anyt
 
 ---
 
-<div align="center"><sub>Built by Yosh · Factory build, 2026</sub></div>
+<div align="center"><sub>Built by nacelle-sim · Factory build, 2026</sub></div>

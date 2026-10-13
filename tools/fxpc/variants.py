@@ -1,7 +1,7 @@
 """Diagnostic variants of the built aircraft for one-session A/B tests in the sim (docs/60 §10.1).
 
 Each variant is a sibling folder of out/FXPC_A380X with everything hard-linked except what differs,
-and its own .acf name, so Yosh can load them one after another in the same X-Plane session:
+and its own .acf name, so nacelle-sim can load them one after another in the same X-Plane session:
 
   nomat    no normal or material maps (albedo, LIT and geometry only): isolates the material maps
   dds      M1 proving test "Texture tools" (docs/60 §4): the fuselage albedos FUSE1 and FUSE2 (BC3 in

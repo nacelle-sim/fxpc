@@ -1,6 +1,6 @@
 # Converter master plan (FBW A380X → X-Plane 12)
 
-Decided 2026-09-20 by Yosh. Supersedes the Blender-centred parts of `02-conversion-design.md`.
+Decided 2026-09-20 by nacelle-sim. Supersedes the Blender-centred parts of `02-conversion-design.md`.
 X-Plane facts referenced here are in `04-xplane-target.md`; upstream facts in `01-upstream-findings.md`.
 
 ## Decision

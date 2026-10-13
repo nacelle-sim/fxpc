@@ -12,7 +12,7 @@ Channel mapping:
 
 The X-Plane side of MAT (R metalness, G gloss, B unused) and NRM (B = 0) is [inferred] from Laminar's
 A330 textures (MAT: R low on paint, higher on engine metal; G high; B = 0). Normal maps keep FBW's
-green channel: sim run 5 compared both in one session and the unflipped maps looked right [Yosh,
+green channel: sim run 5 compared both in one session and the unflipped maps looked right [nacelle-sim,
 observed]; `normal_green` in the overlay still chooses.
 """
 from dataclasses import dataclass

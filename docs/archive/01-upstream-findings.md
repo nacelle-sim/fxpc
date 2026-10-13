@@ -1,8 +1,8 @@
 # Upstream findings (flybywiresim/aircraft, A380X)
 
 All **[measured]** unless marked otherwise. Commands were run from `/mnt/data/fxpc/fbw-aircraft`
-(a `--depth 1` clone with submodules): by Yosh in fish 4.6.0 (session 1), and by Claude Code with
-Yosh's OK (session 2, 2026-09-19; commands in `03-open-questions-and-next-steps.md`). Package root used below:
+(a `--depth 1` clone with submodules): by nacelle-sim in fish 4.6.0 (session 1), and by Claude Code with
+nacelle-sim's OK (session 2, 2026-09-19; commands in `03-open-questions-and-next-steps.md`). Package root used below:
 
 ```
 P=fbw-a380x/src/base/flybywire-aircraft-a380-842/SimObjects/AirPlanes/FlyByWire_A380X
@@ -374,4 +374,4 @@ least `and or ! == * + % &gt; if{ } els{ }`, plus variable reads with units. Tha
 - MCP: `gvitzi/xplane-ai-mcp` (X-Plane 12 web API; datarefs/commands over HTTP/WebSocket require
   12.1.1+; flight start/update API requires 12.4.0+); `josvisser66` X-Plane Control plugin.
 - GitHub blocked automated browsing of the repo tree, so everything above about repo internals comes
-  from Yosh's terminal output, not from browsing.
+  from nacelle-sim's terminal output, not from browsing.

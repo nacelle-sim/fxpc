@@ -10,7 +10,7 @@ parts = ["A380_FUSELAGE", "A380_WINGS", "A380_GEAR_*", "A380_COCKPIT"]
 
 [textures]
 # Largest texture edge written (one value, or per kind: {ALB = 4096, NRM = 2048, ...}); bigger sources
-# use a smaller mip. Sim run 5: X-Plane had ~1.6-2.7 GB for textures on Yosh's 8 GB card and our 3.09 G
+# use a smaller mip. Sim run 5: X-Plane had ~1.6-2.7 GB for textures on nacelle-sim's 8 GB card and our 3.09 G
 # loaded texels made it scale every texture down 2-4x and reload them every ~10 s ("Target scale moved
 # to 2/4", Log.txt) [measured]. Laminar's A330 loads ~1.5 G texels (102 DDS, 1.04 G; large PNGs 0.48 G)
 # [measured]. 2048 everywhere: 1.23 G texels, no blurrier than run 5 showed and without the reloads.
@@ -19,7 +19,7 @@ max_size = 2048
 texel_budget = 1.55e9
 # FBW normal maps are DirectX convention (ASOBO_normal_map_convention, measured). Sim run 5 (A/B in one
 # session, 2026-10-11): "flip" looked mangled (see-through cowls, mirror-like walls) and the nrmkeep
-# variant ("keep") looked right [Yosh, observed]. Run 3's opposite reading came with that run's other
+# variant ("keep") looked right [nacelle-sim, observed]. Run 3's opposite reading came with that run's other
 # bugs (shared buffers, LOD slab, occluder, unclamped normals), so it did not isolate the green channel.
 normal_green = "keep"
 

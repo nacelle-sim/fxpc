@@ -106,7 +106,7 @@ re-running against a new pin, ask Claude to recreate the script in `tools/`.
 
 - Has anyone told the FBW team about the port? Are any A380X assets MSFS-derived (license)?
 - Which cockpit variant/LOD is the target for the first playable build?
-- What did Yosh mean by "Model Editor"? (No standalone X-Plane model editor is known; see charter.)
+- What did nacelle-sim mean by "Model Editor"? (No standalone X-Plane model editor is known; see charter.)
 - Where do engines, tail, doors and control surfaces live in the glTFs (none appeared as separate files)?
 - **Where do the work copy (joined `.bin`, ~112 MB with the glTF) and slice `.blend` files live?**
   Neither may go in the clone. Keeping FBW geometry inside this repo, even gitignored, bends the "no
@@ -116,8 +116,8 @@ re-running against a new pin, ask Claude to recreate the script in `tools/`.
   to a copy of a default aircraft **[proposal]**. Reading the exported OBJ8 text needs no X-Plane at all.
 - The 218 XML `NODE_ID`s that name no glTF node: stale A32NX-era entries, or nodes renamed in the
   model? The converter will skip and report them either way.
-- Yosh is new to Blender. The hand-build could be done by him with step-by-step guidance, or by AI
-  through a Blender MCP or `bpy` with him refining it. Either way, the ground rule "verify before
+- nacelle-sim is new to Blender. The hand-build could be done by them with step-by-step guidance, or by AI
+  through a Blender MCP or `bpy` with them refining it. Either way, the ground rule "verify before
   scripting" still applies.
 
 ## Unverified assumptions to check

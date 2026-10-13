@@ -1,4 +1,4 @@
-# Displays and lamps check (Yosh, 2026-10-11). OBJ frame: x right, y up, z aft; eye = acf/_pe_xyz.
+# Displays and lamps check (nacelle-sim, 2026-10-11). OBJ frame: x right, y up, z aft; eye = acf/_pe_xyz.
 cmd sim/view/3d_cockpit_cmnd_look
 localtime 13
 wait 20

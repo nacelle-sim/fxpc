@@ -11,7 +11,7 @@
 ## Goal
 
 Document what the X-Plane plugin SDK and the sim offer, as of X-Plane 12.4.x, for integrating aircraft
-systems and avionics. Yosh runs **12.4.4-b4**, a beta. Go version by version, with sources, and mark
+systems and avionics. nacelle-sim runs **12.4.4-b4**, a beta. Go version by version, with sources, and mark
 beta-only features.
 
 **Do not describe any feature you have not found a source for.** Rumours and forum claims go in the
@@ -21,7 +21,7 @@ separate "Unconfirmed" table, with their URL.
 
 X-Plane install facts, recorded by Claude on 2026-10-07 (agy does not read the install; cite these
 as "brief 004"):
-- **Installed version: 12.4.4-b4** (beta). Yosh confirmed it; `X-Plane-x86_64`, `Plane Maker-x86_64`
+- **Installed version: 12.4.4-b4** (beta). nacelle-sim confirmed it; `X-Plane-x86_64`, `Plane Maker-x86_64`
   and `Airfoil Maker-x86_64` were all modified 2026-10-06 15:34:08 -0400.
 - `Log.txt` lags because X-Plane has not been launched since the update. Its line 1 reads
   `Log.txt for X-Plane 12.4.4-b3-5bfd5a53 (build 124413 Intel 64-bit, Vulkan 2405002687eb6dfc5b7754f7e59649ff0cc0f6d9)`,
@@ -32,7 +32,7 @@ as "brief 004"):
 - `Resources/plugins/Commands.txt`: no header line; 3,165 non-empty entry lines.
 - No `XPLM*.h` headers anywhere under `Resources/` (searched to depth 5).
 
-Local (read-only), inside the repo: **`xplane-sdk/`**, the X-Plane plugin SDK that Yosh downloaded
+Local (read-only), inside the repo: **`xplane-sdk/`**, the X-Plane plugin SDK that nacelle-sim downloaded
 on 2026-10-07 (gitignored; files dated 2026-02-24):
 - `xplane-sdk/README.txt`: the per-release notes for every SDK version. The newest entry is
   "X-Plane SDK Release 4.3.0 2/21/2026" (requires X-Plane 12.4.0 or newer), followed by 4.2.0

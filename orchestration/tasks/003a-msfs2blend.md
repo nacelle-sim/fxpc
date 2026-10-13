@@ -81,7 +81,7 @@ Brief: 003a rev 1 · Model: … · Date: … · Repo HEAD: <sha>
 
 ## Fit verdict [inferred]
 
-## Suggested hands-on test (for Yosh, later)
+## Suggested hands-on test (for nacelle-sim, later)
 
 ## Commands used
 

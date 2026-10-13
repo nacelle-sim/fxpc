@@ -1,11 +1,11 @@
 # 10 — Licensing audit
 
-Status: **accepted by Yosh 2026-10-08** (draft 1 of 2026-10-07). Encoded as rules in `overlays/classes.toml`. Built from accepted briefs 001, 002 and 005 (`orchestration/reports/`),
+Status: **accepted by nacelle-sim 2026-10-08** (draft 1 of 2026-10-07). Encoded as rules in `overlays/classes.toml`. Built from accepted briefs 001, 002 and 005 (`orchestration/reports/`),
 FBW's one reply, and the conservative defaults recorded in `docs/sources.md`. Brief 005 covers
 the A32NX flight management code used by the A380X.
 
 > **Not legal advice.** This is an engineering reading of the license texts, written by Claude and
-> reviewed by Yosh. Where a text is unclear, the conservative reading is used and the question is
+> reviewed by nacelle-sim. Where a text is unclear, the conservative reading is used and the question is
 > listed in section 6.
 
 Tags: **[measured]** from files (path:line) or commands; **[sourced]** from cited text;
@@ -18,7 +18,7 @@ Tags: **[measured]** from files (path:line) or commands; **[sourced]** from cite
 | FBW main repo | Original source code: **GPLv3**. Original 3D assets: **CC BY-NC 4.0**. Assets made under Microsoft's "Game Content Usage Rules" (sentence names the A32NX): under those rules. | `fbw-aircraft/README.md:114-125` [measured]; full GPLv3 text in `fbw-aircraft/LICENSE` |
 | FBW large-files repo (models, textures, sounds) | Same split as above. Its `LICENSE` file is GPLv3, but the README assigns **CC BY-NC 4.0 to original 3D assets**. | `fbw-aircraft/large-files/README.md:21-32`, `large-files/LICENSE:1-2` [measured] |
 | msfs-avionics-mirror (`@microsoft/msfs-sdk`) | MIT **plus an addendum**: the Software "and any derivative works thereof are licensed only for usage in Microsoft Flight Simulator. Licensing is strictly prohibited otherwise." | `helpful-repos/msfs-avionics-mirror/LICENSE:1-6` [measured] |
-| FBW A380X dev team | Model conversion "would work"; some code is under incompatible terms (pointed to the mirror's LICENSE); "We also have some code from msfs-sdk in our tree", marked by SPDX headers and directory license files. | `docs/sources.md`, Communications [sourced: Discord via Yosh] |
+| FBW A380X dev team | Model conversion "would work"; some code is under incompatible terms (pointed to the mirror's LICENSE); "We also have some code from msfs-sdk in our tree", marked by SPDX headers and directory license files. | `docs/sources.md`, Communications [sourced: Discord via nacelle-sim] |
 | Bundled third-party code | fmt (MIT), tinyxml2 (zlib), nlohmann/json (MIT), inih (MIT), zlib (zlib), nanovg (zlib) | report 001 §A and §C [measured] |
 
 ## 2. Classes
@@ -89,9 +89,9 @@ display fonts (rows 18–19). Eight files: B612 and B612 Mono, Regular/Bold/Ital
 - The models, the behaviour logic, the Rust systems core and the C++ control laws are portable.
 - Every A380X file that touches rows 10–13 needs a replacement. Report 002 gives the counts; a
   per-file list is a factory input (docs/60).
-- FXPC's own licensing (proposal for Yosh): code **GPLv3** (required for anything derived from FBW
+- FXPC's own licensing (proposal for nacelle-sim): code **GPLv3** (required for anything derived from FBW
   code); converted models and textures **CC BY-NC 4.0** (required); our original docs CC BY 4.0 or
-  GPLv3 (Yosh's choice).
+  GPLv3 (nacelle-sim's choice).
 
 ## 6. Open questions
 
@@ -105,11 +105,11 @@ until better information arrives.
 5. Origin and license of the `FBW_A320_NEO_*` sound banks and of `A380X_FCU.ttf`.
 6. Airbus trademark position for a third-party conversion (row 23).
 7. msfs-sdk's license: plain MIT (npm metadata, the mirror's package.json) or MIT plus the MSFS-only clause (the mirror's LICENSE)? The conservative reading (with the clause) applies.
-8. **Files no row covers (for Yosh, 2026-10-08).** The factory's classifier (`overlays/classes.toml`)
+8. **Files no row covers (for nacelle-sim, 2026-10-08).** The factory's classifier (`overlays/classes.toml`)
    leaves these UNCLASSIFIED, so they are never converted: MSFS effect files `common/effects/*.fx` (79),
    display artwork `html_ui/Images/fbw-a380x/*` (32), Localazy translation packs
    `src/localization/*` (21), preset thumbnails (8), OANS SVGs (2). Counts from `out/work/classes.md`
-   at `0a808f0` [measured]. **Yosh, 2026-10-08: OK, they stay unclassified.**
+   at `0a808f0` [measured]. **nacelle-sim, 2026-10-08: OK, they stay unclassified.**
 9. **Found by the classifier:** every file that uses the Microsoft-copyright Arinc classes (row 10) also
    imports msfs-sdk (39 files, all already REIMPLEMENT) [measured]; only 11 PORTABLE files import a row
    10–11 module directly (`out/work/classes.md`). Row 10 therefore costs nothing beyond row 13.

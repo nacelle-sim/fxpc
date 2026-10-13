@@ -1,6 +1,6 @@
-"""`./fxpc shot`: Claude's own sim check (Yosh, 2026-10-11: "run it yourself").
+"""`./fxpc shot`: Claude's own sim check (nacelle-sim, 2026-10-11: "run it yourself").
 
-Installs a hard-linked copy of an output aircraft as `Aircraft/<name>_SIMSHOT` (never Yosh's folders),
+Installs a hard-linked copy of an output aircraft as `Aircraft/<name>_SIMSHOT` (never nacelle-sim's folders),
 adds the `fxpc_shot` plugin (tools/fxpc/shot/fxpc_shot.c, inert unless FXPC_SHOT is set), starts
 X-Plane windowed with `--load_acf`, lets the script move the camera, set datarefs and take
 screenshots, and collects them as `out/simshots/<stamp>/<n>_<label>.png` with the FXPC lines of
@@ -41,7 +41,7 @@ def install(out, xplane, folder, plugin):
 def flight_json(acf_rel, path, airport="UT43", runway="14", hours=13.0):
     """A new flight in X-Plane's flight-initialization JSON (developer.x-plane.com/article/
     flight-initialization-api/ [sourced]); passed with the undocumented --new_flight_json flag. Default:
-    UT43, a single grass strip in rural Utah, so little scenery loads (Yosh, 2026-10-11)."""
+    UT43, a single grass strip in rural Utah, so little scenery loads (nacelle-sim, 2026-10-11)."""
     import json
     Path(path).write_text(json.dumps({
         "runway_start": {"airport_id": airport, "runway": runway},
@@ -55,7 +55,7 @@ def flight_json(acf_rel, path, airport="UT43", runway="14", hours=13.0):
 
 
 def _desktop(path):
-    """KDE Wayland screen grab, taken only when a launch times out (it shows Yosh's whole desktop)."""
+    """KDE Wayland screen grab, taken only when a launch times out (it shows nacelle-sim's whole desktop)."""
     subprocess.run(["spectacle", "-b", "-n", "-f", "-o", str(path)], timeout=30,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -101,6 +101,6 @@ def run(out, xplane, sdk, folder, script, timeout=420, window="1600x1000"):
             if re.search(r"FXPC|fxpc|E/|W/OBJ|W/TEX|E/TEX|I/ACF|Lua|LUA", ln)
             and not re.search(r"LiveTraffic|IVAO|CSL|NIMBUS|opensam", ln)]
     (dest / "fxpc_lines.txt").write_text("\n".join(keep) + "\n")
-    shutil.rmtree(acf_dir, ignore_errors=True)        # keep Yosh's aircraft list clean
+    shutil.rmtree(acf_dir, ignore_errors=True)        # keep nacelle-sim's aircraft list clean
     print(f"shot: {len(new)} screenshots, {len(labels)} labels -> {dest} ({time.time() - t0:.0f} s)")
     return dest

@@ -1,5 +1,5 @@
 # FXPC overlay: licence classification rules = docs/10-licensing-audit.md §3 as data (docs/60 stage 2).
-# Accepted by Yosh 2026-10-08. Change docs/10 first, then this file; a change here is a re-run.
+# Accepted by nacelle-sim 2026-10-08. Change docs/10 first, then this file; a change here is a re-run.
 #
 # Classes: PORTABLE | REIMPLEMENT | EXCLUDED | NOT_NEEDED   (docs/10 §2)
 # Paths are repo-relative; large-files paths start with "large-files/". Globs are fnmatch-style
@@ -331,7 +331,7 @@ class = "NOT_NEEDED"
 glob = "*/.keep"
 class = "NOT_NEEDED"
 
-# Deliberately NOT classified (no docs/10 row; Yosh to decide, 2026-10-08):
+# Deliberately NOT classified (no docs/10 row; nacelle-sim to decide, 2026-10-08):
 #   SimObjects/*/common/effects/*.fx (79)   MSFS effect definitions
 #   html_ui/Images/fbw-a380x/* (32)         display artwork (SD backgrounds, FCU)
 #   src/localization/* (21)                 Localazy translation packs

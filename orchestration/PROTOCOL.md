@@ -10,8 +10,8 @@ web pages took 85 s and 144k tokens.
 | Who | Does | Does not |
 |---|---|---|
 | **agy** (large context) | Bulk reading and inventory of big trees: the upstream clone (~5.4 GB), `helpful-repos/`, long SDK docs. Writes one structured report per brief. | Make licensing or architecture calls. Write anything except its report. Run git. |
-| **Claude** (Claude Code) | Writes briefs (including git and X-Plane metadata, so agy needs neither), starts agy runs, reviews reports, makes licensing and architecture calls, writes the final docs, keeps the plan consistent. Runs shell commands within this project's scope (Yosh's permission, 2026-10-07). | Pull whole repositories into its own context (it delegates the sweep, then spot-checks). Run anything outside the project's scope, slow, or outward-facing without asking Yosh. |
-| **Yosh** | Has the final say. Approves anything outside the project's scope, slow, or outward-facing (including changes to agy's settings). Can run any step himself. | — |
+| **Claude** (Claude Code) | Writes briefs (including git and X-Plane metadata, so agy needs neither), starts agy runs, reviews reports, makes licensing and architecture calls, writes the final docs, keeps the plan consistent. Runs shell commands within this project's scope (nacelle-sim's permission, 2026-10-07). | Pull whole repositories into its own context (it delegates the sweep, then spot-checks). Run anything outside the project's scope, slow, or outward-facing without asking nacelle-sim. |
+| **nacelle-sim** | Has the final say. Approves anything outside the project's scope, slow, or outward-facing (including changes to agy's settings). Can run any step themselves. | — |
 
 ## Layout
 
@@ -39,7 +39,7 @@ brief → running → review → accepted
 | Status | Meaning | Set by |
 |---|---|---|
 | brief | Written, not yet run | Claude |
-| running | agy has been started (by Claude or Yosh) | Claude |
+| running | agy has been started (by Claude or nacelle-sim) | Claude |
 | review | The run has ended and Claude is checking it | Claude |
 | accepted | Findings may flow into `docs/` | Claude |
 | rework | The brief has a new revision and must be run again | Claude |
@@ -163,8 +163,8 @@ and git keeps both.
   `"response":""` and `"denied_actions":[{"action":"command","display_name":"RunCommand"}]`.
   Success means: the report exists **and** `denied_actions` is empty.
 - **Where the rules live:** `~/.gemini/antigravity-cli/settings.json`, under `permissions.allow` and
-  `permissions.deny` (global to all of Yosh's agy projects). Headless runs honour them (agy changelog).
-  On 2026-10-07, with Yosh's approval (backup:
+  `permissions.deny` (global to all of nacelle-sim's agy projects). Headless runs honour them (agy changelog).
+  On 2026-10-07, with nacelle-sim's approval (backup:
   `~/.gemini/antigravity-cli/settings.json.bak-20261007-fxpc`), Claude added:
   - allow `command(du)`, `command(stat)`, `command(file)`, `command(cut)`, `command(tr)`,
     `command(basename)`, `command(dirname)`, and `write_file(/mnt/data/fxpc/orchestration/reports/)`;
@@ -197,7 +197,7 @@ agy -p "Read orchestration/PROTOCOL.md, section 'Rules for agy', and orchestrati
 (`\$` stops the shell from expanding `$(...)` inside the double quotes; this works in both bash and fish.)
 
 - No terminal output is expected. The run is over when the command returns.
-- `--model`: each brief suggests one; Yosh may override (`agy models` lists them). `agy -p "/usage"`
+- `--model`: each brief suggests one; nacelle-sim may override (`agy models` lists them). `agy -p "/usage"`
   shows the remaining quota.
 - No `--add-dir`: briefs keep agy inside `/mnt/data/fxpc`. Claude supplies facts from elsewhere
   (e.g. the X-Plane install) in the brief.
@@ -226,14 +226,14 @@ heading. Anything else: stop and look before doing anything else.
 **Automatic recovery (run.sh):** after a denial, the launcher resumes the same conversation once with "write the report now, no new shell commands". This rescued 003c and 006 by hand before it was automated: agy keeps what it read, and writing the report needs no commands. The first run's logs are kept as `NNN-slug.denied.json` / `.denied.stderr.txt`.
 
 **If a run is denied:** stderr names the allow-rule agy wanted. If the command is read-only and
-needed, ask Yosh before adding it to `settings.json`; otherwise change the brief so agy avoids it.
-Fallbacks Yosh can choose instead: run `agy -i` interactively and approve each step; or use
+needed, ask nacelle-sim before adding it to `settings.json`; otherwise change the brief so agy avoids it.
+Fallbacks nacelle-sim can choose instead: run `agy -i` interactively and approve each step; or use
 `--dangerously-skip-permissions` after `chmod -R a-w fbw-aircraft helpful-repos` (undo with
 `chmod -R u+w …`; git does not track write bits).
 
 ## FCOM briefs (2026-10-12)
 
-Yosh's A380 FCOM (`fcom/A380_FCOM.pdf`, Airbus/Qatar Airways copyright) is the clean-room source for
+nacelle-sim's A380 FCOM (`fcom/A380_FCOM.pdf`, Airbus/Qatar Airways copyright) is the clean-room source for
 the displays. Everything about it lives in the gitignored `fcom/`, so no FCOM text reaches git:
 
 ```
@@ -247,7 +247,7 @@ fcom/
 - Run with `ORCH=fcom orchestration/run.sh NNN-slug`. Ids continue the orchestration numbering, and
   `LEDGER.md` keeps one row per FCOM brief (titles and status only).
 - agy writes only `fcom/reports/`; its allow-rule `write_file(/mnt/data/fxpc/fcom/reports/)` was added by
-  Claude with Yosh's approval on 2026-10-12 (backup: `~/.gemini/antigravity-cli/settings.json.bak-20261012-fxpc-fcom`).
+  Claude with nacelle-sim's approval on 2026-10-12 (backup: `~/.gemini/antigravity-cli/settings.json.bak-20261012-fxpc-fcom`).
 - FCOM reports are reading guides: they point to pages (`fcom/text/pNNNN.txt:line`) and list what each
   passage defines. Quotes are limited to titles, page IDs and on-screen labels. Claude reads the cited
   pages in full (and the PDF page for figures) when implementing.

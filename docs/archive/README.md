@@ -15,7 +15,7 @@ these files still use their old locations (`docs/0N-…`, `map/…`).
 | `03-open-questions-and-next-steps.md` | Measurement commands A0–D (re-runnable on a new pin) and the list of unverified assumptions | The next steps and the questions for the systems dev |
 | `04-xplane-target.md` | OBJ8 facts, the A330 reference patterns, local tooling facts | Its "Phase 1" framing |
 | `05-converter-plan.md` | The per-stage problem list (input for `docs/60`) | The decision "Python writes OBJ8, no Blender" (reopened, not reversed: `docs/50` and `docs/60` decide) and phases 1–5 |
-| `lvar_map.example.yaml` | The schema idea and one measured RPN lamp expression | Its role as a contract between lanes. `TODO(systems-dev)` now means TODO(Yosh). |
+| `lvar_map.example.yaml` | The schema idea and one measured RPN lamp expression | Its role as a contract between lanes. `TODO(systems-dev)` now means TODO(nacelle-sim). |
 
 ## Summary at the revamp
 
@@ -30,7 +30,7 @@ What survives ([measured]):
 8. X-Plane (A330 reference): one texture set per OBJ, one interior click object, invisible click zones, manipulators bound to commands, no scale animation; KTX2 needs a transcoder.
 
 What is superseded:
-9. Lanes and ownership (the systems dev, the unowned lanes, `lvar_map` as a contract between lanes). Yosh owns everything.
+9. Lanes and ownership (the systems dev, the unowned lanes, `lvar_map` as a contract between lanes). nacelle-sim owns everything.
 10. "Python writes OBJ8, no Blender": reopened, not reversed.
 11. Converter phases, the vertical slice, Blender setup: these wait until after the documentation phase.
 12. Questions for the systems dev: dropped. The useful ones become design questions in `docs/20` and `docs/60`.

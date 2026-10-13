@@ -17,7 +17,7 @@ Establish what XPlane2Blender can and cannot do for this project, from its sourc
 - its experimental importer;
 - how it handles object transforms.
 
-Also check a set of community instructions Yosh collected (question 6). Facts with citations;
+Also check a set of community instructions nacelle-sim collected (question 6). Facts with citations;
 verdicts marked [inferred].
 
 ## Inputs

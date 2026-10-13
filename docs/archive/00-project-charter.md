@@ -1,6 +1,6 @@
 # FXPC project charter
 
-Date: 2026-09-19. Origin: planning chat between Yosh and Claude.
+Date: 2026-09-19. Origin: planning chat between nacelle-sim and Claude.
 
 ## Goal
 
@@ -9,9 +9,9 @@ aircraft family to X-Plane. Source: `fbw-a380x` in https://github.com/flybywires
 
 ## Division of labor
 
-- **Yosh (this repo):** 3D objects, materials, animations, click manipulators, lamp bindings → OBJ8.
+- **nacelle-sim (this repo):** 3D objects, materials, animations, click manipulators, lamp bindings → OBJ8.
 - **Systems dev (other person):** translation layer that maps MSFS L:vars/logic to X-Plane datarefs.
-  Per Yosh, FBW systems are already loaded into X-Plane and they work off "translation layer logic".
+  Per nacelle-sim, FBW systems are already loaded into X-Plane and they work off "translation layer logic".
   We don't yet know their dataref naming convention, whether it has an RPN evaluator, or how far along
   it is.
 - **Unowned:** `.acf` (Plane Maker: flight model, gear, control surfaces, engines), cockpit displays,
@@ -50,9 +50,9 @@ GPLv3. Worth telling the FBW team about the project (Discord).
 | Live testing | X-Plane web API via community MCP servers | e.g. `gvitzi/xplane-ai-mcp` (datarefs/commands over HTTP/WebSocket need X-Plane 12.1.1+); `josvisser66` "X-Plane Control" plugin also bundles an MCP server. Useful to set a dataref and watch a part move. |
 | Blender automation | A community Blender MCP | **[unverified]** not researched in detail. |
 
-Note: Yosh mentioned a "Model Editor". As far as we know X-Plane has no standalone model editor;
+Note: nacelle-sim mentioned a "Model Editor". As far as we know X-Plane has no standalone model editor;
 OBJ8 authoring is Blender + XPlane2Blender, and Plane Maker only assembles the `.acf`. Unresolved —
-ask what he meant if it comes up.
+ask what they meant if it comes up.
 
 ## Planned repo layout
 

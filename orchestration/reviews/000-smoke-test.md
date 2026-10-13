@@ -63,7 +63,7 @@ the allow-list, so it is the likely cause **[inferred]**.
 
 ### Fixes (applied in brief revision 2 and PROTOCOL.md v2)
 
-1. With Yosh's approval, added read-only allow rules (`du`, `stat`, `file`, `cut`, `tr`, `basename`,
+1. With nacelle-sim's approval, added read-only allow rules (`du`, `stat`, `file`, `cut`, `tr`, `basename`,
    `dirname`), a write rule for `orchestration/reports/` only, and write-deny rules for the upstream
    clone, `helpful-repos/`, `.git/` and the X-Plane install. Not `find`.
 2. PROTOCOL rule 2 now lists the only shell commands agy may use; files are listed with

@@ -18,8 +18,8 @@ anything the licensing audit excludes (`docs/10-licensing-audit.md`).
 
 | Who | Role |
 |---|---|
-| **Yosh** | Owner. Owns every part of the conversion and has the final say. |
-| **Claude** (Claude Code) | Writes briefs and docs, reviews agy's reports, makes licensing and architecture calls for Yosh's review, runs commands within the project's scope. |
+| **nacelle-sim** | Owner. Owns every part of the conversion and has the final say. |
+| **Claude** (Claude Code) | Writes briefs and docs, reviews agy's reports, makes licensing and architecture calls for nacelle-sim's review, runs commands within the project's scope. |
 | **agy** (Google Antigravity CLI, Gemini) | Bulk reading of large trees, through the file protocol in `orchestration/PROTOCOL.md`. |
 
 **Outside work, noted 2026-10-07:** a separate developer, working on systems only, has ported the
@@ -50,7 +50,7 @@ Full list in `CLAUDE.md`. The essentials:
 
 ## Definition of done for phase 1
 
-All of these exist, are reviewed by Yosh, and cite their sources:
+All of these exist, are reviewed by nacelle-sim, and cite their sources:
 
 | Doc | Content | State (2026-10-07) |
 |---|---|---|
@@ -74,7 +74,7 @@ Plus: every brief behind these docs is accepted in `orchestration/LEDGER.md`.
 | 2026-10-07 | Conservative licensing defaults for questions FBW did not answer | `docs/sources.md`, `docs/10` |
 | 2026-10-07 | agy runs headless with read-only allow-rules; no `find`; six allow-listed doc sites | `orchestration/PROTOCOL.md` |
 | 2026-10-07 | "Python writes OBJ8 directly vs Blender route" reopened; decided in `docs/60` after phase-2 tests | `docs/50` §5 |
-| 2026-10-08 | Yosh accepted `docs/10` and `docs/60`; phase 1 closed, factory build started | `CLAUDE.md` |
+| 2026-10-08 | nacelle-sim accepted `docs/10` and `docs/60`; phase 1 closed, factory build started | `CLAUDE.md` |
 | 2026-10-08 | Repo stays private: the project is being handed off to someone else | `CLAUDE.md` |
 | 2026-10-08 | Sim testing starts when the static readiness gate passes (`docs/60` §10) | `docs/60` |
 | 2026-10-08 | Files no `docs/10` row covers stay UNCLASSIFIED (never converted) | `docs/10` §6 Q8 |

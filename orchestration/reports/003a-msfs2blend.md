@@ -46,7 +46,7 @@ Does not use the mesh normals API (normals are not read) [inferred].
 ## Fit verdict [inferred]
 Unfit. The addon ignores critical vertex data (normals, tangents, colors), lacks support for `.bin` splitting and KTX2 textures, and ignores nodes/bones/animations required by FBW's glTF files.
 
-## Suggested hands-on test (for Yosh, later)
+## Suggested hands-on test (for nacelle-sim, later)
 None recommended since the addon fundamentally cannot parse the provided data correctly.
 
 ## Commands used

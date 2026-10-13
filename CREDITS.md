@@ -38,4 +38,4 @@ guidance), under GPLv3, as noted in those files' headers.
 
 ## Conversion
 
-FXPC by Yosh, with Claude (Anthropic) and Google Antigravity.
+FXPC by nacelle-sim, with Claude (Anthropic) and Google Antigravity.

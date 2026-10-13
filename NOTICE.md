@@ -15,7 +15,7 @@ converted from upstream commit `0a808f087932b8c46a022b9d98d35f04151a12a4` (aircr
 | Code derived from FlyByWire source code | GNU GPLv3 (full text in `LICENSE`) | FlyByWire Simulations; parts also © Synaptic Simulations |
 | 3D models, textures and liveries converted from FlyByWire assets | CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/) | FlyByWire Simulations |
 | Bundled third-party libraries, if used | their own licenses (MIT, zlib, …), notices kept beside the code | see `CREDITS.md` |
-| FXPC's own original work (docs, tooling) | TBD by Yosh | — |
+| FXPC's own original work (docs, tooling) | TBD by nacelle-sim | — |
 
 ## Changes made
 

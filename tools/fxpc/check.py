@@ -1,6 +1,6 @@
 """Static readiness gate (docs/60 §10): everything Claude can verify without running X-Plane.
 
-`./fxpc check` runs these checks and prints one PASS/FAIL line each. The sim test (Yosh) starts only
+`./fxpc check` runs these checks and prints one PASS/FAIL line each. The sim test (nacelle-sim) starts only
 when all of them pass.
 
   obj8-lint      every OBJ8: header, POINT_COUNTS = VT/IDX records, indices in range, TRIS ranges in
@@ -188,7 +188,7 @@ def _ray_hits(T, O, d):
 def click_holes(click_obj, visible_objs, n=9):
     """Controls whose click zone has holes where the control is seen: rays along each control's travel
     (ANIM_trans), on an n x n grid over the central 80% of its visible meshes (its node and its
-    <node>_SEQn lamp legends), that hit those meshes but miss the click zone. Sim run 9 (Yosh): FBW's
+    <node>_SEQn lamp legends), that hit those meshes but miss the click zone. Sim run 9 (nacelle-sim): FBW's
     pushbutton node is only frame and rim; the face is the _SEQn legends, which the click zone lacked,
     so clicks landed only on the rim. Returns ({control: share of its face that misses}, controls
     checked, batches without their own ATTR_manip)."""
@@ -818,7 +818,7 @@ def check_plugin_host(out, xplane):
         notfound = re.findall(r"dataref not found[^:]*: (\S+)", text)
         bad = [l for l in text.splitlines() if "FAIL" in l or "PANIC" in l or "panic" in l]
         # The in-sim trace ([trace] in systems.toml) must report the scenario's own cockpit writes:
-        # that is what Log.txt will show when Yosh clicks the same buttons.
+        # that is what Log.txt will show when nacelle-sim clicks the same buttons.
         wrote = {k for st in data["step"] for k, v in st.get("set", {}).items()}
         traced = set(re.findall(r"trace t=[\d.]+ s: another plugin wrote (\S+)", text))
         if conf.get("trace", {}).get("max_lines", 0) and ("trace on:" not in text or not wrote <= traced):
@@ -911,7 +911,7 @@ def run(out, xplane, log=print):
            f"front faces {low:.0%} (FBW's smoothed normals)" if not bad else
            f"{len(bad)} batches mostly reversed: {bad[:4]}")
 
-    # clicks (Yosh's run 9: pushbutton clicks only landed on the rim, left of the button)
+    # clicks (nacelle-sim's run 9: pushbutton clicks only landed on the rim, left of the button)
     click_objs = [o for o in objects if o.name.endswith("_CLICK.obj")]
     holes, checked, unstated = {}, 0, 0
     for co in click_objs:

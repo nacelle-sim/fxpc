@@ -49,13 +49,13 @@ Source: report 003c §6, corrected in review.
 
 | Tool | Why it matters | Next step |
 |---|---|---|
-| Asobo MSFS Blender I/O (the exporter FBW used, 6.4.4) | Its importer, if any, is the most likely way into Blender; its code documents the vertex packing | Yosh clones it into `helpful-repos/`; brief 007 |
+| Asobo MSFS Blender I/O (the exporter FBW used, 6.4.4) | Its importer, if any, is the most likely way into Blender; its code documents the vertex packing | nacelle-sim clones it into `helpful-repos/`; brief 007 |
 | Blender's built-in glTF importer | Must cope with a *required* `MSFT_texture_dds` extension and the split `.bin` | Hands-on test (section 5) |
 | KTX2 tools | **Done, see §6** | — |
 | X-Plane MCP servers (`xplane-ai-mcp`, X-Plane Control) | Live dataref and command checks while validating | Brief 008 |
 | X-Plane Web API | Validation without a plugin (datarefs/commands since 12.1.1, flight start/update since 12.4.0) | Covered in report 004 |
 
-## 6. Texture tooling: installed and tested (2026-10-07, approved by Yosh)
+## 6. Texture tooling: installed and tested (2026-10-07, approved by nacelle-sim)
 
 | Tool | Version | Where | License | Evidence |
 |---|---|---|---|---|
@@ -92,7 +92,7 @@ Two routes from glTF to OBJ8 stay open:
   Scriptability is now confirmed (report 003c), which removes the biggest risk the old docs named.
   This still depends on an importer that can read FBW's files, which is untested.
 
-**The choice is made in docs/60**, after two cheap hands-on tests (Yosh, later):
+**The choice is made in docs/60**, after two cheap hands-on tests (nacelle-sim, later):
 1. Import `A380_COCKPIT_LOD00.gltf` (with a joined `.bin` copy outside the clone) into Blender 4.5 LTS
    with the stock importer, then with Asobo's add-on. Record what loads.
 2. Hand-build one button in Blender with XPlane2Blender, export it, and compare the OBJ8 text with a

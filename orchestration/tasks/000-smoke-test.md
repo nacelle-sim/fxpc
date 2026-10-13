@@ -71,4 +71,4 @@ attempting
 - **Rev 1:** no report. `find` (not allow-listed) was soft-denied, and headless agy stopped.
 - **Rev 2:** local mechanics passed. The run then ended at the web fetch: `read_url` is a separate
   permission.
-- **Rev 3:** web only, after Yosh approved `read_url` rules for six documentation sites.
+- **Rev 3:** web only, after nacelle-sim approved `read_url` rules for six documentation sites.

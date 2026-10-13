@@ -5,26 +5,26 @@ open-source **A380X** (`fbw-a380x` in https://github.com/flybywiresim/aircraft) 
 **All credit for the aircraft belongs to the FlyByWire Simulations team.** The A320neo is out of
 scope, because a study-level one already exists for X-Plane (ToLiss).
 
-**Solo project:** Yosh, Claude (Claude Code) and Google Antigravity (`agy`). Yosh owns every part:
+**Solo project:** nacelle-sim, Claude (Claude Code) and Google Antigravity (`agy`). nacelle-sim owns every part:
 models, animations, systems, displays, flight model, sound. Repo: https://github.com/nacelle-sim/fxpc
-(**private**: Yosh, 2026-10-08, keeps it private because the project is being handed off to someone else;
+(**private**: nacelle-sim, 2026-10-08, keeps it private because the project is being handed off to someone else;
 do not make it public without a new decision).
 
 **Current phase (since 2026-10-08): factory build (phases 2–3 of `docs/00`).** Phase 1 (docs and
-planning) is closed: Yosh accepted the licensing audit (`docs/10`) and the factory plan (`docs/60`) on
+planning) is closed: nacelle-sim accepted the licensing audit (`docs/10`) and the factory plan (`docs/60`) on
 2026-10-08. The factory lives in `tools/fxpc/` and is run with `./fxpc` (see "Factory" below).
 Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.
-**Sim testing:** Yosh tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by
+**Sim testing:** nacelle-sim tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by
 `./fxpc check`) passes. Claude owns that gate and says when it is green. Since 2026-10-11 Claude may
 also run X-Plane itself (`./fxpc shot`, below) and verifies visual fixes with its own screenshots
-before handing Yosh a run.
+before handing nacelle-sim a run.
 
 ## Licensing is gate zero
 
 - FBW `README.md:114-126`: original source code is GPLv3; original 3D assets are CC BY-NC 4.0; assets
   made under Microsoft's "Game Content Usage Rules" stay under those rules (that sentence names the
   A32NX).
-- The FBW A380X dev team told Yosh the model conversion would work, but some code is under terms not
+- The FBW A380X dev team told nacelle-sim the model conversion would work, but some code is under terms not
   compatible with a conversion. They pointed to `helpful-repos/msfs-avionics-mirror/LICENSE` lines
   4–6: the Software "and any derivative works thereof are licensed only for usage in Microsoft Flight
   Simulator".
@@ -82,7 +82,7 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 
 ## Environment
 
-- Fedora Linux 44 (KDE Plasma). Yosh's shell is **fish 4.6.0**; Claude's Bash tool runs **bash**.
+- Fedora Linux 44 (KDE Plasma). nacelle-sim's shell is **fish 4.6.0**; Claude's Bash tool runs **bash**.
 - X-Plane **12.4.4-b4** (beta, installed 2026-10-06) at `/mnt/data/X-Plane 12/`. `Log.txt` is written
   at launch, so it can lag the installed version.
 - agy **1.3.3** at `~/.local/bin/agy` (was 1.3.1). Its version can change between sessions, so check
@@ -91,7 +91,7 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
   Blender is not installed; whether to use it is under evaluation (`docs/50`).
 - `toolchain/` (gitignored): XLua 2.0.0-b3 (beta, for `./fxpc variant display`), KTX-Software 4.4.2 (`toolchain/ktx-4.4.2/bin`, needs
   `LD_LIBRARY_PATH=toolchain/ktx-4.4.2/lib`) and a Python venv `toolchain/pyenv/` (texture2ddecoder,
-  numpy, Pillow). Yosh approved installing needed tools there (2026-10-07); ask first for anything heavy.
+  numpy, Pillow). nacelle-sim approved installing needed tools there (2026-10-07); ask first for anything heavy.
   FBW's BC5 normal maps are **signed**: see `docs/50` §6.
 - Cockpit display font replacement: **B612** (OFL 1.1, `docs/10` §3).
 - **A380 FCOM** (Qatar Airways fleet, 2017, 6,860 pages, has a text layer): `fcom/A380_FCOM.pdf`, gitignored. It is the
@@ -105,19 +105,19 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 - `xplane-sdk/` (gitignored): X-Plane plugin SDK **4.3.0** (BSD-style license; requires X-Plane
   12.4.0+). Its `README.txt` holds the release notes for every SDK version.
 - agy's permission rules live in `~/.gemini/antigravity-cli/settings.json`, which is global and
-  outside this repo; changes need Yosh's OK. What was added, and why: `orchestration/PROTOCOL.md`,
+  outside this repo; changes need nacelle-sim's OK. What was added, and why: `orchestration/PROTOCOL.md`,
   section "agy permissions".
 
 ## Working conventions
 
-- **Claude may run shell commands within this project's scope** (Yosh, 2026-10-07). That scope is
+- **Claude may run shell commands within this project's scope** (nacelle-sim, 2026-10-07). That scope is
   this repo, the upstream clone, `helpful-repos/`, the X-Plane install (read-only), agy runs, git, and
   `gh` for this repo. Say briefly what each command does and why.
 - **Ask first** before anything outside that scope, anything slow or large, installs, and any
   outward-facing action not already agreed (for example making the repo public).
-- **Commands for Yosh to run himself** need what each does, the cwd, why, and the expected time and
+- **Commands for nacelle-sim to run themselves** need what each does, the cwd, why, and the expected time and
   output. Make the ordering explicit and mark which commands are independent.
-- **fish gotchas** (for commands Yosh runs):
+- **fish gotchas** (for commands nacelle-sim runs):
   - quote globs (`'*.xml'`)
   - no heredocs; use `bash -c` or an editor
   - `&&` works

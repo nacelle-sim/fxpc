@@ -455,7 +455,7 @@ def convert_part(up, part, out_objects, rules, log=print, textures=True, force=F
                 # A control's click zone is every mesh under its node and its lamp legends, each owned
                 # by the nearest control up its chain. FBW's pushbutton node is only the frame and rim;
                 # its face is the lamp legends (PUSH_OVHD_ELEC_BAT1 -> _SEQ1/_SEQ2) [measured]. Copying
-                # the node's own mesh left a hole over the face: clicks landed only on the rim (Yosh's
+                # the node's own mesh left a hole over the face: clicks landed only on the rim (nacelle-sim's
                 # run 9; X-Plane's click-spot overlay showed rims only, sim shot 2026-10-11). Gate: clicks.
                 owner = next((a if a in clicks else click_lamps[a] for a in reversed(chain)
                               if a in clicks or a in click_lamps), None)
