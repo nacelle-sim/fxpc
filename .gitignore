@@ -22,3 +22,6 @@ __pycache__/
 
 # X-Plane logs from sim test runs (contain system/add-on details; summaries go in docs/60 §10.1)
 xplane-log-runs/
+
+# Reference manuals (airline/Airbus documents): local reference only, never commit or quote at length
+fcom/

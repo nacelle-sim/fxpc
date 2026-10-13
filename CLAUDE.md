@@ -85,8 +85,8 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 - Fedora Linux 44 (KDE Plasma). Yosh's shell is **fish 4.6.0**; Claude's Bash tool runs **bash**.
 - X-Plane **12.4.4-b4** (beta, installed 2026-10-06) at `/mnt/data/X-Plane 12/`. `Log.txt` is written
   at launch, so it can lag the installed version.
-- agy **1.3.1** at `~/.local/bin/agy`. Its version can change between sessions, so check
-  `agy --version`. `agy models` lists the models; briefs default to `gemini-3.1-pro-high`.
+- agy **1.3.3** at `~/.local/bin/agy` (was 1.3.1). Its version can change between sessions, so check
+  `agy --version`. `agy models` lists the models; briefs default to `gemini-3.8-flash-high` (1.3.3 dropped `gemini-3.1-pro-high`).
 - `gh` is logged in as `Yosh145`. Python 3.14 with Pillow and numpy, and ImageMagick, are installed.
   Blender is not installed; whether to use it is under evaluation (`docs/50`).
 - `toolchain/` (gitignored): XLua 2.0.0-b3 (beta, for `./fxpc variant display`), KTX-Software 4.4.2 (`toolchain/ktx-4.4.2/bin`, needs
@@ -94,6 +94,9 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
   numpy, Pillow). Yosh approved installing needed tools there (2026-10-07); ask first for anything heavy.
   FBW's BC5 normal maps are **signed**: see `docs/50` §6.
 - Cockpit display font replacement: **B612** (OFL 1.1, `docs/10` §3).
+- **A380 FCOM** (Qatar Airways fleet, 2017, 6,860 pages, has a text layer): `fcom/A380_FCOM.pdf`, gitignored. It is the
+  clean-room reference for the displays. Never commit, ship or quote it at length; cite it by section and page.
+  Bulk reading goes to agy.
 - Upstream clone: `/mnt/data/fxpc/fbw-aircraft` (depth 1, with submodules), main `0a808f0`,
   large-files `5f07408`. `fbw-a380x/src/base` is 100 MB; `large-files/fbw-a380x/src/base` is 5.3 GB.
 - `helpful-repos/` (gitignored): msfs2blend, msfs-avionics-mirror, XPlane2Blender.

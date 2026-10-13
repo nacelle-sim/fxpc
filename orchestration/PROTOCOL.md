@@ -230,3 +230,30 @@ needed, ask Yosh before adding it to `settings.json`; otherwise change the brief
 Fallbacks Yosh can choose instead: run `agy -i` interactively and approve each step; or use
 `--dangerously-skip-permissions` after `chmod -R a-w fbw-aircraft helpful-repos` (undo with
 `chmod -R u+w …`; git does not track write bits).
+
+## FCOM briefs (2026-10-12)
+
+Yosh's A380 FCOM (`fcom/A380_FCOM.pdf`, Airbus/Qatar Airways copyright) is the clean-room source for
+the displays. Everything about it lives in the gitignored `fcom/`, so no FCOM text reaches git:
+
+```
+fcom/
+  A380_FCOM.pdf     the manual (never opened by agy)
+  text/pNNNN.txt    one file per PDF page (pdftotext -layout, split at form feeds); pNNNN = PDF page NNNN
+  tasks/ reports/ reviews/ logs/   same roles as in orchestration/
+  tools/fcom_index.py  (Claude) builds index/pages.tsv and index/sections.tsv from footer IDs and header titles
+```
+
+- Run with `ORCH=fcom orchestration/run.sh NNN-slug`. Ids continue the orchestration numbering, and
+  `LEDGER.md` keeps one row per FCOM brief (titles and status only).
+- agy writes only `fcom/reports/`; its allow-rule `write_file(/mnt/data/fxpc/fcom/reports/)` was added by
+  Claude with Yosh's approval on 2026-10-12 (backup: `~/.gemini/antigravity-cli/settings.json.bak-20261012-fxpc-fcom`).
+- FCOM reports are reading guides: they point to pages (`fcom/text/pNNNN.txt:line`) and list what each
+  passage defines. Quotes are limited to titles, page IDs and on-screen labels. Claude reads the cited
+  pages in full (and the PDF page for figures) when implementing.
+- agy never opens the PDF, so it cannot know what a figure shows: briefs say "list figure pages; do not
+  describe figure content". Review 010 found guessed glyph shapes and colours presented as fact. The
+  `Ident.: DSC-…` lines in the page text mark where each FCOM item starts.
+- Structure (which section is where) comes from `fcom/index/`, generated, never from agy: review 009 found
+  guessed section titles. agy briefs take one topic (one display or system) at a time; a whole-manual
+  sweep took over 30 min and ~1.1M tokens twice. Check `pgrep -af 'agy -p'` before rerunning a brief.
