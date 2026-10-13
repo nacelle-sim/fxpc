@@ -45,17 +45,34 @@ pinned FlyByWire commit into an X-Plane aircraft folder, with every rule and map
 
 | Area | Status |
 |---|---|
-| Exterior models (fuselage, wings, engines, gear) | ✅ Converted to OBJ8 with LODs and light levels |
-| Cockpit geometry and textures | ✅ Converted; materials mapped to X-Plane PBR (albedo, normal, gloss) |
-| Cockpit behaviour (switches, knobs, levers, lamps) | 🟡 **1,790 of 2,101** behaviour uses converted; the rest are reported, not hidden |
-| Systems | 🟡 FBW's Rust systems run inside an XPLM plugin (`bridge/`); electrical panel drives FBW's model |
-| Displays (PFD, ND, EWD, SD, FCU, MCDU …) | 🟡 Clean-room displays on avionics devices in progress |
+| Exterior models (fuselage, wings, engines, gear) | ✅ Converted to OBJ8 with light levels; gear extends and retracts in the sim |
+| Cockpit geometry and textures | ✅ Converted; materials mapped to X-Plane PBR (albedo, normal, gloss); screens, lamps and glass render correctly |
+| Cockpit behaviour (switches, knobs, levers, lamps) | 🟡 **1,814 of 2,101** behaviour uses converted (167 n/a); pushbuttons click, move and light; the rest are reported, not hidden |
+| Systems | 🟡 FBW's Rust systems run inside an XPLM plugin (`bridge/`): electrical model powers the panels and lamps; ADIRS feeds the PFD |
+| Displays | 🟡 **Native, clean-room, on X-Plane's Panel Graphics.** Captain PFD attitude section live in the sim; speed, altitude, heading and FMA next, then ND, EWD, SD |
+| EFB | 🟡 Web page on the cockpit EFB screen proven; AviTab-based EFB with A380 apps (weight and balance, fuel, ground services) planned |
+| Exterior animation | 🟡 Doors, surfaces, spoilers and reversers move; flaps partly (the flap panel does not yet follow its fairings) |
+| Flight model | 🟡 Flies on an A330-based test shell; a real A380 `.acf` and FBW's fly-by-wire laws come next |
 | Sound | ⬜ Not started |
-| Flight model tuning | ⬜ Not started |
 | Release | ⬜ Not yet; the factory gate must pass first |
 
 The **coverage report** is the progress metric: every node, animation, template use, variable and
 file ends up as *converted*, *skipped*, *excluded* or *unsupported*, with a reason.
+
+## First native display
+
+The A380 displays are being rebuilt from scratch rather than ported: FlyByWire's are written for MSFS's
+avionics framework, which may only be used in Microsoft Flight Simulator. The new ones are written in
+Rust inside the systems plugin, drawn with X-Plane 12.4's Panel Graphics API, and specified only from
+the A380 Flight Crew Operating Manual (layout and colours measured from its figures). The data comes
+from FlyByWire's own systems: here, the attitude from its IR 1, after alignment.
+
+<table>
+<tr>
+<td width="45%"><img src="docs/img/pfd-attitude.png" alt="Captain PFD attitude section drawn natively in X-Plane"></td>
+<td width="55%"><img src="docs/img/pfd-pilot-view.png" alt="The captain PFD seen from the pilot's seat"></td>
+</tr>
+</table>
 
 ## Screenshots
 
@@ -98,8 +115,9 @@ file ends up as *converted*, *skipped*, *excluded* or *unsupported*, with a reas
 | `docs/` | Charter, licensing audit, MSFS-vs-X-Plane comparison, A380X inventory, X-Plane SDK notes, tooling survey, factory plan |
 | `tools/fxpc/` | The factory: ingest, classify, models, behaviour, glue, systems, textures, preview and the readiness gate |
 | `overlays/` | Versioned inputs: licence classes, skip rules, mappings, the systems bridge spec |
-| `bridge/` | XPLM plugin that runs FlyByWire's A380 systems crates (GPLv3) |
-| `displays/` | Clean-room display code and proving tests |
+| `bridge/` | XPLM plugin that runs FlyByWire's A380 systems crates (GPLv3) and draws the native displays |
+| `bridge/src/pfd.rs` | The native PFD (Panel Graphics), with an SVG preview tool for checking without X-Plane |
+| `displays/` | Display proving tests (Panel Graphics and CEF) |
 | `orchestration/` | The Claude × Antigravity review loop used to read and check large trees |
 
 ## License
@@ -126,4 +144,4 @@ Non-commercial only: the converted aircraft may not be sold or bundled into anyt
 
 ---
 
-<div align="center"><sub>Built by nacelle-sim · Factory build, 2026</sub></div>
+<div align="center"><sub>Built by nacelle-sim · Factory build and native displays, 2026</sub></div>
