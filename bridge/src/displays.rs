@@ -4,7 +4,7 @@
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 
 use crate::core::Core;
-use crate::pfd::{Adr, Baro, PfdInput, SlatsFlaps, Speedbrake, VsSource};
+use crate::pfd::{Adr, Baro, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, VsSource};
 
 /// An ARINC 429 word from FBW's systems (f64 carrying the f32 value and the sign status), if its
 /// status is normal operation.
@@ -111,8 +111,8 @@ impl Trend {
 pub struct PfdSource {
     /// IR 1 pitch, roll, lateral acceleration; IR 2 pitch, roll (indices into the L:var registry).
     ir: [Option<usize>; 5],
-    /// ADR 1 computed airspeed, Mach.
-    adr: [Option<usize>; 2],
+    /// ADR 1 computed airspeed, Mach, max airspeed (VMO/MMO).
+    adr: [Option<usize>; 3],
     /// IR 1 heading, track; IR 2 heading.
     hdg: [Option<usize>; 3],
     /// IR 1 baro-inertial and ADR 1 barometric vertical speed.
@@ -139,7 +139,7 @@ impl PfdSource {
         Self {
             ir: [ix("A32NX_ADIRS_IR_1_PITCH"), ix("A32NX_ADIRS_IR_1_ROLL"), ix("A32NX_ADIRS_IR_1_BODY_LATERAL_ACC"),
                  ix("A32NX_ADIRS_IR_2_PITCH"), ix("A32NX_ADIRS_IR_2_ROLL")],
-            adr: [ix("A32NX_ADIRS_ADR_1_COMPUTED_AIRSPEED"), ix("A32NX_ADIRS_ADR_1_MACH")],
+            adr: [ix("A32NX_ADIRS_ADR_1_COMPUTED_AIRSPEED"), ix("A32NX_ADIRS_ADR_1_MACH"), ix("A32NX_ADIRS_ADR_1_MAX_AIRSPEED")],
             hdg: [ix("A32NX_ADIRS_IR_1_HEADING"), ix("A32NX_ADIRS_IR_1_TRACK"), ix("A32NX_ADIRS_IR_2_HEADING")],
             vs: [ix("A32NX_ADIRS_IR_1_VERTICAL_SPEED"), ix("A32NX_ADIRS_ADR_1_BAROMETRIC_VERTICAL_SPEED")],
             ra: [ix("A32NX_RA_1_RADIO_ALTITUDE"), ix("A32NX_RA_2_RADIO_ALTITUDE"), ix("A32NX_RA_3_RADIO_ALTITUDE")],
@@ -215,6 +215,9 @@ impl PfdSource {
             speed_target: None,
             alt_target: None,
             hdg_target: None,
+            // "If all three PRIMs are lost, the ADIRS provide the VMO/MMO information" (p2301): FBW's A380
+            // PRIMs are not ported, so VMAX is the ADR's VMO/MMO.
+            speeds: SpeedBugs { vmax: arinc(core, self.adr[2]), ..Default::default() },
             altitude: if baro == Some(Baro::Std) { adr(core, self.alt[3]) } else { adr(core, self.alt[2]) },
             baro,
             other_altitude: (baro.is_some() && baro == other_baro).then(|| {

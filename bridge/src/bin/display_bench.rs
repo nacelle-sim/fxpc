@@ -26,7 +26,7 @@ use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
 use fxpc_systems::displays::PfdSource;
 use fxpc_systems::draw::{Canvas, Null, Rgba, Svg};
 use fxpc_systems::json::{json_num, json_str};
-use fxpc_systems::pfd::{Adr, Baro, FdOrders, FmaBox, FmaCell, Line, Pfd, PfdInput, SlatsFlaps, Speedbrake, Target,
+use fxpc_systems::pfd::{Adr, Baro, FdOrders, FmaBox, FmaCell, Line, Pfd, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, Target,
                         VsSource, AMBER, CYAN, GREEN, H as PFD_H, MAGENTA, W as PFD_W, WHITE};
 use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
@@ -223,6 +223,8 @@ const PFD_CONTROLS: &[Control] = &[
     toggle("alt_t", "Altitude target", "Targets", false),
     Control { default: 3000.0, ..slider("alt_tv", "Altitude target (ft)", "Targets", 0.0, 40000.0, 100.0, 0.0) },
     toggle("alt_m", "Altitude constraint (magenta)", "Targets", false),
+    slider("bugs", "Speed scale scene (0 none, 1 takeoff, 2 climb CONF 2, 3 clean, 4 descent, 5 approach, 6 alt law)",
+           "Speeds on the scale", 0.0, 6.0, 1.0, 0.0),
     toggle("hdg_t", "Selected heading", "Targets", false),
     Control { default: 95.0, ..slider("hdg_tv", "Selected heading (deg)", "Targets", 0.0, 360.0, 1.0, 20.0) },
     toggle("alt_ok", "ADR 1 altitude valid", "Altitude (ADR 1)", true),
@@ -261,6 +263,25 @@ fn fma_scene(n: u8) -> Vec<FmaCell> {
         _ => status("AP1+2", w),
     });
     v
+}
+
+/// Sample speed-scale states around the current CAS (values illustrative, not performance data).
+fn speed_scene(n: u8, cas: f32) -> SpeedBugs {
+    let c = cas;
+    match n {
+        1 => SpeedBugs { v1: Some(c + 15.0), vr: Some(c + 20.0), v2: Some(c + 27.0), ..Default::default() },
+        2 => SpeedBugs { f: Some(c + 8.0), short_term: Some(c + 4.0), vls: Some(c - 22.0), vmax: Some(c + 35.0),
+                         high_prot: Some((c + 40.0, true)), vfe_next: Some(c + 25.0), ..Default::default() },
+        3 => SpeedBugs { green_dot: Some(c - 5.0), vls: Some(c - 30.0), v_alpha_prot: Some(c - 36.0), v_alpha_max: Some(c - 41.0),
+                         vmax: Some(c + 30.0), high_prot: Some((c + 35.0, true)), ..Default::default() },
+        4 => SpeedBugs { margins: Some((c - 12.0, c + 18.0)), vmax: Some(c + 38.0), high_prot: Some((c + 42.0, true)),
+                         vls: Some(c - 35.0), ..Default::default() },
+        5 => SpeedBugs { s: Some(c + 10.0), vfe_next: Some(c + 30.0), vls: Some(c - 12.0), v_alpha_prot: Some(c - 20.0),
+                         v_alpha_max: Some(c - 28.0), vmax: Some(c + 40.0), ..Default::default() },
+        6 => SpeedBugs { vmax: Some(c + 20.0), high_prot: Some((c + 26.0, false)), vls: Some(c - 18.0), decel: true,
+                         spd_lim: true, ..Default::default() },
+        _ => SpeedBugs::default(),
+    }
 }
 
 fn sample_lines(lines: &[(&str, Rgba)]) -> Vec<Line> {
@@ -353,6 +374,7 @@ impl Screen for PfdScreen {
             speed_target: v.on("spd_t").then_some((v.get("spd_tv"), if v.on("spd_m") { Target::Managed } else { Target::Selected })),
             alt_target: v.on("alt_t").then_some((v.get("alt_tv"), if v.on("alt_m") { Target::Managed } else { Target::Selected })),
             hdg_target: v.on("hdg_t").then_some(v.get("hdg_tv")),
+            speeds: speed_scene(v.get("bugs").round() as u8, v.get("cas")),
         };
         self.manual.draw(cv, &inp);
     }

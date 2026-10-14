@@ -96,6 +96,8 @@ impl Pfd {
             cv.strip(YELLOW, 2.5, &[(x - 6.8, tip + back), (x, tip), (x + 6.8, tip + back)]);
         }
 
+        self.speed_bugs(cv, inp, v, top, bot);
+
         // Speed target (p2293-2294): an open triangle beside the scale, cyan when selected, magenta when
         // managed (p2281: 30 px from the scale's edge to 30.6 px tall, its narrow side 6 px); off the scale,
         // its value at that end [place inferred].
@@ -117,3 +119,116 @@ impl Pfd {
         cv.polygon(YELLOW, &[(117.0, SPD_REF_Y), (127.5, SPD_REF_Y + 5.9), (127.5, SPD_REF_Y - 5.9)]);
     }
 }
+
+impl Pfd {
+    /// Takeoff, characteristic and protection speeds on the airspeed scale (p2294-2303), clipped to the
+    /// scale's height. Places on p2281 [measured]: VMAX red/black blocks 14 x 12.6 px at x 103.6-117.6;
+    /// VFE next an amber "=" over the marks (x 87.5-101, 4.5 px apart); F/S a green dash x 101.5-117.6 and
+    /// the letter (27 px tall) at x 129.6; VLS an amber line at x 111.5 with a top tick from x 103.5.
+    /// Shapes from p2295-2302 and places for the others scaled from them [measured roughly].
+    fn speed_bugs(&mut self, cv: &mut dyn Canvas, inp: &PfdInput, v: f32, top: f32, bot: f32) {
+        let b = inp.speeds;
+        let y = |kt: f32| SPD_REF_Y + (kt - v) * SPD_PX_PER_KT;
+        cv.mask_begin();
+        cv.rect(WHITE, 0.0, bot, 160.0, top);
+        cv.mask_end();
+        cv.mask_use(true);
+        // VMAX: red and black blocks from VMAX up; the high speed protection: green "=", or an amber X when
+        // it is lost (alternate or direct law).
+        if let Some(vmax) = b.vmax {
+            let mut yy = y(vmax);
+            while yy < top {
+                cv.rect(RED, 103.6, yy, 117.6, yy + 12.6);
+                yy += 25.2;
+            }
+        }
+        if let Some((kt, ok)) = b.high_prot {
+            let yy = y(kt);
+            if ok {
+                cv.lines(GREEN, 2.5, &[(103.5, yy + 2.5), (117.5, yy + 2.5), (103.5, yy - 2.5), (117.5, yy - 2.5)]);
+            } else {
+                cv.lines(AMBER, 2.5, &[(103.5, yy + 6.0), (115.5, yy - 6.0), (103.5, yy - 6.0), (115.5, yy + 6.0)]);
+            }
+        }
+        // Low speeds: VLS amber line, Vαprot amber/black blocks, Vαmax red, downwards (p2302).
+        if let Some(vls) = b.vls {
+            let yy = y(vls);
+            let end = b.v_alpha_prot.map_or(bot, y);
+            cv.lines(AMBER, 2.7, &[(103.5, yy), (112.9, yy), (111.5, yy), (111.5, end)]);
+        }
+        if let Some(vap) = b.v_alpha_prot {
+            let end = b.v_alpha_max.map_or(bot, y);
+            let mut yy = y(vap);
+            while yy > end {
+                cv.rect(AMBER, 108.5, (yy - 8.0).max(end), 114.5, yy);
+                yy -= 16.0;
+            }
+        }
+        if let Some(vam) = b.v_alpha_max {
+            cv.rect(RED, 108.5, bot, 114.5, y(vam));
+        }
+        // VFE next (below 20 000 ft): amber "=" over the marks.
+        if let Some(vfe) = b.vfe_next {
+            let yy = y(vfe);
+            cv.lines(AMBER, 2.5, &[(87.5, yy + 2.25), (101.0, yy + 2.25), (87.5, yy - 2.25), (101.0, yy - 2.25)]);
+        }
+        // Descent speed range: magenta "=" at both limits.
+        if let Some((lo, hi)) = b.margins {
+            for kt in [lo, hi] {
+                let yy = y(kt);
+                cv.lines(MAGENTA, 2.5, &[(103.5, yy + 2.25), (115.0, yy + 2.25), (103.5, yy - 2.25), (115.0, yy - 2.25)]);
+            }
+        }
+        // F and S: green dash and letter; green dot: a green circle; the short-term managed speed: a
+        // magenta dot (p2297-2298).
+        for (kt, letter) in [(b.f, "F"), (b.s, "S")] {
+            if let Some(kt) = kt {
+                let yy = y(kt);
+                cv.lines(GREEN, 2.5, &[(101.5, yy), (117.6, yy)]);
+                cv.text(GREEN, 34.0, 129.6, yy - 13.5, letter, Just::Left);
+            }
+        }
+        if let Some(gd) = b.green_dot {
+            ring(cv, GREEN, (110.0, y(gd)), 5.5);
+        }
+        if let Some(st) = b.short_term {
+            let yy = y(st);
+            cv.polygon(MAGENTA, &[(107.0, yy), (110.0, yy + 3.0), (113.0, yy), (110.0, yy - 3.0)]);
+        }
+        // Takeoff: V1 a cyan "1", VR a cyan circle; V2 is the speed target (magenta); off the scale, V1 and
+        // V2 as numbers at its top (p2295-2296).
+        if let Some(v1) = b.v1 {
+            if y(v1) <= top {
+                cv.text(CYAN, 24.5, 106.0, y(v1) - 9.4, "1", Just::Left);
+            }
+        }
+        if let Some(vr) = b.vr {
+            ring(cv, CYAN, (110.0, y(vr)), 4.0);
+        }
+        cv.mask_use(false);
+        let mut over = top + 5.0;
+        for (kt, c) in [(b.v2, MAGENTA), (b.v1, CYAN)] {
+            if let Some(kt) = kt.filter(|&k| y(k) > top) {
+                cv.text(c, 24.5, 128.0, over, &format!("{}", kt.round() as i32), Just::Right);
+                over += 26.0;
+            }
+        }
+        // DECEL: green, where the Mach number is (p2300); SPD LIM: red, boxed (p2293) [places inferred].
+        if b.decel {
+            cv.text(GREEN, 30.5, MACH_X, MACH_Y - 34.0, "DECEL", Just::Center);
+        }
+        if b.spd_lim {
+            cv.text(RED, 24.5, 118.0, top - 40.0, "SPD", Just::Left);
+            cv.text(RED, 24.5, 118.0, top - 66.0, "LIM", Just::Left);
+        }
+    }
+}
+
+fn ring(cv: &mut dyn Canvas, c: Rgba, (x, y): Pt, r: f32) {
+    let pts: Vec<Pt> = (0..14).map(|i| {
+        let a = i as f32 * std::f32::consts::TAU / 14.0;
+        (x + r * a.cos(), y + r * a.sin())
+    }).collect();
+    cv.outline(c, 2.2, &pts);
+}
+

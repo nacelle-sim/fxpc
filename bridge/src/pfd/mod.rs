@@ -134,6 +134,9 @@ pub struct PfdInput {
     /// Targets (PRIMs/FCU backup/FMS): speed (kt; managed or selected), altitude (ft; selected or an
     /// FMS constraint), selected heading/track (deg; shown in HDG/TRK or with the AP/FDs off).
     pub speed_target: Option<(f32, Target)>,
+    /// Speeds marked on the airspeed scale (kt): takeoff (FMS), characteristic and protection speeds
+    /// (PRIMs; with all PRIMs lost the ADRs give VMO/MMO as VMAX, FCOM p2301).
+    pub speeds: SpeedBugs,
     pub alt_target: Option<(f32, Target)>,
     pub hdg_target: Option<f32>,
     /// Altitude in ft with the selected reference (baro-corrected for QNH, pressure altitude for STD)
@@ -158,6 +161,31 @@ pub struct SlatsFlaps {
 pub struct Speedbrake {
     pub commanded: f32,
     pub armed: bool,
+}
+
+/// Speeds on the airspeed scale, FCOM DSC-31-20-20-40 (p2294-2303).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SpeedBugs {
+    pub v1: Option<f32>,
+    pub vr: Option<f32>,
+    pub v2: Option<f32>,
+    pub f: Option<f32>,
+    pub s: Option<f32>,
+    pub green_dot: Option<f32>,
+    pub short_term: Option<f32>,
+    /// Descent speed range (low, high).
+    pub margins: Option<(f32, f32)>,
+    pub vfe_next: Option<f32>,
+    pub vmax: Option<f32>,
+    /// The high speed protection speed, and whether the protection is available (normal law).
+    pub high_prot: Option<(f32, bool)>,
+    pub vls: Option<f32>,
+    pub v_alpha_prot: Option<f32>,
+    pub v_alpha_max: Option<f32>,
+    /// DECEL: autobrake active and decelerating (BCS).
+    pub decel: bool,
+    /// SPD LIM: characteristic speeds lost.
+    pub spd_lim: bool,
 }
 
 /// Selected targets are cyan, managed ones (FMS) magenta (FCOM p2293-2294, p2307-2308).
