@@ -71,6 +71,21 @@ impl Pfd {
         cv.rect(GROUND, CX - big, CY - big, CX + big, CY);
         cv.lines(WHITE, 3.0, &[(CX - big, CY), (CX + big, CY)]);
         self.pitch_scale(cv, pitch, roll);
+        // Heading marks on the horizon every 10 deg, at the heading scale's spacing (p2281: 6.5 px under
+        // the line), and the selected heading bar on it when the FDs are off (p2324, cyan) [bar inferred].
+        if let Some(hdg) = inp.heading {
+            let mut marks = vec![];
+            let first = ((hdg - 30.0) / 10.0).ceil() as i32 * 10;
+            for d in (first..=first + 60).step_by(10) {
+                let x = CX + (d as f32 - hdg) * heading::HDG_PX_PER_DEG;
+                marks.extend([(x, CY), (x, CY - 6.5)]);
+            }
+            cv.lines(WHITE, 2.5, &marks);
+            if let (Some(sel), None) = (inp.hdg_target, inp.fd) {
+                let x = CX + ((sel - hdg + 540.0).rem_euclid(360.0) - 180.0) * heading::HDG_PX_PER_DEG;
+                cv.lines(CYAN, 3.0, &[(x, CY), (x, CY + 16.0)]);
+            }
+        }
         cv.pop();
         cv.mask_use(false);
 

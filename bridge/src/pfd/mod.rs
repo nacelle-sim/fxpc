@@ -46,6 +46,8 @@ pub const RED: Rgba = [249.0 / 255.0, 0.0, 6.0 / 255.0, 1.0];
 /// Bright core of the baro setting and the altitude target on p2281.
 pub const CYAN: Rgba = [48.0 / 255.0, 212.0 / 255.0, 204.0 / 255.0, 1.0];
 pub const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
+/// Managed targets and constraints (p2281's managed speed target, bright core).
+pub const MAGENTA: Rgba = [230.0 / 255.0, 40.0 / 255.0, 230.0 / 255.0, 1.0];
 /// Airspeed scale background [measured: p2281, uniform 64/64/64].
 pub const TAPE: Rgba = [64.0 / 255.0, 64.0 / 255.0, 64.0 / 255.0, 1.0];
 
@@ -129,6 +131,11 @@ pub struct PfdInput {
     /// from the IR.
     pub fpv_selected: bool,
     pub fpv: Option<(f32, f32)>,
+    /// Targets (PRIMs/FCU backup/FMS): speed (kt; managed or selected), altitude (ft; selected or an
+    /// FMS constraint), selected heading/track (deg; shown in HDG/TRK or with the AP/FDs off).
+    pub speed_target: Option<(f32, Target)>,
+    pub alt_target: Option<(f32, Target)>,
+    pub hdg_target: Option<f32>,
     /// Altitude in ft with the selected reference (baro-corrected for QNH, pressure altitude for STD)
     /// from this side's ADR, the reference, and the other PFD's altitude when both use the same
     /// reference (CHECK ALT).
@@ -151,6 +158,23 @@ pub struct SlatsFlaps {
 pub struct Speedbrake {
     pub commanded: f32,
     pub armed: bool,
+}
+
+/// Selected targets are cyan, managed ones (FMS) magenta (FCOM p2293-2294, p2307-2308).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Target {
+    #[default]
+    Selected,
+    Managed,
+}
+
+impl Target {
+    fn colour(self) -> Rgba {
+        match self {
+            Target::Selected => CYAN,
+            Target::Managed => MAGENTA,
+        }
+    }
 }
 
 /// FD orders in degrees of attitude scale (None: not valid) and which bars the modes call for.

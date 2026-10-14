@@ -212,6 +212,9 @@ impl PfdSource {
             fd: None,
             fpv_selected: false,
             fpv: arinc(core, self.fpv[0]).zip(arinc(core, self.fpv[1])),
+            speed_target: None,
+            alt_target: None,
+            hdg_target: None,
             altitude: if baro == Some(Baro::Std) { adr(core, self.alt[3]) } else { adr(core, self.alt[2]) },
             baro,
             other_altitude: (baro.is_some() && baro == other_baro).then(|| {

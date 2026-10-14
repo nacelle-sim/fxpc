@@ -96,6 +96,20 @@ impl Pfd {
             cv.strip(YELLOW, 2.5, &[(x - 6.8, tip + back), (x, tip), (x + 6.8, tip + back)]);
         }
 
+        // Speed target (p2293-2294): an open triangle beside the scale, cyan when selected, magenta when
+        // managed (p2281: 30 px from the scale's edge to 30.6 px tall, its narrow side 6 px); off the scale,
+        // its value at that end [place inferred].
+        if let Some((target, kind)) = inp.speed_target {
+            let y = SPD_REF_Y + (target - v) * SPD_PX_PER_KT;
+            let c = kind.colour();
+            if (y - SPD_REF_Y).abs() <= SPD_HALF {
+                cv.outline(c, 2.5, &[(103.5, y + 3.0), (133.6, y + 15.3), (133.6, y - 15.3), (103.5, y - 3.0)]);
+            } else {
+                let yy = if y > SPD_REF_Y { top + 5.0 } else { bot - 25.0 };
+                cv.text(c, 24.5, xc, yy, &format!("{}", target.round() as i32), Just::Center);
+            }
+        }
+
         // Speed reference line (p2293): a yellow line across the marks ending in a triangle pointing at
         // the scale, and a yellow dash at the scale's left edge [measured: line x 85-117.5, triangle to x
         // 127.5, 11.8 px high; dash x 11.4-25.4].

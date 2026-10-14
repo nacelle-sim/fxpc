@@ -26,10 +26,8 @@ use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
 use fxpc_systems::displays::PfdSource;
 use fxpc_systems::draw::{Canvas, Null, Rgba, Svg};
 use fxpc_systems::json::{json_num, json_str};
-use fxpc_systems::pfd::{Adr, Baro, FdOrders, FmaBox, FmaCell, Line, Pfd, PfdInput, SlatsFlaps, Speedbrake, VsSource,
-                        AMBER, CYAN, GREEN, H as PFD_H, W as PFD_W, WHITE};
-
-const MAGENTA: Rgba = [230.0 / 255.0, 40.0 / 255.0, 230.0 / 255.0, 1.0];
+use fxpc_systems::pfd::{Adr, Baro, FdOrders, FmaBox, FmaCell, Line, Pfd, PfdInput, SlatsFlaps, Speedbrake, Target,
+                        VsSource, AMBER, CYAN, GREEN, H as PFD_H, MAGENTA, W as PFD_W, WHITE};
 use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use systems::simulation::StartState;
@@ -219,6 +217,14 @@ const PFD_CONTROLS: &[Control] = &[
     toggle("fpv", "FPV / VV selected", "FMA, FD, FPV", false),
     Control { default: -3.0, ..slider("fpa", "Flight path angle (deg)", "FMA, FD, FPV", -10.0, 10.0, 0.1, 2.0) },
     slider("drift", "Drift (deg)", "FMA, FD, FPV", -10.0, 10.0, 0.1, 3.0),
+    toggle("spd_t", "Speed target", "Targets", false),
+    Control { default: 132.0, ..slider("spd_tv", "Speed target (kt)", "Targets", 100.0, 350.0, 1.0, 20.0) },
+    toggle("spd_m", "Speed target managed (magenta)", "Targets", true),
+    toggle("alt_t", "Altitude target", "Targets", false),
+    Control { default: 3000.0, ..slider("alt_tv", "Altitude target (ft)", "Targets", 0.0, 40000.0, 100.0, 0.0) },
+    toggle("alt_m", "Altitude constraint (magenta)", "Targets", false),
+    toggle("hdg_t", "Selected heading", "Targets", false),
+    Control { default: 95.0, ..slider("hdg_tv", "Selected heading (deg)", "Targets", 0.0, 360.0, 1.0, 20.0) },
     toggle("alt_ok", "ADR 1 altitude valid", "Altitude (ADR 1)", true),
     Control { default: 1320.0, ..slider("alt", "Altitude (ft)", "Altitude (ADR 1)", -1000.0, 45000.0, 1.0, 300.0) },
     toggle("std", "STD (else QNH)", "Altitude (ADR 1)", false),
@@ -344,6 +350,9 @@ impl Screen for PfdScreen {
             }),
             fpv_selected: v.on("fpv"),
             fpv: Some((v.get("fpa"), v.get("drift"))),
+            speed_target: v.on("spd_t").then_some((v.get("spd_tv"), if v.on("spd_m") { Target::Managed } else { Target::Selected })),
+            alt_target: v.on("alt_t").then_some((v.get("alt_tv"), if v.on("alt_m") { Target::Managed } else { Target::Selected })),
+            hdg_target: v.on("hdg_t").then_some(v.get("hdg_tv")),
         };
         self.manual.draw(cv, &inp);
     }

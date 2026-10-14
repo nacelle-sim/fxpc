@@ -78,6 +78,24 @@ impl Pfd {
         cv.mask_use(false);
         cv.lines(WHITE, 2.5, &[(ALT_X0, top), (ALT_LINE_X1, top), (ALT_X0, bot), (ALT_LINE_X1, bot)]);
 
+        // Altitude target (p2307-2308): cyan when selected on the AFS CP, magenta for an FMS constraint;
+        // on the scale a bracket with a notch at the scale's left edge (45 px tall), off it the value above
+        // or below the scale ("FL 100" on STD) [sizes measured roughly on p2308, p2281's "3000"].
+        if let Some((target, kind)) = inp.alt_target {
+            let y = r + (target - a) * ALT_PX_PER_FT;
+            let c = kind.colour();
+            if (y - r).abs() <= ALT_HALF {
+                let (x0, x1) = (ALT_X0 - 7.0, ALT_X0 + 2.0);
+                cv.strip(c, 2.5, &[(x1, y + 22.5), (x0, y + 22.5), (x0, y + 6.0), (x0 + 6.0, y), (x0, y - 6.0),
+                                   (x0, y - 22.5), (x1, y - 22.5)]);
+            } else {
+                let s = if inp.baro == Some(Baro::Std) { format!("FL {:03}", (target / 100.0).round() as i32) }
+                        else { format!("{}", target.round() as i32) };
+                let yy = if y > r { top + 4.0 } else { bot - 27.0 };
+                cv.text(c, 28.0, 614.8, yy, &s, Just::Center);
+            }
+        }
+
         // Ground reference: a red ribbon right of the scale from the ground (altitude minus radio
         // altitude) down, below 570 ft radio altitude (p2310; place and width [measured roughly: p2305]).
         if let Some(ra) = inp.radio_alt_ft.filter(|&h| h < 570.0) {

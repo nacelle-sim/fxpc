@@ -5,7 +5,6 @@
 use super::*;
 
 const GREY: Rgba = [150.0 / 255.0, 150.0 / 255.0, 150.0 / 255.0, 1.0];
-const MAGENTA: Rgba = [230.0 / 255.0, 40.0 / 255.0, 230.0 / 255.0, 1.0];
 
 /// Separators: a grey line across at y 262.6 (x 10-754.7) and one down at x 323.2 to y 9.
 const SEP_Y: f32 = 262.6;

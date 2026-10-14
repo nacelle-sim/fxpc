@@ -61,6 +61,19 @@ impl Pfd {
         }
         cv.mask_use(false);
         cv.lines(WHITE, 2.5, &[(x0, HDG_TOP), (x1, HDG_TOP), (x0, HDG_TOP), (x0, HDG_BOT), (x1, HDG_TOP), (x1, HDG_BOT)]);
+        // Selected heading (track): a cyan triangle on the scale; off it, the value at that side (p2324)
+        // [triangle 19 x 16.5 px measured roughly on p2323; place of the value inferred].
+        if let Some(sel) = inp.hdg_target {
+            let off = ((sel - hdg + 540.0).rem_euclid(360.0) - 180.0) * HDG_PX_PER_DEG;
+            if off.abs() <= HDG_HALF_W {
+                let x = HDG_X + off;
+                cv.outline(CYAN, 2.5, &[(x, HDG_TOP + 1.0), (x - 9.5, HDG_TOP + 17.5), (x + 9.5, HDG_TOP + 17.5)]);
+            } else {
+                let s = format!("{:03}", sel.rem_euclid(360.0).round() as i32 % 360);
+                let (x, j) = if off > 0.0 { (x1 - 4.0, Just::Right) } else { (x0 + 4.0, Just::Left) };
+                cv.text(CYAN, 22.5, x, HDG_TOP + 6.0, &s, j);
+            }
+        }
         cv.rect(YELLOW, HDG_X - 2.35, HDG_TOP, HDG_X + 2.35, HDG_REF_TOP);
 
         // CHECK HDG: "Heading information on both PFDs differs by more than 5 deg." Amber (p2323).
