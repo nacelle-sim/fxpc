@@ -17,9 +17,10 @@ Proving tests (`docs/60` §4) are run as the factory reaches them, not as a sepa
 **Sim testing:** nacelle-sim tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by
 `./fxpc check`) passes. Claude owns that gate and says when it is green. Since 2026-10-11 Claude may
 also run X-Plane itself (`./fxpc shot`, below) and verifies visual fixes with its own screenshots
-before handing nacelle-sim a run. **Displays are built on the bench first** (`./fxpc bench`, since
-2026-10-13, nacelle-sim): nacelle-sim reviews them there and leaves click notes in `out/bench/notes/` (read
-them when display work starts; move handled ones to `done/`); the sim confirms a finished section.
+before handing nacelle-sim a run. **Displays: Claude and agy test only on the bench** (`./fxpc bench`;
+nacelle-sim, 2026-10-13): never `./fxpc shot` or X-Plane for display work. **nacelle-sim does all in-game
+display testing.** nacelle-sim also reviews displays on the bench and leaves click notes in
+`out/bench/notes/` (read them when display work starts; move handled ones to `done/`).
 
 ## Licensing is gate zero
 
@@ -225,7 +226,7 @@ Measured while building it (2026-10-08; details in the module docstrings):
   with `override_planepath`; releasing it after a tilt crashes the flight. Systems → display decoding
   lives in `displays.rs`, shared by the plugin and the bench (`bin/display_bench.rs`). The bench's SVG
   matches the sim in geometry and text size (`XPLMFontDrawString` size = SVG em size: a pitch label is
-  26 x 18 px in both); only rasterisation and cockpit brightness/glass need the sim.
+  26 x 18 px in both); only rasterisation and cockpit brightness/glass need the sim (nacelle-sim's runs).
 - **MAT:** glTF's metallicFactor/roughnessFactor are baked in (glass has metallicFactor 0).
 - **Animations:** rotation keys come from quaternions and are unwrapped along glTF's short path
   (matrix axes are noise at 180°: run 5's tipped-over knobs). **Texture budget:** X-Plane had ~2 GB
