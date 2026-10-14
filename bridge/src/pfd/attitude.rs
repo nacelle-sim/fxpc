@@ -2,19 +2,18 @@
 use super::*;
 
 // Attitude geometry on the 768 x 1024 device [measured on p2281 unless noted].
-/// The sphere is a circle cut by two vertical sides: circle centre 0.353 from the top, radius 0.259 of
-/// the screen width; sides at 0.219 and 0.663 of the width.
-const SPHERE_CY: f32 = 662.0;
-const SPHERE_R: f32 = 201.0;
-const SPHERE_X0: f32 = 168.0;
-const SPHERE_X1: f32 = 509.0;
-/// Pitch scale: on p2281 (scaled to this device) the -10 and -20 deg marks are 85 and 153 px below the
-/// horizon; the figure is not exactly linear (p2287 neither), so the mean over 20 deg is used.
-pub const PX_PER_DEG: f32 = 7.8;
-/// Roll scale ticks sit on an arc about the aircraft symbol, just outside the sphere's top
-/// (p2287 at 400 dpi: ticks at 10.3, 19.8, 30.1, 44.6 deg from vertical, symmetric about the fixed
-/// yellow triangle, so the scale is fixed to the screen).
-const ROLL_R: f32 = 212.0;
+/// The sphere is a circle cut by two vertical sides (p2281: top 166.7 and bottom 579.7 from the screen
+/// top, sides 178.7 px either side of the centre) [measured].
+const SPHERE_CY: f32 = 650.8;
+const SPHERE_R: f32 = 206.5;
+const SPHERE_X0: f32 = CX - 178.7;
+const SPHERE_X1: f32 = CX + 178.7;
+/// Pitch scale: on p2281 the +20, -10 and -20 deg marks are 152, 83.5 and 154.3 px from the horizon; the
+/// figure is not exactly linear (p2287 neither), so the mean over +-20 deg is used.
+pub const PX_PER_DEG: f32 = 7.66;
+/// Roll scale: radial boxes from the sphere's top edge (208 px from the aircraft symbol) outwards, at 10,
+/// 20, 30 deg (p2287 at 400 dpi: 10.3, 19.8, 30.1, 44.6 deg from vertical), fixed to the screen.
+const ROLL_R: f32 = 208.0;
 /// Sideslip index: 1 cm per 0.2 g, stop at 0.3 g (1.5 cm) [FCOM p2289]. The DU is 159 mm wide for
 /// 768 px (FBW's screen quad, docs/60 §4) -> 48.3 px per cm.
 const PX_PER_CM: f32 = 768.0 / 15.9;
@@ -51,7 +50,7 @@ impl Pfd {
             self.chevrons = false;
             self.check_att.visible(false, t);
             if self.att_flag.visible(true, t) {
-                cv.text(RED, 40.0, CX, CY - 14.0, "ATT", Just::Center); // position [inferred]
+                cv.text(RED, 41.0, CX, CY - 14.3, "ATT", Just::Center); // position [inferred]
             }
             return;
         };
@@ -109,14 +108,14 @@ impl Pfd {
             if !ten && !fine {
                 continue;
             }
-            // p2281 scaled to this device: 10 deg marks 41 px either side, numbers ending 63 px from the
-            // centre; 5 deg and 2.5 deg marks medium and short (p2287) [measured roughly].
-            let half = if ten { 41.0 } else if deg % 5.0 == 0.0 { 21.0 } else { 11.0 };
+            // p2281: 10 deg marks 43 px either side, numbers ending 66 px from the centre; 5 deg and 2.5
+            // deg marks medium and short (p2287) [measured roughly].
+            let half = if ten { 43.0 } else if deg % 5.0 == 0.0 { 22.0 } else { 11.5 };
             segs.extend([(CX - half, y), (CX + half, y)]);
             if ten {
                 let label = format!("{}", deg.abs() as i32);
-                cv.text(WHITE, 22.0, CX - 63.0, y - 8.0, &label, Just::Right);
-                cv.text(WHITE, 22.0, CX + 63.0, y - 8.0, &label, Just::Left);
+                cv.text(WHITE, 22.5, CX - 66.0, y - 8.2, &label, Just::Right);
+                cv.text(WHITE, 22.5, CX + 66.0, y - 8.2, &label, Just::Left);
             }
         }
         cv.lines(WHITE, 2.5, &segs);
@@ -138,20 +137,22 @@ impl Pfd {
         }
     }
 
-    /// The yellow roll index triangle and the sideslip trapezoid under it (FCOM p2289 figure).
+    /// The yellow roll index triangle and the sideslip trapezoid under it (p2281: index apex on the
+    /// fixed triangle's, 24 px tall, 26.4 px wide; trapezoid 38 px wide on top, 53 at the bottom, from
+    /// 30.5 to 43 px under the apex) [measured].
     fn roll_index(&mut self, cv: &mut dyn Canvas, lat_acc_g: Option<f32>) {
-        let r = ROLL_R - 9.0; // a gap under the fixed triangle, as on p2289
-        let tri = [(CX, CY + r), (CX - 10.0, CY + r - 16.0), (CX + 10.0, CY + r - 16.0)];
+        let r = ROLL_R - 1.0;
+        let tri = [(CX, CY + r), (CX - 13.2, CY + r - 24.0), (CX + 13.2, CY + r - 24.0)];
         cv.outline(YELLOW, 2.5, &tri);
         // 1 cm per 0.2 g, stop at 0.3 g. Direction (index moves opposite to the lateral acceleration,
         // like a ball) [inferred, check in the sim].
         let Some(g) = lat_acc_g else {
-            cv.text(RED, 22.0, CX, CY + r - 44.0, "SI", Just::Center); // invalid: red "SI" (p2289 figure)
+            cv.text(RED, 22.5, CX, CY + r - 50.0, "SI", Just::Center); // invalid: red "SI" (p2289 figure)
             return;
         };
         let dx = (-g / 0.2 * PX_PER_CM).clamp(-1.5 * PX_PER_CM, 1.5 * PX_PER_CM);
-        let (y0, y1) = (CY + r - 20.0, CY + r - 30.0);
-        let trap = [(CX + dx - 15.0, y1), (CX + dx - 11.0, y0), (CX + dx + 11.0, y0), (CX + dx + 15.0, y1)];
+        let (y0, y1) = (CY + r - 30.5, CY + r - 43.0);
+        let trap = [(CX + dx - 26.4, y1), (CX + dx - 19.0, y0), (CX + dx + 19.0, y0), (CX + dx + 26.4, y1)];
         cv.outline(YELLOW, 2.5, &trap);
     }
 
@@ -171,28 +172,29 @@ impl Pfd {
             segs.push(polar(ROLL_R + 16.0, a));
         }
         cv.lines(WHITE, 2.5, &segs);
-        let tri = [(CX, CY + ROLL_R), (CX - 11.0, CY + ROLL_R + 18.0), (CX + 11.0, CY + ROLL_R + 18.0)];
+        // the fixed triangle: apex on the sphere's top, 20 px tall, 28 px wide (p2281) [measured]
+        let tri = [(CX, CY + ROLL_R - 1.0), (CX - 14.0, CY + ROLL_R + 19.0), (CX + 14.0, CY + ROLL_R + 19.0)];
         cv.polygon(BLACK, &tri);
         cv.outline(YELLOW, 2.5, &tri);
     }
 
     /// Fixed aircraft reference: two L-shaped wings and a centre square, black with a yellow outline
-    /// and a dark edge (p2281 scaled to this device: wings 168 to 93 px from the centre, bar 17 px with
-    /// its top 10 px above the centre, stub 17 px wide down to 26 px below; square 18 px) [measured].
+    /// and a dark edge (p2281 at 4x: wings 172.6 to 95.6 px from the centre, bar from 6.5 above to 7.75
+    /// below it, stub 15.5 px wide down to 27.25 below; square 14 px) [measured].
     fn aircraft_symbol(&mut self, cv: &mut dyn Canvas) {
         let edge = |cv: &mut dyn Canvas, pts: &[Pt]| {
             cv.outline(BLACK, 7.0, pts);
             cv.outline(YELLOW, 3.0, pts);
         };
         for side in [-1.0f32, 1.0] {
-            let (outer, inner) = (CX + side * 168.0, CX + side * 93.0);
-            let (top, bot, stub) = (CY + 10.0, CY - 7.0, CY - 26.0);
-            let x_in = inner + side * 17.0; // the stub hangs from the inner end of the bar
+            let (outer, inner) = (CX + side * 172.6, CX + side * 95.6);
+            let (top, bot, stub) = (CY + 6.5, CY - 7.75, CY - 27.25);
+            let x_in = inner + side * 15.5; // the stub hangs from the inner end of the bar
             cv.rect(BLACK, outer.min(inner), bot, outer.max(inner), top);
             cv.rect(BLACK, x_in.min(inner), stub, x_in.max(inner), bot);
             edge(cv, &[(outer, top), (inner, top), (inner, stub), (x_in, stub), (x_in, bot), (outer, bot)]);
         }
-        let s = 9.0;
+        let s = 7.0;
         let sq = [(CX - s, CY - s), (CX - s, CY + s), (CX + s, CY + s), (CX + s, CY - s)];
         cv.polygon(BLACK, &sq);
         edge(cv, &sq);
@@ -201,7 +203,7 @@ impl Pfd {
 
 /// A red chevron pointing up (dir 1) or down (dir -1) at height y, in the pitch-scale frame.
 fn chevron(cv: &mut dyn Canvas, y: f32, dir: f32) {
-    let (w, h, t) = (34.0, 22.0 * dir, 10.0 * dir);
+    let (w, h, t) = (35.6, 22.5 * dir, 10.2 * dir);
     // Each arm is a parallelogram (polygons must be convex); the stroke thickens away from the apex.
     for s in [-1.0f32, 1.0] {
         cv.polygon(RED, &[(CX + s * w, y - h), (CX, y), (CX, y - t), (CX + s * w, y - h - t)]);

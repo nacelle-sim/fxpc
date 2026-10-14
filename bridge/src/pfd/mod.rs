@@ -23,8 +23,10 @@
 //!   2026-10-13). Not drawn yet: altitude target, alerts, V-DEV, MDA, landing elevation, metric, GPS
 //!   backup, the reference's transition flashing (PRIM, FMS, AFS CP).
 //! One file per FCOM section. Geometry and colours are measured from the FCOM's PFD overview figure (DSC-31-20-20-10, p2281,
-//! rendered at 400 dpi: screen 1205 x 1567 px, sphere and tick positions as fractions of it) and its
-//! attitude figures (p2287-2289). Behaviour follows the FCOM text; anything the FCOM does not state is
+//! rendered at 400 dpi with `pdftoppm`): the DU image is the black area 1150 x 1533 px at (754, 1016)
+//! inside a 21 px bevel, exactly the DU's 3:4, so device px = (figure px - origin) x 0.6679 on both
+//! axes. (Until 2026-10-13 the bevel was counted as screen: everything was 2-5 % small and shifted.)
+//! Section figures (p2287-2356) are scaled to it by a shared feature, e.g. a scale's spacing. Behaviour follows the FCOM text; anything the FCOM does not state is
 //! marked [inferred].
 use crate::draw::{Canvas, Just, Pt, Rgba};
 
@@ -45,11 +47,13 @@ pub const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
 /// Airspeed scale background [measured: p2281, uniform 64/64/64].
 pub const TAPE: Rgba = [64.0 / 255.0, 64.0 / 255.0, 64.0 / 255.0, 1.0];
 
-/// Aircraft symbol centre (screen fractions 0.441, 0.361 from the top) [measured on p2281].
-pub const CX: f32 = 338.0;
-pub const CY: f32 = 654.0;
-/// The speed reference line, the altitude window and V/S zero share one level (p2281: y 655.6-655.8).
-const REF_Y: f32 = 656.0;
+/// Aircraft symbol centre. p2281: sphere sides, heading reference and radio altitude centred on x 336.3,
+/// the aircraft symbol and roll scale on 333.3, symbol centre at y 648.75 [measured]; one centre here.
+pub const CX: f32 = 336.0;
+pub const CY: f32 = 648.3;
+/// The speed reference line, the altitude window and V/S zero share the aircraft symbol's level
+/// (p2281: 647.9-648.75).
+const REF_Y: f32 = CY;
 
 mod altitude;
 mod attitude;

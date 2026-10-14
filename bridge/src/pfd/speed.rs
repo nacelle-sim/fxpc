@@ -4,26 +4,26 @@ use super::*;
 // Airspeed scale on the 768 x 1024 device, Y up [measured on p2281 at 400 dpi unless noted].
 /// Speed reference line (yellow); 1.5 px above the aircraft symbol centre on the figure.
 const SPD_REF_Y: f32 = REF_Y;
-/// Grey scale between x 28 and 108, 201 px above and below the reference line (white lines close it).
-const SPD_X0: f32 = 28.0;
-const SPD_X1: f32 = 108.0;
-const SPD_HALF: f32 = 201.0;
-/// 10 kt marks 47.4 px apart (mean of 7 intervals between 200 and 120 kt).
-pub const SPD_PX_PER_KT: f32 = 4.74;
-/// Marks from x 94 to the scale's right edge (109); the closing lines reach x 133.
-const SPD_TICK_X0: f32 = 94.0;
-const SPD_TICK_X1: f32 = 109.0;
-const SPD_LINE_X1: f32 = 133.0;
-/// Labels every 20 kt, right edge at x 80, digits 19.6 px tall: B612 Mono 24 (digit height 0.77 em).
-const SPD_LABEL_X: f32 = 80.0;
-const SPD_LABEL_SIZE: f32 = 24.0;
+/// Grey scale between x 18 and 101.8, 205.4 px above and below the reference line (white lines close it).
+const SPD_X0: f32 = 18.0;
+const SPD_X1: f32 = 101.8;
+const SPD_HALF: f32 = 205.4;
+/// 10 kt marks 48.45 px apart (mean of 7 intervals between 200 and 120 kt).
+pub const SPD_PX_PER_KT: f32 = 4.845;
+/// Marks from x 87.1 to the scale's right edge (102.9); the closing lines reach x 128.
+const SPD_TICK_X0: f32 = 87.1;
+const SPD_TICK_X1: f32 = 102.9;
+const SPD_LINE_X1: f32 = 128.0;
+/// Labels every 20 kt, right edge at x 72.5, digits 20 px tall: B612 Mono 24.5 (digit height 0.77 em).
+const SPD_LABEL_X: f32 = 72.5;
+const SPD_LABEL_SIZE: f32 = 24.5;
 /// "The airspeed scale ... starts at 30 kt" (FCOM p2292); FBW's ADR sends no computed data below
 /// 30 kt (adirs.rs MINIMUM_CAS), so the scale then holds at 30 kt [inferred].
 const SPD_MIN: f32 = 30.0;
-/// Mach: B612 Mono 30, centred under the scale, baseline 68 px below its bottom line [measured roughly:
-/// p2292's figure scaled to p2281 by its 10 kt spacing].
-const MACH_X: f32 = 72.0;
-const MACH_Y: f32 = SPD_REF_Y - SPD_HALF - 68.0;
+/// Mach: B612 Mono 30.5, centred under the scale, baseline 69.5 px below its bottom line [measured
+/// roughly: p2292's figure scaled to p2281 by its 10 kt spacing].
+const MACH_X: f32 = 64.1;
+const MACH_Y: f32 = SPD_REF_Y - SPD_HALF - 69.5;
 
 impl Pfd {
     /// FCOM DSC-31-20-20-40, general airspeed indications (p2291-2294).
@@ -37,7 +37,7 @@ impl Pfd {
             Adr::Fail => None,
         };
         if self.spd_flag.visible(speed.is_none(), t) {
-            cv.text(RED, 30.0, xc, SPD_REF_Y - 11.5, "SPD", Just::Center); // red as on p2292; size [inferred]
+            cv.text(RED, 30.5, xc, SPD_REF_Y - 11.7, "SPD", Just::Center); // red as on p2292; size [inferred]
         }
         // Mach "appears ... if the aircraft speed is more than M 0.5. No longer appears, if the aircraft
         // speed is less than M 0.45"; the MACH flag "flashes for 9 s, then no longer appears".
@@ -46,11 +46,11 @@ impl Pfd {
             None => false,
         };
         if self.mach_flag.flashes(inp.mach == Adr::Fail, t) {
-            cv.text(RED, 30.0, MACH_X, MACH_Y, "MACH", Just::Center); // red as on p2294; place [inferred]
+            cv.text(RED, 30.5, MACH_X, MACH_Y, "MACH", Just::Center); // red as on p2294; place [inferred]
         }
         if let (true, Some(m)) = (self.mach_on, inp.mach.normal()) {
             let thousandths = (m * 1000.0).round().clamp(0.0, 999.0) as i32;
-            cv.text(GREEN, 30.0, MACH_X, MACH_Y, &format!(".{thousandths:03}"), Just::Center); // ".626" (p2292)
+            cv.text(GREEN, 30.5, MACH_X, MACH_Y, &format!(".{thousandths:03}"), Just::Center); // ".626" (p2292)
         }
         let Some(v) = speed else {
             self.trend_on = false;
@@ -82,24 +82,24 @@ impl Pfd {
 
         // Speed trend: "the airspeed that the aircraft will reach in 10 s ... Appears, when the speed trend
         // is more than 2 kt. No longer appears, when the speed trend is less than 1 kt." A yellow line from
-        // the reference line with an open arrowhead (p2281, p2292) [measured: x 93.5, head 13 x 13 px].
+        // the reference line with an open arrowhead (p2281, p2292) [measured: x 86.6, head 13.3 x 13.6 px].
         let trend = if matches!(inp.cas, Adr::Normal(_)) { inp.speed_trend_kt } else { None };
         self.trend_on = match trend {
             Some(d) => if self.trend_on { d.abs() >= 1.0 } else { d.abs() > 2.0 },
             None => false,
         };
         if let (true, Some(d)) = (self.trend_on, trend) {
-            let x = 93.5;
+            let x = 86.6;
             let tip = SPD_REF_Y + (d * SPD_PX_PER_KT).clamp(-SPD_HALF, SPD_HALF);
-            let back = -13.0 * d.signum();
+            let back = -13.3 * d.signum();
             cv.lines(YELLOW, 2.5, &[(x, SPD_REF_Y), (x, tip)]);
-            cv.strip(YELLOW, 2.5, &[(x - 6.5, tip + back), (x, tip), (x + 6.5, tip + back)]);
+            cv.strip(YELLOW, 2.5, &[(x - 6.8, tip + back), (x, tip), (x + 6.8, tip + back)]);
         }
 
         // Speed reference line (p2293): a yellow line across the marks ending in a triangle pointing at
-        // the scale, and a yellow dash at the scale's left edge [measured: line x 92-123, triangle to x 132,
-        // 11.6 px high; dash x 22-35].
-        cv.lines(YELLOW, 2.6, &[(92.0, SPD_REF_Y), (123.0, SPD_REF_Y), (21.7, SPD_REF_Y), (35.1, SPD_REF_Y)]);
-        cv.polygon(YELLOW, &[(122.5, SPD_REF_Y), (132.5, SPD_REF_Y + 5.8), (132.5, SPD_REF_Y - 5.8)]);
+        // the scale, and a yellow dash at the scale's left edge [measured: line x 85-117.5, triangle to x
+        // 127.5, 11.8 px high; dash x 11.4-25.4].
+        cv.lines(YELLOW, 2.6, &[(85.1, SPD_REF_Y), (117.5, SPD_REF_Y), (11.4, SPD_REF_Y), (25.4, SPD_REF_Y)]);
+        cv.polygon(YELLOW, &[(117.0, SPD_REF_Y), (127.5, SPD_REF_Y + 5.9), (127.5, SPD_REF_Y - 5.9)]);
     }
 }

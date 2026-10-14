@@ -143,20 +143,18 @@ lvar = { A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB = 0, A32NX_OVHD_ADIRS_IR_2_MOD
 
 # Reference figures (fcom/figs/, local only, never committed): where each lands on the device, in
 # device px (x, y: the figure's top-left corner, Y down) and device px per figure px (sx, sy). The FCOM
-# overview figure (DSC-31-20-20-10, p2281) shows the DU screen at (737, 1016), 1205 x 1567 px in the
-# 400 dpi render [measured: bezel-to-screen edges]; its aspect is not the DU's, so sx and sy differ, as
-# in pfd.rs (screen fractions per axis).
+# overview figure (DSC-31-20-20-10, p2281) shows the DU image as the black area 1150 x 1533 px at
+# (754, 1016) in the 400 dpi render, inside a 21 px bevel; that is exactly the DU's 3:4, so one scale.
 [[reference]]
 file = "p2281hi-2281.png"
-x = -469.7
-y = -664.0
-sx = 0.63734
-sy = 0.65348
+x = -503.6
+y = -678.6
+sx = 0.6679
+sy = 0.6679
 
 [[reference]]
 file = "p2281-2281.png"      # the same page at 150 dpi
-x = -469.7
-y = -664.0
-sx = 1.69953
-sy = 1.74261
-
+x = -503.6
+y = -678.6
+sx = 1.78107
+sy = 1.78107

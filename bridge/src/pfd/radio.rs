@@ -1,14 +1,14 @@
 //! Radio altitude, FCOM DSC-31-20-20-70 (p2317-2318).
 use super::*;
 
-/// Readout: B612 Mono 37 centred under the aircraft symbol, baseline at y 462.7 (p2281: "980", digits
-/// 28.7 px tall, 23.6 px per digit, centred 6 px left like the other lower scales on that figure).
-const RA_Y: f32 = 462.7;
-const RA_SIZE: f32 = 37.0;
+/// Readout: B612 Mono 38 centred under the sphere, baseline at y 450.3 (p2281: "980", digits 29.3 px
+/// tall, 24.7 px per digit).
+const RA_Y: f32 = 450.3;
+const RA_SIZE: f32 = 38.0;
 /// Rising ground: a white line under the aircraft symbol, closer as the radio altitude decreases. The
-/// FCOM gives no scale; p2318 shows it 11.5 deg of pitch scale (90 px) below the symbol at 29 ft, so
-/// 3.1 px per ft, and it enters the sphere's bottom at about 65 ft [inferred: linear, aircraft frame].
-const RISING_PX_PER_FT: f32 = 3.1;
+/// FCOM gives no scale; p2318 shows it 11.5 deg of pitch scale (88 px) below the symbol at 29 ft, so
+/// 3.04 px per ft, and it enters the sphere's bottom at about 65 ft [inferred: linear, aircraft frame].
+const RISING_PX_PER_FT: f32 = 3.04;
 
 impl Pfd {
     pub(super) fn radio_altitude(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
@@ -21,7 +21,7 @@ impl Pfd {
             _ => true,
         };
         if self.ra_flag.visible(inp.ra_failed && below_transition, t) {
-            cv.text(RED, 30.0, CX, RA_Y, "RA", Just::Center); // place [inferred: the readout's]
+            cv.text(RED, 30.5, CX, RA_Y, "RA", Just::Center); // place [inferred: the readout's]
         }
         // "The radio altitude value appears on the PFD, when the aircraft is below 2 500 ft."
         let Some(ra) = inp.radio_alt_ft.filter(|&h| h < 2500.0) else {
@@ -37,7 +37,7 @@ impl Pfd {
         // DH "appears above the RA indication, when the aircraft is below the minimum". Amber (p2317).
         let below_min = inp.minimum_ft.is_some_and(|m| ra < m);
         if self.dh_flag.visible(below_min, t) {
-            cv.text(AMBER, 30.0, CX, RA_Y + RA_SIZE, "DH", Just::Center); // place [inferred]
+            cv.text(AMBER, 30.5, CX, RA_Y + RA_SIZE, "DH", Just::Center); // place [inferred]
         }
         // Rising ground (p2318), clipped to the sphere, turning with the roll.
         let off = ra * RISING_PX_PER_FT;
