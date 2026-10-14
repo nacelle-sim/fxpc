@@ -6,29 +6,17 @@
 //!                                                         scripted steps: set L:vars, run, check values
 //!
 //! The environment is a static aircraft: datarefs named in the scenario's [sim] table (or the
-//! defaults below) feed the A:vars through the same mapping the plugin uses.
+//! parked defaults in `core.rs`) feed the A:vars through the same mapping the plugin uses.
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use fxpc_systems::core::{start_state_from_name, Config, Core};
+use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
+use fxpc_systems::json::{json_num, json_str};
 use serde::Deserialize;
 
 const STEP: Duration = Duration::from_millis(50);
 
-/// A parked aircraft at sea level in ISA conditions [the probe's own assumption, not upstream data].
-const REST: &[(&str, f64)] = &[
-    ("sim/weather/aircraft/barometer_current_pas", 101_325.0),
-    ("sim/weather/aircraft/qnh_pas", 101_325.0),
-    ("sim/weather/aircraft/temperature_ambient_deg_c", 15.0),
-    ("sim/weather/aircraft/temperature_leadingedge_deg_c", 15.0),
-    ("sim/weather/rho", 1.225),
-    ("sim/flightmodel/failures/onground_any", 1.0),
-    ("sim/flightmodel2/gear/on_ground", 1.0),
-    ("sim/flightmodel2/gear/deploy_ratio", 1.0),
-    ("sim/flightmodel/weight/m_total", 400_000.0),
-    ("sim/flightmodel/position/latitude", 47.0),
-];
 
 #[derive(Deserialize)]
 struct Scenario {
@@ -54,30 +42,6 @@ struct Step {
     expect: HashMap<String, f64>,
 }
 
-fn json_str(s: &str) -> String {
-    let mut o = String::from("\"");
-    for c in s.chars() {
-        match c {
-            '"' => o.push_str("\\\""),
-            '\\' => o.push_str("\\\\"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(o, "\\u{:04x}", c as u32);
-            }
-            c => o.push(c),
-        }
-    }
-    o.push('"');
-    o
-}
-
-fn json_num(v: f64) -> String {
-    if v.is_finite() {
-        format!("{v}")
-    } else {
-        "null".into()
-    }
-}
-
 fn run(core: &mut Core, env: &HashMap<String, f64>, seconds: f64) {
     let n = (seconds / STEP.as_secs_f64()).round() as u64;
     for _ in 0..n {
@@ -91,7 +55,7 @@ fn load_config(path: &str) -> Config {
 }
 
 fn env_with(extra: &HashMap<String, f64>) -> HashMap<String, f64> {
-    let mut env: HashMap<String, f64> = REST.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+    let mut env: HashMap<String, f64> = PARKED.iter().map(|(k, v)| (k.to_string(), *v)).collect();
     env.extend(extra.iter().map(|(k, v)| (k.clone(), *v)));
     env
 }

@@ -20,11 +20,11 @@ use std::path::PathBuf;
 use std::ptr::null_mut;
 use std::time::{Duration, Instant};
 
-use systems::shared::arinc429::Arinc429Word;
 use systems::simulation::StartState;
 
 use crate::core::{start_state_from_name, Config, Core, TraceConfig};
-use crate::pfd::{Pfd, PfdInput, H as PFD_H, W as PFD_W};
+use crate::displays::PfdSource;
+use crate::pfd::{Pfd, H as PFD_H, W as PFD_W};
 use crate::pg::*;
 use crate::xplm::*;
 
@@ -50,40 +50,19 @@ struct Displays {
     pfd_dev: XPLMAvionicsID,
     pfd: Pfd,
     pfd_frames: u64,
-    /// IR 1 pitch, roll, lateral acceleration; IR 2 pitch, roll (indices into the L:var registry).
-    ir: [Option<usize>; 5],
+    pfd_src: PfdSource,
 }
 
 impl Displays {
     fn new(core: &Core) -> Self {
-        let ix = |n: &str| core.registry.lvar_index(n);
         Self {
             t0: Instant::now(),
             font: null_mut(),
             pfd_dev: null_mut(),
             pfd: Pfd::default(),
             pfd_frames: 0,
-            ir: [ix("A32NX_ADIRS_IR_1_PITCH"), ix("A32NX_ADIRS_IR_1_ROLL"), ix("A32NX_ADIRS_IR_1_BODY_LATERAL_ACC"),
-                 ix("A32NX_ADIRS_IR_2_PITCH"), ix("A32NX_ADIRS_IR_2_ROLL")],
+            pfd_src: PfdSource::new(core),
         }
-    }
-}
-
-/// An ARINC 429 word from FBW's systems (f64 carrying the f32 value and the sign status), if its
-/// status is normal operation.
-fn arinc(core: &Core, i: Option<usize>) -> Option<f32> {
-    let v = core.registry.lvars.get(i?)?.value;
-    let w = Arinc429Word::<f64>::from(v);
-    w.is_normal_operation().then(|| w.value() as f32)
-}
-
-fn pfd_input(core: &Core, d: &Displays) -> PfdInput {
-    let att = |p, r| Some((arinc(core, p)?, arinc(core, r)?));
-    PfdInput {
-        time: d.t0.elapsed().as_secs_f64(),
-        attitude: att(d.ir[0], d.ir[1]),
-        other_attitude: att(d.ir[3], d.ir[4]),
-        lat_acc_g: arinc(core, d.ir[2]),
     }
 }
 
@@ -455,8 +434,8 @@ unsafe extern "C" fn pfd_draw(_refcon: *mut c_void) {
         STATE.with(|s| {
             let Ok(mut p) = s.try_borrow_mut() else { return };
             let Some(p) = p.as_mut() else { return };
-            let inp = pfd_input(&p.core, &p.displays);
             let d = &mut p.displays;
+            let inp = d.pfd_src.read(&p.core, d.t0.elapsed().as_secs_f64());
             d.pfd_frames += 1;
             if d.pfd_frames == 1 || d.pfd_frames == 600 {
                 log(&format!("PFD (fxpc_pfd_capt): frame {}, bound={}, attitude {:?}", d.pfd_frames,

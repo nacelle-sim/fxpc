@@ -111,6 +111,21 @@ impl Config {
     }
 }
 
+/// A parked aircraft at sea level in ISA conditions [the probe's and the display bench's own
+/// assumption, not upstream data].
+pub const PARKED: &[(&str, f64)] = &[
+    ("sim/weather/aircraft/barometer_current_pas", 101_325.0),
+    ("sim/weather/aircraft/qnh_pas", 101_325.0),
+    ("sim/weather/aircraft/temperature_ambient_deg_c", 15.0),
+    ("sim/weather/aircraft/temperature_leadingedge_deg_c", 15.0),
+    ("sim/weather/rho", 1.225),
+    ("sim/flightmodel/failures/onground_any", 1.0),
+    ("sim/flightmodel2/gear/on_ground", 1.0),
+    ("sim/flightmodel2/gear/deploy_ratio", 1.0),
+    ("sim/flightmodel/weight/m_total", 400_000.0),
+    ("sim/flightmodel/position/latitude", 47.0),
+];
+
 pub fn start_state_from_name(name: &str) -> Option<StartState> {
     Some(match name {
         "Hangar" => StartState::Hangar,

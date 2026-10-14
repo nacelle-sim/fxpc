@@ -1,7 +1,7 @@
 //! A small 2-D drawing interface for the cockpit displays, with two backends:
 //! - `pg::XplmCanvas` (plugin feature): X-Plane's Panel Graphics, inside an avionics draw callback;
 //! - `Svg` (here): the same drawing as an SVG file, so a display can be rendered and checked without
-//!   X-Plane (`fxpc_pfd_preview`, the readiness gate).
+//!   X-Plane (`fxpc_display_bench`, the readiness gate).
 //!
 //! Coordinates follow Panel Graphics (XPLMPanelGraphics.h, XPLM 440): pixels, X right, Y up, origin at
 //! the bottom left of the device's screen. Rotations are in degrees, counterclockwise positive.
@@ -46,6 +46,24 @@ pub trait Canvas {
     fn rect(&mut self, c: Rgba, x0: f32, y0: f32, x1: f32, y1: f32) {
         self.polygon(c, &[(x0, y0), (x0, y1), (x1, y1), (x1, y0)]);
     }
+}
+
+/// Draws nothing: steps a display's state (flag timers, latches) between the frames that are kept.
+pub struct Null;
+
+impl Canvas for Null {
+    fn polygon(&mut self, _: Rgba, _: &[Pt]) {}
+    fn lines(&mut self, _: Rgba, _: f32, _: &[Pt]) {}
+    fn strip(&mut self, _: Rgba, _: f32, _: &[Pt]) {}
+    fn outline(&mut self, _: Rgba, _: f32, _: &[Pt]) {}
+    fn text(&mut self, _: Rgba, _: f32, _: f32, _: f32, _: &str, _: Just) {}
+    fn push(&mut self) {}
+    fn pop(&mut self) {}
+    fn translate(&mut self, _: f32, _: f32) {}
+    fn rotate(&mut self, _: f32, _: f32, _: f32) {}
+    fn mask_begin(&mut self) {}
+    fn mask_end(&mut self) {}
+    fn mask_use(&mut self, _: bool) {}
 }
 
 // ---- SVG backend ----------------------------------------------------------------------------------

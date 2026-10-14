@@ -1,0 +1,844 @@
+//! fxpc_display_bench: the native cockpit displays outside X-Plane (`./fxpc bench`).
+//!
+//!   fxpc_display_bench serve  [--config C] [--port N] [--font TTF] [--refs DIR] [--notes DIR]
+//!       A local web page (http://127.0.0.1:N/) drawing each display live with the plugin's own code,
+//!       through the SVG backend (draw.rs) instead of Panel Graphics. Two sources of data:
+//!       - manual: every display input on a control;
+//!       - systems: FBW's A380 systems running natively (core.rs) on stand-in datarefs, decoded for the
+//!         display by displays.rs exactly as in the plugin. Presets: bridge/bench/bench.toml.
+//!       A click on the display saves a note (position, inputs, the frame as SVG) to the notes folder.
+//!   fxpc_display_bench render DISPLAY OUT.svg [--config C] [--set K=V]... [--time S]
+//!                             [--systems [--state S] (--action NAME | --run S | --sim REF=V | --lvar NAME=V)...]
+//!       One frame to SVG. Systems steps run in order; the page's "copy command" prints the same steps.
+//!
+//! What the bench shows as X-Plane does: geometry, colours, text size (XPLMFontDrawString's size is the
+//! em size, as in SVG: a pitch label measures 26 x 18 px in both [measured, sim shot 2026-10-13]),
+//! clipping, and the display logic. What only the sim shows: line and font rasterisation, the screen's
+//! brightness and glass in the cockpit.
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
+use fxpc_systems::displays::PfdSource;
+use fxpc_systems::draw::{Canvas, Null, Svg};
+use fxpc_systems::json::{json_num, json_str};
+use fxpc_systems::pfd::{Pfd, PfdInput, H as PFD_H, W as PFD_W};
+use serde::Deserialize;
+use systems::shared::arinc429::{Arinc429Word, SignStatus};
+use systems::simulation::StartState;
+
+const PAGE: &str = include_str!("../../bench/index.html");
+const PRESETS: &str = include_str!("../../bench/bench.toml");
+/// Longest systems step (the plugin hands over one frame's delta, at most `max_delta_s`).
+const STEP_S: f64 = 0.05;
+const STATES: [&str; 8] = ["Hangar", "Apron", "Taxi", "Runway", "Climb", "Cruise", "Approach", "Final"];
+/// Font family in the served page: X-Plane's own B612 Mono file, loaded by the page as `XPB612`.
+const PAGE_FONT: &str = "XPB612, B612 Mono, monospace";
+
+// ---- presets ---------------------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Presets {
+    start_state: String,
+    sim: Vec<SimSlider>,
+    action: Vec<Action>,
+    #[serde(default)]
+    watch: Vec<String>,
+    #[serde(default)]
+    arinc: Vec<String>,
+    #[serde(default)]
+    reference: Vec<RefPreset>,
+}
+
+/// Where a reference figure lands on the device (see bench.toml).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RefPreset {
+    file: String,
+    x: f64,
+    y: f64,
+    sx: f64,
+    sy: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SimSlider {
+    label: String,
+    refs: Vec<String>,
+    min: f64,
+    max: f64,
+    step: f64,
+    #[serde(default)]
+    toggle: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Action {
+    name: String,
+    #[serde(default)]
+    sim: HashMap<String, f64>,
+    #[serde(default)]
+    lvar: HashMap<String, f64>,
+}
+
+// ---- displays --------------------------------------------------------------------------------------
+
+/// One manual input of a display.
+struct Control {
+    id: &'static str,
+    label: &'static str,
+    group: &'static str,
+    min: f64,
+    max: f64,
+    step: f64,
+    default: f64,
+    toggle: bool,
+    /// Amplitude of the page's sine sweep (0: no sweep).
+    sweep: f64,
+}
+
+const fn slider(id: &'static str, label: &'static str, group: &'static str, min: f64, max: f64, step: f64,
+                sweep: f64) -> Control {
+    Control { id, label, group, min, max, step, default: 0.0, toggle: false, sweep }
+}
+
+const fn toggle(id: &'static str, label: &'static str, group: &'static str, on: bool) -> Control {
+    Control { id, label, group, min: 0.0, max: 1.0, step: 1.0, default: if on { 1.0 } else { 0.0 }, toggle: true,
+              sweep: 0.0 }
+}
+
+/// Manual values: control defaults overridden by the request.
+struct Values(HashMap<String, f64>);
+
+impl Values {
+    fn new(controls: &[Control], given: &[(String, String)]) -> Self {
+        let mut m: HashMap<String, f64> = controls.iter().map(|c| (c.id.to_owned(), c.default)).collect();
+        for (k, v) in given {
+            if m.contains_key(k) {
+                if let Ok(x) = v.parse::<f64>() {
+                    m.insert(k.clone(), x);
+                }
+            }
+        }
+        Self(m)
+    }
+    fn get(&self, k: &str) -> f32 {
+        self.0.get(k).copied().unwrap_or(0.0) as f32
+    }
+    fn on(&self, k: &str) -> bool {
+        self.0.get(k).copied().unwrap_or(0.0) > 0.5
+    }
+}
+
+trait Screen {
+    fn id(&self) -> &'static str;
+    fn name(&self) -> &'static str;
+    fn size(&self) -> (f32, f32);
+    fn controls(&self) -> &'static [Control];
+    fn draw_manual(&mut self, cv: &mut dyn Canvas, t: f64, v: &Values);
+    fn draw_systems(&mut self, cv: &mut dyn Canvas, t: f64, core: &Core);
+    /// A new systems run started (variable indices may differ).
+    fn reset_systems(&mut self, core: &Core);
+}
+
+const PFD_CONTROLS: &[Control] = &[
+    toggle("att", "IR 1 attitude valid", "Attitude (IR 1)", true),
+    slider("pitch", "Pitch (deg, nose up +)", "Attitude (IR 1)", -90.0, 90.0, 0.1, 15.0),
+    slider("roll", "Roll (deg, right wing down +)", "Attitude (IR 1)", -180.0, 180.0, 0.1, 40.0),
+    toggle("lat", "Lateral acceleration valid", "Sideslip index", true),
+    slider("lat_g", "Lateral acceleration (g)", "Sideslip index", -0.5, 0.5, 0.005, 0.25),
+    toggle("other", "IR 2 attitude valid", "Other side (CHECK ATT)", true),
+    slider("other_dpitch", "IR 2 pitch minus IR 1 (deg)", "Other side (CHECK ATT)", -10.0, 10.0, 0.1, 0.0),
+    slider("other_droll", "IR 2 roll minus IR 1 (deg)", "Other side (CHECK ATT)", -10.0, 10.0, 0.1, 0.0),
+];
+
+#[derive(Default)]
+struct PfdScreen {
+    manual: Pfd,
+    systems: Pfd,
+    src: Option<PfdSource>,
+}
+
+impl Screen for PfdScreen {
+    fn id(&self) -> &'static str {
+        "pfd_capt"
+    }
+    fn name(&self) -> &'static str {
+        "Captain PFD (fxpc_pfd_capt)"
+    }
+    fn size(&self) -> (f32, f32) {
+        (PFD_W, PFD_H)
+    }
+    fn controls(&self) -> &'static [Control] {
+        PFD_CONTROLS
+    }
+    fn draw_manual(&mut self, cv: &mut dyn Canvas, t: f64, v: &Values) {
+        let (p, r) = (v.get("pitch"), v.get("roll"));
+        let inp = PfdInput {
+            time: t,
+            attitude: v.on("att").then_some((p, r)),
+            other_attitude: v.on("other").then_some((p + v.get("other_dpitch"), r + v.get("other_droll"))),
+            lat_acc_g: v.on("lat").then_some(v.get("lat_g")),
+        };
+        self.manual.draw(cv, &inp);
+    }
+    fn draw_systems(&mut self, cv: &mut dyn Canvas, t: f64, core: &Core) {
+        let src = self.src.get_or_insert_with(|| PfdSource::new(core));
+        let inp = src.read(core, t);
+        self.systems.draw(cv, &inp);
+    }
+    fn reset_systems(&mut self, core: &Core) {
+        self.src = Some(PfdSource::new(core));
+        self.systems = Pfd::default();
+    }
+}
+
+fn screens() -> Vec<Box<dyn Screen>> {
+    vec![Box::new(PfdScreen::default())]
+}
+
+// ---- systems run -----------------------------------------------------------------------------------
+
+struct Systems {
+    core: Core,
+    env: HashMap<String, f64>,
+    last: Option<Instant>,
+    speed: f64,
+    paused: bool,
+    tick_ms: f64,
+    /// Arguments for `render --systems` that reproduce this run.
+    replay: Vec<String>,
+    replay_t: f64,
+}
+
+fn quote(s: &str) -> String {
+    if s.chars().all(|c| c.is_ascii_alphanumeric() || "_-./=:[]".contains(c)) {
+        s.to_owned()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
+impl Systems {
+    fn new(config: &Config, state: StartState) -> Self {
+        let state_name = format!("{state:?}");
+        Self {
+            core: Core::new(config, state),
+            env: PARKED.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+            last: None,
+            speed: 1.0,
+            paused: false,
+            tick_ms: 0.0,
+            replay: vec!["--systems".into(), "--state".into(), state_name],
+            replay_t: 0.0,
+        }
+    }
+
+    fn record(&mut self, args: &[&str]) {
+        let dt = self.core.sim_time - self.replay_t;
+        if dt > 0.0005 {
+            self.replay.push("--run".into());
+            self.replay.push(format!("{dt:.2}"));
+        }
+        self.replay_t = self.core.sim_time;
+        self.replay.extend(args.iter().map(|a| quote(a)));
+    }
+
+    fn set_lvar(&mut self, name: &str, v: f64) -> bool {
+        match self.core.registry.lvar_index(name) {
+            Some(i) => {
+                self.core.registry.lvars[i].value = v;
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn step(&mut self, dt: f64) {
+        let t0 = Instant::now();
+        let env = &self.env;
+        self.core.tick(Duration::from_secs_f64(dt), &mut |name, _| env.get(name).copied());
+        self.tick_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    }
+}
+
+// ---- the bench -------------------------------------------------------------------------------------
+
+struct Bench {
+    screens: Vec<Box<dyn Screen>>,
+    presets: Presets,
+    config: Option<Config>,
+    config_error: Option<String>,
+    sys: Option<Systems>,
+    t0: Instant,
+    font: Option<PathBuf>,
+    refs: Option<PathBuf>,
+    notes: PathBuf,
+    /// Last frame per (display, mode), saved with a note.
+    last_svg: HashMap<(String, String), String>,
+}
+
+impl Bench {
+    fn new(config_path: Option<&str>, font: Option<PathBuf>, refs: Option<PathBuf>, notes: PathBuf) -> Self {
+        let presets: Presets = toml::from_str(PRESETS).expect("bridge/bench/bench.toml");
+        let (config, config_error) = match config_path {
+            None => (None, Some("no --config given".to_owned())),
+            Some(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| Config::parse(&t)) {
+                Ok(c) => (Some(c), None),
+                Err(e) => (None, Some(format!("{p}: {e}"))),
+            },
+        };
+        let mut b = Self { screens: screens(), presets, config, config_error, sys: None, t0: Instant::now(), font,
+                           refs, notes, last_svg: HashMap::new() };
+        let state = b.presets.start_state.clone();
+        b.restart(&state);
+        b
+    }
+
+    fn restart(&mut self, state: &str) -> bool {
+        let (Some(config), Some(st)) = (&self.config, start_state_from_name(state)) else { return false };
+        let sys = Systems::new(config, st);
+        for s in self.screens.iter_mut() {
+            s.reset_systems(&sys.core);
+        }
+        self.sys = Some(sys);
+        true
+    }
+
+    /// Runs the systems for `seconds` of sim time, stepping each display's state as frames would.
+    fn run(&mut self, seconds: f64) {
+        let Some(sys) = self.sys.as_mut() else { return };
+        let mut left = seconds;
+        while left > 1e-9 {
+            let dt = left.min(STEP_S);
+            sys.step(dt);
+            left -= dt;
+            for s in self.screens.iter_mut() {
+                s.draw_systems(&mut Null, sys.core.sim_time, &sys.core);
+            }
+        }
+    }
+
+    /// Advances the systems by the wall time since the last frame (scaled, paused, at most 2 s).
+    fn advance(&mut self) {
+        let Some(sys) = self.sys.as_mut() else { return };
+        let now = Instant::now();
+        let wall = sys.last.map(|l| (now - l).as_secs_f64()).unwrap_or(0.0);
+        sys.last = Some(now);
+        if !sys.paused {
+            let dt = (wall * sys.speed).min(2.0);
+            self.run(dt);
+        }
+    }
+
+    fn action(&mut self, name: &str) -> bool {
+        let Some(a) = self.presets.action.iter().find(|a| a.name == name) else { return false };
+        let Some(sys) = self.sys.as_mut() else { return false };
+        for (k, v) in &a.sim {
+            sys.env.insert(k.clone(), *v);
+        }
+        for (k, v) in &a.lvar {
+            sys.set_lvar(k, *v);
+        }
+        sys.record(&["--action", name]);
+        true
+    }
+
+    fn set_sim(&mut self, dataref: &str, v: f64) -> bool {
+        let Some(sys) = self.sys.as_mut() else { return false };
+        sys.env.insert(dataref.to_owned(), v);
+        sys.record(&["--sim", &format!("{dataref}={v}")]);
+        true
+    }
+
+    fn set_lvar(&mut self, name: &str, v: f64) -> bool {
+        let Some(sys) = self.sys.as_mut() else { return false };
+        let ok = sys.set_lvar(name, v);
+        if ok {
+            sys.record(&["--lvar", &format!("{name}={v}")]);
+        }
+        ok
+    }
+
+    fn frame(&mut self, display: &str, mode: &str, query: &[(String, String)], font: &str) -> Option<String> {
+        let i = self.screens.iter().position(|s| s.id() == display)?;
+        if mode == "systems" {
+            self.advance();
+        }
+        let screen = &mut self.screens[i];
+        let (w, h) = screen.size();
+        let mut svg = Svg::new(w, h, font);
+        if mode == "systems" {
+            match &self.sys {
+                Some(sys) => screen.draw_systems(&mut svg, sys.core.sim_time, &sys.core),
+                None => svg.text([1.0, 0.3, 0.3, 1.0], 24.0, w / 2.0, h / 2.0,
+                                 "systems unavailable (see the side panel)", fxpc_systems::draw::Just::Center),
+            }
+        } else {
+            let v = Values::new(screen.controls(), query);
+            screen.draw_manual(&mut svg, self.t0.elapsed().as_secs_f64(), &v);
+        }
+        let out = svg.finish();
+        self.last_svg.insert((display.to_owned(), mode.to_owned()), out.clone());
+        Some(out)
+    }
+
+    fn info(&self) -> String {
+        let mut o = String::from("{");
+        let _ = write!(o, "\"systems\": {}, \"error\": {}, \"start_state\": {}, \"states\": [{}],",
+                       self.sys.is_some(),
+                       self.config_error.as_deref().map(json_str).unwrap_or("null".into()),
+                       json_str(&self.presets.start_state),
+                       STATES.iter().map(|s| json_str(s)).collect::<Vec<_>>().join(","));
+        o.push_str("\"displays\": [");
+        for (n, s) in self.screens.iter().enumerate() {
+            let (w, h) = s.size();
+            let controls: Vec<String> = s.controls().iter().map(|c| format!(
+                "{{\"id\":{},\"label\":{},\"group\":{},\"min\":{},\"max\":{},\"step\":{},\"default\":{},\"toggle\":{},\"sweep\":{}}}",
+                json_str(c.id), json_str(c.label), json_str(c.group), json_num(c.min), json_num(c.max),
+                json_num(c.step), json_num(c.default), c.toggle, json_num(c.sweep))).collect();
+            let _ = write!(o, "{}{{\"id\":{},\"name\":{},\"w\":{w},\"h\":{h},\"controls\":[{}]}}",
+                           if n > 0 { "," } else { "" }, json_str(s.id()), json_str(s.name()), controls.join(","));
+        }
+        o.push_str("], \"sim\": [");
+        let env = self.sys.as_ref().map(|s| &s.env);
+        for (n, s) in self.presets.sim.iter().enumerate() {
+            let value = env.and_then(|e| e.get(&s.refs[0])).copied().unwrap_or(0.0);
+            let _ = write!(o, "{}{{\"label\":{},\"refs\":[{}],\"min\":{},\"max\":{},\"step\":{},\"toggle\":{},\"value\":{}}}",
+                           if n > 0 { "," } else { "" }, json_str(&s.label),
+                           s.refs.iter().map(|r| json_str(r)).collect::<Vec<_>>().join(","),
+                           json_num(s.min), json_num(s.max), json_num(s.step), s.toggle, json_num(value));
+        }
+        let refs: Vec<String> = self.ref_files().iter().map(|r| {
+            let (x, y, sx, sy) = self.presets.reference.iter().find(|p| &p.file == r)
+                .map(|p| (p.x, p.y, p.sx, p.sy)).unwrap_or((0.0, 0.0, 1.0, 1.0));
+            format!("{{\"name\":{},\"x\":{},\"y\":{},\"sx\":{},\"sy\":{}}}", json_str(r), json_num(x), json_num(y),
+                    json_num(sx), json_num(sy))
+        }).collect();
+        let _ = write!(o, "], \"actions\": [{}], \"refs\": [{}]}}",
+                       self.presets.action.iter().map(|a| json_str(&a.name)).collect::<Vec<_>>().join(","),
+                       refs.join(","));
+        o
+    }
+
+    fn status(&self) -> String {
+        let Some(sys) = &self.sys else { return "{\"running\": false}".into() };
+        let reg = &sys.core.registry;
+        let get = |n: &str| reg.lvar_index(n).map(|i| reg.lvars[i].value);
+        let watch: Vec<String> = self.presets.watch.iter().map(|n| format!(
+            "{{\"name\":{},\"value\":{}}}", json_str(n), get(n).map(json_num).unwrap_or("null".into()))).collect();
+        let arinc: Vec<String> = self.presets.arinc.iter().map(|n| match get(n) {
+            None => format!("{{\"name\":{},\"value\":null,\"ssm\":\"missing\"}}", json_str(n)),
+            Some(raw) => {
+                let w = Arinc429Word::<f64>::from(raw);
+                let ssm = match w.ssm() {
+                    SignStatus::NormalOperation => "NO",
+                    SignStatus::NoComputedData => "NCD",
+                    SignStatus::FunctionalTest => "FT",
+                    SignStatus::FailureWarning => "FW",
+                };
+                format!("{{\"name\":{},\"value\":{},\"ssm\":\"{ssm}\"}}", json_str(n), json_num(w.value()))
+            }
+        }).collect();
+        let sim: Vec<String> = self.presets.sim.iter()
+            .map(|s| format!("{}:{}", json_str(&s.refs[0]), json_num(sys.env.get(&s.refs[0]).copied().unwrap_or(0.0))))
+            .collect();
+        format!("{{\"running\": true, \"state\": {}, \"t\": {}, \"speed\": {}, \"paused\": {}, \"tick_ms\": {:.3}, \
+\"watch\": [{}], \"arinc\": [{}], \"sim\": {{{}}}}}",
+                json_str(&format!("{:?}", sys.core.start_state)), json_num(sys.core.sim_time), json_num(sys.speed),
+                sys.paused, sys.tick_ms, watch.join(","), arinc.join(","), sim.join(","))
+    }
+
+    fn ref_files(&self) -> Vec<String> {
+        let Some(dir) = &self.refs else { return vec![] };
+        let mut v: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| safe_name(n) && (n.ends_with(".png") || n.ends_with(".jpg")))
+            .collect();
+        v.sort();
+        v
+    }
+
+    fn notes_list(&self) -> String {
+        let mut ids: Vec<String> = std::fs::read_dir(&self.notes).into_iter().flatten().flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter_map(|n| n.strip_suffix(".json").map(str::to_owned))
+            .collect();
+        ids.sort();
+        let items: Vec<String> = ids.iter().filter_map(|id| {
+            let body = std::fs::read_to_string(self.notes.join(format!("{id}.json"))).ok()?;
+            Some(format!("{{\"id\":{},\"note\":{}}}", json_str(id), body.trim()))
+        }).collect();
+        format!("[{}]", items.join(","))
+    }
+
+    fn save_note(&self, display: &str, mode: &str, body: &[u8]) -> Result<String, String> {
+        let text = std::str::from_utf8(body).map_err(|e| e.to_string())?;
+        if !text.trim_start().starts_with('{') {
+            return Err("a note is a JSON object".into());
+        }
+        let ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let id = format!("{ms}-{display}");
+        std::fs::create_dir_all(&self.notes).map_err(|e| e.to_string())?;
+        std::fs::write(self.notes.join(format!("{id}.json")), text).map_err(|e| e.to_string())?;
+        if let Some(svg) = self.last_svg.get(&(display.to_owned(), mode.to_owned())) {
+            std::fs::write(self.notes.join(format!("{id}.svg")), svg).map_err(|e| e.to_string())?;
+        }
+        Ok(id)
+    }
+
+    fn note_done(&self, id: &str) -> bool {
+        let done = self.notes.join("done");
+        if std::fs::create_dir_all(&done).is_err() {
+            return false;
+        }
+        let mut moved = false;
+        for ext in ["json", "svg"] {
+            let f = format!("{id}.{ext}");
+            moved |= std::fs::rename(self.notes.join(&f), done.join(&f)).is_ok();
+        }
+        moved
+    }
+}
+
+/// File names the server hands out or writes: no path separators, no leading dot.
+fn safe_name(n: &str) -> bool {
+    !n.is_empty() && !n.starts_with('.') && n.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+}
+
+// ---- HTTP (localhost only, one request per connection) --------------------------------------------
+
+struct Request {
+    method: String,
+    path: String,
+    query: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Request {
+    fn q(&self, k: &str) -> Option<&str> {
+        self.query.iter().find(|(a, _)| a == k).map(|(_, b)| b.as_str())
+    }
+}
+
+fn pct_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    let hex = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
+    while i < b.len() {
+        match b[i] {
+            b'+' => out.push(b' '),
+            b'%' if i + 2 < b.len() => match (hex(b[i + 1]), hex(b[i + 2])) {
+                (Some(h), Some(l)) => {
+                    out.push(h * 16 + l);
+                    i += 2;
+                }
+                _ => out.push(b'%'),
+            },
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn read_request(stream: &mut TcpStream) -> Option<Request> {
+    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let head_end = loop {
+        let n = stream.read(&mut chunk).ok()?;
+        if n == 0 {
+            return None;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break p + 4;
+        }
+        if buf.len() > 65536 {
+            return None;
+        }
+    };
+    let head = String::from_utf8_lossy(&buf[..head_end]).into_owned();
+    let mut lines = head.split("\r\n");
+    let mut first = lines.next()?.split_whitespace();
+    let method = first.next()?.to_owned();
+    let target = first.next()?.to_owned();
+    let len: usize = lines
+        .filter_map(|l| l.split_once(':'))
+        .find(|(k, _)| k.trim().eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, v)| v.trim().parse().ok())
+        .unwrap_or(0);
+    if len > 1 << 20 {
+        return None;
+    }
+    let mut body = buf[head_end..].to_vec();
+    while body.len() < len {
+        let n = stream.read(&mut chunk).ok()?;
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&chunk[..n]);
+    }
+    body.truncate(len);
+    let (path, qs) = target.split_once('?').unwrap_or((&target, ""));
+    let query = qs.split('&').filter(|p| !p.is_empty()).map(|p| {
+        let (k, v) = p.split_once('=').unwrap_or((p, ""));
+        (pct_decode(k), pct_decode(v))
+    }).collect();
+    Some(Request { method, path: pct_decode(path), query, body })
+}
+
+struct Response {
+    status: u16,
+    ctype: &'static str,
+    body: Vec<u8>,
+}
+
+fn ok(ctype: &'static str, body: impl Into<Vec<u8>>) -> Response {
+    Response { status: 200, ctype, body: body.into() }
+}
+
+fn err(status: u16, msg: &str) -> Response {
+    Response { status, ctype: "text/plain; charset=utf-8", body: msg.as_bytes().to_vec() }
+}
+
+const JSON: &str = "application/json";
+
+fn route(b: &mut Bench, r: &Request) -> Response {
+    let post = r.method == "POST";
+    let num = |k: &str| r.q(k).and_then(|v| v.parse::<f64>().ok());
+    match (r.path.as_str(), post) {
+        ("/", false) => ok("text/html; charset=utf-8", PAGE),
+        ("/font.ttf", false) => match b.font.as_ref().and_then(|p| std::fs::read(p).ok()) {
+            Some(bytes) => ok("font/ttf", bytes),
+            None => err(404, "no font"),
+        },
+        ("/api/info", false) => ok(JSON, b.info()),
+        ("/api/status", false) => ok(JSON, b.status()),
+        ("/api/replay", false) => match &b.sys {
+            Some(sys) => {
+                let mut args = sys.replay.clone();
+                let dt = sys.core.sim_time - sys.replay_t;
+                if dt > 0.0005 {
+                    args.extend(["--run".to_owned(), format!("{dt:.2}")]);
+                }
+                ok("text/plain; charset=utf-8", args.join(" "))
+            }
+            None => err(409, "systems unavailable"),
+        },
+        ("/api/frame", false) => {
+            let (d, m) = (r.q("d").unwrap_or("pfd_capt").to_owned(), r.q("m").unwrap_or("manual").to_owned());
+            match b.frame(&d, &m, &r.query, PAGE_FONT) {
+                Some(svg) => ok("image/svg+xml", svg),
+                None => err(404, "unknown display"),
+            }
+        }
+        ("/api/restart", true) => {
+            if b.restart(r.q("state").unwrap_or("Apron")) { ok(JSON, "{}") } else { err(409, "cannot restart") }
+        }
+        ("/api/action", true) => {
+            if b.action(r.q("name").unwrap_or("")) { ok(JSON, "{}") } else { err(404, "unknown action") }
+        }
+        ("/api/sim", true) => match (r.q("ref"), num("v")) {
+            (Some(d), Some(v)) if b.set_sim(d, v) => ok(JSON, "{}"),
+            _ => err(400, "need ref and v"),
+        },
+        ("/api/lvar", true) => match (r.q("name"), num("v")) {
+            (Some(n), Some(v)) if b.set_lvar(n, v) => ok(JSON, "{}"),
+            _ => err(404, "not a systems L:var (full name, e.g. A32NX_...)"),
+        },
+        ("/api/run", true) => {
+            let s = num("s").unwrap_or(0.0).clamp(0.0, 600.0);
+            b.run(s);
+            if let Some(sys) = b.sys.as_mut() {
+                sys.last = Some(Instant::now());
+            }
+            ok(JSON, "{}")
+        }
+        ("/api/clock", true) => match b.sys.as_mut() {
+            Some(sys) => {
+                if let Some(s) = num("speed") {
+                    sys.speed = s.clamp(0.0, 64.0);
+                }
+                if let Some(p) = r.q("paused") {
+                    sys.paused = p == "1" || p == "true";
+                }
+                ok(JSON, "{}")
+            }
+            None => err(409, "systems unavailable"),
+        },
+        ("/api/notes", false) => ok(JSON, b.notes_list()),
+        ("/api/note", true) => {
+            let (d, m) = (r.q("d").unwrap_or(""), r.q("m").unwrap_or("manual"));
+            if !safe_name(d) {
+                return err(400, "bad display id");
+            }
+            match b.save_note(d, m, &r.body) {
+                Ok(id) => ok(JSON, format!("{{\"id\":{}}}", json_str(&id))),
+                Err(e) => err(400, &e),
+            }
+        }
+        ("/api/note_done", true) => match r.q("id") {
+            Some(id) if safe_name(id) && b.note_done(id) => ok(JSON, "{}"),
+            _ => err(404, "no such note"),
+        },
+        (p, false) if p.starts_with("/ref/") => {
+            let name = &p[5..];
+            let path = b.refs.as_ref().map(|d| d.join(name));
+            match path.filter(|_| safe_name(name)).and_then(|p| std::fs::read(p).ok()) {
+                Some(bytes) => ok(if name.ends_with(".png") { "image/png" } else { "image/jpeg" }, bytes),
+                None => err(404, "no such reference"),
+            }
+        }
+        _ => err(404, "not found"),
+    }
+}
+
+fn serve(b: &mut Bench, port: u16) {
+    let listener = TcpListener::bind(("127.0.0.1", port)).unwrap_or_else(|e| {
+        eprintln!("bench: cannot listen on 127.0.0.1:{port}: {e}");
+        std::process::exit(1)
+    });
+    println!("display bench: http://127.0.0.1:{port}/  (Ctrl-C to stop)");
+    if let Some(e) = &b.config_error {
+        println!("  systems mode off: {e}");
+    }
+    println!("  notes -> {}", b.notes.display());
+    for stream in listener.incoming() {
+        let Ok(mut stream) = stream else { continue };
+        let Some(req) = read_request(&mut stream) else { continue };
+        let resp = route(b, &req);
+        let reason = match resp.status { 200 => "OK", 400 => "Bad Request", 404 => "Not Found", _ => "Conflict" };
+        let head = format!("HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
+Connection: close\r\n\r\n", resp.status, resp.ctype, resp.body.len());
+        let _ = stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(&resp.body));
+    }
+}
+
+// ---- render (command line) -------------------------------------------------------------------------
+
+fn render(b: &mut Bench, display: &str, out: &str, args: &[String]) -> Result<(), String> {
+    let mut i = 0;
+    let mut set: Vec<(String, String)> = vec![];
+    let mut time = 20.0f64;
+    let mut systems = false;
+    let kv = |s: &str| -> Result<(String, f64), String> {
+        let (k, v) = s.rsplit_once('=').ok_or(format!("expected NAME=VALUE, got {s}"))?;
+        Ok((k.to_owned(), v.parse().map_err(|_| format!("not a number: {v}"))?))
+    };
+    while i < args.len() {
+        let a = args[i].as_str();
+        let val = || args.get(i + 1).cloned().ok_or(format!("{a} needs a value"));
+        match a {
+            "--set" => {
+                let (k, v) = kv(&val()?)?;
+                set.push((k, v.to_string()));
+                i += 1;
+            }
+            "--time" => {
+                time = val()?.parse().map_err(|_| "--time needs seconds")?;
+                i += 1;
+            }
+            "--systems" => {
+                systems = true;
+                if b.sys.is_none() {
+                    return Err(format!("systems unavailable: {}", b.config_error.clone().unwrap_or_default()));
+                }
+            }
+            "--state" => {
+                if !b.restart(&val()?) {
+                    return Err(format!("unknown start state {}", val()?));
+                }
+                i += 1;
+            }
+            "--action" => {
+                if !b.action(&val()?) {
+                    return Err(format!("unknown action {} (bridge/bench/bench.toml)", val()?));
+                }
+                i += 1;
+            }
+            "--run" => {
+                b.run(val()?.parse().map_err(|_| "--run needs seconds")?);
+                i += 1;
+            }
+            "--sim" => {
+                let (k, v) = kv(&val()?)?;
+                b.set_sim(&k, v);
+                i += 1;
+            }
+            "--lvar" => {
+                let (k, v) = kv(&val()?)?;
+                if !b.set_lvar(&k, v) {
+                    return Err(format!("{k} is not a systems L:var"));
+                }
+                i += 1;
+            }
+            _ => return Err(format!("unknown argument {a}")),
+        }
+        i += 1;
+    }
+    let screen = b.screens.iter_mut().find(|s| s.id() == display)
+        .ok_or(format!("unknown display {display}; known: pfd_capt"))?;
+    let (w, h) = screen.size();
+    let mut svg = Svg::new(w, h, "B612 Mono");
+    if systems {
+        let sys = b.sys.as_ref().ok_or("systems unavailable")?;
+        screen.draw_systems(&mut svg, sys.core.sim_time, &sys.core);
+    } else {
+        // Flags flash for 9 s from when they appear: draw at t=0 first, so --time 20 shows them steady.
+        let v = Values::new(screen.controls(), &set);
+        screen.draw_manual(&mut Null, 0.0, &v);
+        screen.draw_manual(&mut svg, time, &v);
+    }
+    std::fs::write(out, svg.finish()).map_err(|e| format!("{out}: {e}"))
+}
+
+// ---- main ------------------------------------------------------------------------------------------
+
+fn usage() -> ! {
+    eprintln!("usage: fxpc_display_bench serve [--config C] [--port N] [--font TTF] [--refs DIR] [--notes DIR]\n\
+       fxpc_display_bench render DISPLAY OUT.svg [--config C] [--set K=V]... [--time S]\n\
+                          [--systems [--state S] (--action NAME | --run S | --sim REF=V | --lvar NAME=V)...]");
+    std::process::exit(2)
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(cmd) = args.first().cloned() else { usage() };
+    // Options shared by both commands; the rest is passed on.
+    let (mut config, mut port, mut font, mut refs, mut notes) = (None, 8380u16, None, None, PathBuf::from("out/bench/notes"));
+    let mut rest = vec![];
+    let mut i = 1;
+    while i < args.len() {
+        let next = args.get(i + 1).cloned();
+        match args[i].as_str() {
+            "--config" => { config = next; i += 1 }
+            "--port" => { port = next.and_then(|p| p.parse().ok()).unwrap_or_else(|| usage()); i += 1 }
+            "--font" => { font = next.map(PathBuf::from); i += 1 }
+            "--refs" => { refs = next.map(PathBuf::from); i += 1 }
+            "--notes" => { notes = next.map(PathBuf::from).unwrap_or_else(|| usage()); i += 1 }
+            _ => rest.push(args[i].clone()),
+        }
+        i += 1;
+    }
+    let mut bench = Bench::new(config.as_deref(), font.filter(|p: &PathBuf| Path::new(p).exists()), refs, notes);
+    match cmd.as_str() {
+        "serve" if rest.is_empty() => serve(&mut bench, port),
+        "render" if rest.len() >= 2 => {
+            if let Err(e) = render(&mut bench, &rest[0], &rest[1], &rest[2..]) {
+                eprintln!("render: {e}");
+                std::process::exit(1);
+            }
+        }
+        _ => usage(),
+    }
+}

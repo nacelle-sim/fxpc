@@ -17,7 +17,9 @@ Proving tests (`docs/60` §4) are run as the factory reaches them, not as a sepa
 **Sim testing:** nacelle-sim tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by
 `./fxpc check`) passes. Claude owns that gate and says when it is green. Since 2026-10-11 Claude may
 also run X-Plane itself (`./fxpc shot`, below) and verifies visual fixes with its own screenshots
-before handing nacelle-sim a run.
+before handing nacelle-sim a run. **Displays are built on the bench first** (`./fxpc bench`, since
+2026-10-13, nacelle-sim): nacelle-sim reviews them there and leaves click notes in `out/bench/notes/` (read
+them when display work starts; move handled ones to `done/`); the sim confirms a finished section.
 
 ## Licensing is gate zero
 
@@ -155,7 +157,11 @@ ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, xplane-sdk/, fxpc-co
                 # Claude's own sim check: X-Plane windowed at UT43 (grass strip), scripted camera,
                 # datarefs and screenshots -> out/simshots/<stamp>/ (tools/fxpc/shot/, ~1.5 min)
 python -m fxpc.shot.rays OBJDIR EYE TARGET   # ray-cast what lies in front of a surface (PYTHONPATH=tools)
-out/work/systems/target/release/fxpc_pfd_preview OUT.svg [--pitch D --roll D --no-att ...]  # PFD as SVG, no X-Plane
+./fxpc bench    # display bench, no X-Plane: http://127.0.0.1:8380/ draws the native displays with the plugin's
+                # code from manual inputs or FBW's systems (presets bridge/bench/bench.toml), FCOM overlay,
+                # click notes -> out/bench/notes/ (JSON + frame SVG)
+./fxpc bench render DISPLAY OUT.png [--set K=V | --systems --action NAME --run S --sim REF=V --lvar N=V ...]
+                # one frame (the page's "copy render command" gives the args for what it shows)
 ```
 Pipeline modules: `systems.py` (FBW's Rust systems → `fxpc_systems` plugin; owns 1,889 L:vars,
 docs/60 §9.2) → `behaviour.py` (FBW template expansion) → `templates.py` (one rule per template;
@@ -216,7 +222,10 @@ Measured while building it (2026-10-08; details in the module docstrings):
   (`fxpc_pfd_capt`, 768 x 1024) is clean-room from the FCOM: geometry and colours measured on its
   figures (`fcom/figs/`, rendered with `pdftoppm`), never from FBW's PFD. FBW's IR needs 28 s of
   attitude initialisation after NAV (2 s in its preset quick mode). Shot tests tilt the parked aircraft
-  with `override_planepath`; releasing it after a tilt crashes the flight.
+  with `override_planepath`; releasing it after a tilt crashes the flight. Systems → display decoding
+  lives in `displays.rs`, shared by the plugin and the bench (`bin/display_bench.rs`). The bench's SVG
+  matches the sim in geometry and text size (`XPLMFontDrawString` size = SVG em size: a pitch label is
+  26 x 18 px in both); only rasterisation and cockpit brightness/glass need the sim.
 - **MAT:** glTF's metallicFactor/roughnessFactor are baked in (glass has metallicFactor 0).
 - **Animations:** rotation keys come from quaternions and are unwrapped along glTF's short path
   (matrix axes are noise at 180°: run 5's tipped-over knobs). **Texture budget:** X-Plane had ~2 GB

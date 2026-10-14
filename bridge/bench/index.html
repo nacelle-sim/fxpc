@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FXPC display bench</title>
+<!-- Served by fxpc_display_bench (bridge/src/bin/display_bench.rs); local only. -->
+<style>
+@font-face { font-family: XPB612; src: url(/font.ttf) format("truetype"); }
+:root {
+  --bg: #15171c; --panel: #1d2027; --line: #2c313b; --text: #dfe3ea; --dim: #8d95a3;
+  --accent: #6cb4ff; --warn: #ffb547; --bad: #ff6464; --good: #5fd38d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line);
+  flex-wrap: wrap; }
+header h1 { font-size: 14px; margin: 0 8px 0 0; font-weight: 600; }
+header .grow { flex: 1; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; }
+.seg button.on { background: var(--accent); color: #0b1220; }
+button, select, input[type=number], input[type=text], textarea {
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+  font: inherit; padding: 4px 8px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+main { display: flex; height: calc(100% - 47px); }
+#view { flex: 1; min-width: 0; display: flex; justify-content: center; align-items: flex-start; gap: 16px;
+  padding: 14px; overflow: auto; }
+#wrap { position: relative; flex: none; outline: 1px solid #3a3f4a; background: #000; }
+#stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; cursor: crosshair; }
+#screen, #screen svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+#refimg { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; image-rendering: auto; }
+#marks { position: absolute; inset: 0; pointer-events: none; }
+.mark { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+  border: 2px solid var(--warn); color: var(--warn); font: 700 11px/18px system-ui; text-align: center;
+  background: rgba(0,0,0,.55); }
+#beside { flex: none; outline: 1px solid #3a3f4a; display: none; }
+#beside img { display: block; height: 100%; width: auto; }
+#coords { position: fixed; left: 14px; bottom: 10px; color: var(--dim); font: 12px ui-monospace, monospace;
+  background: rgba(21,23,28,.85); padding: 2px 6px; border-radius: 4px; }
+aside { width: 390px; flex: none; border-left: 1px solid var(--line); overflow-y: auto; padding: 10px 14px 40px; }
+aside h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim);
+  margin: 18px 0 8px; font-weight: 600; }
+aside h3 { font-size: 12px; margin: 12px 0 4px; font-weight: 600; }
+.row { display: grid; grid-template-columns: 1fr 76px 22px; gap: 6px; align-items: center; margin: 3px 0; }
+.row label { grid-column: 1 / -1; color: var(--dim); font-size: 12px; }
+.row label .live { color: var(--accent); font-family: ui-monospace, monospace; }
+.row input[type=range] { width: 100%; }
+.row input[type=number] { width: 76px; padding: 2px 4px; }
+.row .sw { width: 22px; height: 22px; padding: 0; font-size: 12px; }
+.row .sw.on { background: var(--accent); color: #0b1220; }
+.check { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+table { width: 100%; border-collapse: collapse; font: 12px ui-monospace, monospace; }
+td { padding: 2px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.n { color: var(--dim); word-break: break-all; }
+td.v { text-align: right; white-space: nowrap; }
+.ssm-NO { color: var(--good); } .ssm-NCD, .ssm-FT { color: var(--warn); } .ssm-FW, .ssm-missing { color: var(--bad); }
+.hint { color: var(--dim); font-size: 12px; }
+.note { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+.note .meta { color: var(--dim); font-size: 11px; }
+.note .txt { white-space: pre-wrap; margin: 3px 0; }
+#cmd { width: 100%; font: 11px ui-monospace, monospace; height: 64px; resize: vertical; }
+#popup { position: fixed; display: none; z-index: 10; background: var(--panel); border: 1px solid var(--accent);
+  border-radius: 8px; padding: 8px; width: 320px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+#popup textarea { width: 100%; height: 90px; }
+#popup .meta { color: var(--dim); font-size: 11px; margin-bottom: 4px; }
+#offline { display: none; color: var(--bad); font-weight: 600; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FXPC display bench</h1>
+  <select id="display" title="Display"></select>
+  <div class="seg" id="modes">
+    <button data-m="manual" class="on" title="Every display input on a control">Manual</button>
+    <button data-m="systems" title="FBW's systems running without X-Plane, decoded as in the plugin">Systems</button>
+  </div>
+  <label class="hint">Zoom
+    <select id="zoom">
+      <option value="fit">Fit</option><option value="0.5">50%</option><option value="0.75">75%</option>
+      <option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option>
+    </select></label>
+  <span id="offline">bench server not reachable</span>
+  <span class="grow"></span>
+  <span class="hint" id="fps"></span>
+</header>
+<main>
+  <div id="view">
+    <div id="wrap">
+      <div id="stage">
+        <div id="screen"></div>
+        <img id="refimg" alt="" class="hidden">
+        <div id="marks"></div>
+      </div>
+    </div>
+    <div id="beside"><img id="besideimg" alt=""></div>
+  </div>
+  <aside>
+    <div id="manualPanel">
+      <h2>Manual inputs <button id="resetManual" style="float:right;font-size:11px">Reset</button></h2>
+      <div id="controls"></div>
+    </div>
+    <div id="systemsPanel" class="hidden">
+      <h2>Systems run</h2>
+      <div id="sysError" class="hint"></div>
+      <div class="btns" style="margin-bottom:6px">
+        <select id="state"></select><button id="restart">Restart</button>
+      </div>
+      <div class="btns" style="margin-bottom:6px">
+        <button id="pause">Pause</button>
+        <select id="speed" title="Sim time per wall second">
+          <option value="0.25">×¼</option><option value="1" selected>×1</option><option value="4">×4</option>
+          <option value="16">×16</option></select>
+        <button data-run="5">+5 s</button><button data-run="30">+30 s</button>
+        <span class="hint" id="simtime"></span>
+      </div>
+      <h3>Actions</h3>
+      <div class="btns" id="actions"></div>
+      <h3>Stand-in sim</h3>
+      <div id="simControls"></div>
+      <h3>Set a value</h3>
+      <div class="btns">
+        <input type="text" id="setName" placeholder="A32NX_… or sim/…" style="flex:1;min-width:0">
+        <input type="number" id="setValue" value="1" style="width:70px"><button id="setBtn">Set</button>
+      </div>
+      <div class="hint" id="setMsg"></div>
+      <h3>Watch</h3>
+      <table id="watch"></table>
+    </div>
+
+    <h2>Reference figure</h2>
+    <div class="btns">
+      <select id="ref" style="flex:1;min-width:0"><option value="">none</option></select>
+      <div class="seg" id="refMode"><button data-r="overlay" class="on">Overlay</button><button data-r="beside">Beside</button></div>
+    </div>
+    <div id="refControls" class="hidden">
+      <div class="row"><label>Opacity</label><input type="range" id="refOpacity" min="0" max="1" step="0.01"><span></span><span></span></div>
+      <div class="btns" style="margin-top:4px">
+        <label class="hint">x <input type="number" id="refX" step="1" style="width:70px"></label>
+        <label class="hint">y <input type="number" id="refY" step="1" style="width:70px"></label>
+        <label class="hint">sx <input type="number" id="refS" step="0.001" style="width:76px"></label>
+        <label class="hint">sy <input type="number" id="refSY" step="0.001" style="width:76px"></label>
+        <button id="refReset" style="font-size:11px">Reset</button>
+      </div>
+      <div class="hint">Shift-drag moves the figure, Shift-wheel scales it (overlay mode).</div>
+    </div>
+
+    <h2>Notes</h2>
+    <div class="hint">Click the display to leave a note at that spot. It is saved with the inputs and the frame
+      for Claude to read (out/bench/notes/).</div>
+    <div id="notes"></div>
+
+    <h2>Reproduce</h2>
+    <div class="btns"><button id="copyCmd">Copy render command</button></div>
+    <textarea id="cmd" readonly></textarea>
+  </aside>
+</main>
+<div id="popup">
+  <div class="meta" id="popupMeta"></div>
+  <textarea id="popupText" placeholder="What should change here?"></textarea>
+  <div class="btns" style="justify-content:flex-end;margin-top:6px">
+    <button id="popupCancel">Cancel</button><button id="popupSave">Save note (Ctrl+Enter)</button>
+  </div>
+</div>
+<div id="coords"></div>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("fxpcbench." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("fxpcbench." + k, JSON.stringify(v)); } catch {} },
+};
+let info = null, disp = null, mode = store.get("mode", "manual");
+const values = {}, sweeps = {};
+let live = {};               // values sent with the last frame (sweeps applied)
+let notes = [];
+let offline = false;
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error(await r.text());
+  return r;
+}
+const post = (path) => api(path, { method: "POST" });
+
+// ---- display + stage ------------------------------------------------------------------------------
+function layout() {
+  const z = $("#zoom").value;
+  const view = $("#view");
+  const besideOn = refName() && refMode() === "beside";
+  const availW = (view.clientWidth - 28) / (besideOn ? 2 : 1), availH = view.clientHeight - 28;
+  const s = z === "fit" ? Math.max(0.1, Math.min(availW / disp.w, availH / disp.h)) : parseFloat(z);
+  const wrap = $("#wrap"), stage = $("#stage");
+  wrap.style.width = disp.w * s + "px"; wrap.style.height = disp.h * s + "px";
+  stage.style.width = disp.w + "px"; stage.style.height = disp.h + "px";
+  stage.style.transform = `scale(${s})`;
+  $("#beside").style.height = disp.h * s + "px";
+  layout.scale = s;
+}
+
+function toDevice(ev) {
+  const r = $("#wrap").getBoundingClientRect();
+  const x = (ev.clientX - r.left) / layout.scale, yTop = (ev.clientY - r.top) / layout.scale;
+  return { x, yTop, y: disp.h - yTop };   // y: Panel Graphics (origin bottom left, Y up)
+}
+
+function frameQuery() {
+  const q = new URLSearchParams({ d: disp.id, m: mode });
+  if (mode === "manual") {
+    const t = performance.now() / 1000;
+    live = {};
+    for (const c of disp.controls) {
+      let v = values[c.id];
+      if (sweeps[c.id] && c.sweep > 0) v = Math.min(c.max, Math.max(c.min, v + c.sweep * Math.sin(2 * Math.PI * t / 6)));
+      live[c.id] = v;
+      q.set(c.id, String(v));
+      const lab = document.getElementById("live-" + c.id);
+      if (lab) lab.textContent = sweeps[c.id] ? " → " + v.toFixed(2) : "";
+    }
+  }
+  return q.toString();
+}
+
+let frames = 0, lastFps = performance.now(), frameMs = 0;
+async function loop() {
+  const t0 = performance.now();
+  try {
+    const r = await api("/api/frame?" + frameQuery());
+    $("#screen").innerHTML = await r.text();
+    if (offline) { offline = false; $("#offline").style.display = "none"; }
+  } catch (e) {
+    offline = true; $("#offline").style.display = "inline";
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  frameMs = performance.now() - t0;
+  frames++;
+  const now = performance.now();
+  if (now - lastFps > 1000) {
+    $("#fps").textContent = `${(frames * 1000 / (now - lastFps)).toFixed(0)} fps · ${frameMs.toFixed(1)} ms/frame`;
+    frames = 0; lastFps = now;
+  }
+  requestAnimationFrame(loop);
+}
+
+// ---- manual controls ------------------------------------------------------------------------------
+function buildControls() {
+  const box = $("#controls");
+  box.innerHTML = "";
+  const saved = store.get("values." + disp.id, {});
+  let group = null;
+  for (const c of disp.controls) {
+    values[c.id] = c.id in saved ? saved[c.id] : c.default;
+    sweeps[c.id] = false;
+    if (c.group !== group) {
+      group = c.group;
+      const h = document.createElement("h3"); h.textContent = group; box.appendChild(h);
+    }
+    if (c.toggle) {
+      const row = document.createElement("label"); row.className = "check";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = values[c.id] > 0.5;
+      cb.onchange = () => { values[c.id] = cb.checked ? 1 : 0; saveValues(); };
+      row.append(cb, document.createTextNode(c.label));
+      box.appendChild(row);
+      continue;
+    }
+    const row = document.createElement("div"); row.className = "row";
+    const lab = document.createElement("label");
+    lab.innerHTML = `${c.label} <span class="live" id="live-${c.id}"></span>`;
+    const rng = document.createElement("input"); rng.type = "range";
+    Object.assign(rng, { min: c.min, max: c.max, step: c.step, value: values[c.id] });
+    const num = document.createElement("input"); num.type = "number";
+    Object.assign(num, { min: c.min, max: c.max, step: c.step, value: values[c.id] });
+    rng.oninput = () => { values[c.id] = parseFloat(rng.value); num.value = rng.value; saveValues(); };
+    num.oninput = () => { const v = parseFloat(num.value); if (!isNaN(v)) { values[c.id] = v; rng.value = v; saveValues(); } };
+    rng.ondblclick = () => { values[c.id] = c.default; rng.value = num.value = c.default; saveValues(); };
+    row.append(lab, rng, num);
+    if (c.sweep > 0) {
+      const sw = document.createElement("button"); sw.className = "sw"; sw.textContent = "~";
+      sw.title = `Sweep ±${c.sweep} around the set value (6 s period)`;
+      sw.onclick = () => { sweeps[c.id] = !sweeps[c.id]; sw.classList.toggle("on", sweeps[c.id]); };
+      row.appendChild(sw);
+    } else row.appendChild(document.createElement("span"));
+    box.appendChild(row);
+  }
+}
+function saveValues() { store.set("values." + disp.id, values); }
+$("#resetManual").onclick = () => { store.set("values." + disp.id, {}); buildControls(); };
+
+// ---- systems ---------------------------------------------------------------------------------------
+function buildSystems() {
+  $("#sysError").textContent = info.systems ? "" : "Systems mode is off: " + (info.error || "no config");
+  const st = $("#state"); st.innerHTML = "";
+  for (const s of info.states) { const o = document.createElement("option"); o.value = o.textContent = s; st.appendChild(o); }
+  st.value = info.start_state;
+  const acts = $("#actions"); acts.innerHTML = "";
+  for (const a of info.actions) {
+    const b = document.createElement("button"); b.textContent = a;
+    b.onclick = () => post("/api/action?" + new URLSearchParams({ name: a })).catch(showSetErr);
+    acts.appendChild(b);
+  }
+  const box = $("#simControls"); box.innerHTML = "";
+  for (const s of info.sim) {
+    const send = (v) => Promise.all(s.refs.map((ref) => post("/api/sim?" + new URLSearchParams({ ref, v })))).catch(showSetErr);
+    if (s.toggle) {
+      const row = document.createElement("label"); row.className = "check";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = s.value > 0.5;
+      cb.onchange = () => send(cb.checked ? 1 : 0);
+      row.append(cb, document.createTextNode(s.label)); box.appendChild(row);
+      continue;
+    }
+    const row = document.createElement("div"); row.className = "row";
+    const lab = document.createElement("label"); lab.textContent = s.label;
+    const rng = document.createElement("input"); rng.type = "range";
+    Object.assign(rng, { min: s.min, max: s.max, step: s.step, value: s.value });
+    const num = document.createElement("input"); num.type = "number";
+    Object.assign(num, { min: s.min, max: s.max, step: s.step, value: s.value });
+    let pending = null;
+    const queue = (v) => { pending = v; requestAnimationFrame(() => { if (pending !== null) { send(pending); pending = null; } }); };
+    rng.oninput = () => { num.value = rng.value; queue(rng.value); };
+    num.onchange = () => { rng.value = num.value; queue(num.value); };
+    row.append(lab, rng, num, document.createElement("span"));
+    box.appendChild(row);
+  }
+}
+function showSetErr(e) { $("#setMsg").textContent = String(e.message || e); }
+$("#restart").onclick = async () => {
+  await post("/api/restart?" + new URLSearchParams({ state: $("#state").value })).catch(showSetErr);
+  info = await (await api("/api/info")).json(); buildSystems();
+};
+$("#pause").onclick = async () => {
+  const paused = $("#pause").textContent === "Pause";
+  await post("/api/clock?paused=" + (paused ? 1 : 0));
+  $("#pause").textContent = paused ? "Resume" : "Pause";
+};
+$("#speed").onchange = () => post("/api/clock?speed=" + $("#speed").value);
+document.querySelectorAll("[data-run]").forEach((b) => b.onclick = () => post("/api/run?s=" + b.dataset.run));
+$("#setBtn").onclick = async () => {
+  const name = $("#setName").value.trim(), v = $("#setValue").value;
+  if (!name) return;
+  const url = name.includes("/") ? "/api/sim?" + new URLSearchParams({ ref: name, v })
+                                 : "/api/lvar?" + new URLSearchParams({ name, v });
+  try { await post(url); $("#setMsg").textContent = `${name} = ${v}`; } catch (e) { showSetErr(e); }
+};
+
+async function pollStatus() {
+  if (mode === "systems" && !offline) {
+    try {
+      const s = await (await api("/api/status")).json();
+      if (s.running) {
+        $("#simtime").textContent = `${s.state} · t ${s.t.toFixed(1)} s · tick ${s.tick_ms.toFixed(2)} ms`;
+        const rows = [];
+        for (const w of s.watch) rows.push(`<tr><td class="n">${w.name}</td><td class="v">${w.value === null ? "–" : +w.value.toFixed(4)}</td></tr>`);
+        for (const w of s.arinc) rows.push(`<tr><td class="n">${w.name}</td><td class="v">${w.value === null ? "–" : w.value.toFixed(3)} <span class="ssm-${w.ssm}">${w.ssm}</span></td></tr>`);
+        $("#watch").innerHTML = rows.join("");
+      }
+    } catch {}
+  }
+  setTimeout(pollStatus, 300);
+}
+
+// ---- reference figure -------------------------------------------------------------------------------
+const refName = () => $("#ref").value;
+const refMode = () => store.get("refMode", "overlay");
+function refPreset() {
+  const p = info.refs.find((r) => r.name === refName()) || { x: 0, y: 0, sx: 1, sy: 1 };
+  return { x: p.x, y: p.y, s: p.sx, sy: p.sy, o: 0.5 };
+}
+function refSettings() { return Object.assign(refPreset(), store.get("ref." + refName(), {})); }
+function applyRef() {
+  const name = refName(), img = $("#refimg"), bes = $("#beside");
+  $("#refControls").classList.toggle("hidden", !name);
+  document.querySelectorAll("#refMode button").forEach((b) => b.classList.toggle("on", b.dataset.r === refMode()));
+  if (!name) { img.classList.add("hidden"); bes.style.display = "none"; layout(); return; }
+  const r = refSettings();
+  $("#refOpacity").value = r.o; $("#refX").value = +r.x.toFixed(1); $("#refY").value = +r.y.toFixed(1);
+  $("#refS").value = r.s; $("#refSY").value = r.sy;
+  if (refMode() === "overlay") {
+    bes.style.display = "none";
+    if (img.dataset.name !== name) { img.src = "/ref/" + encodeURIComponent(name); img.dataset.name = name; }
+    img.classList.remove("hidden");
+    img.style.opacity = r.o;
+    img.style.transform = `translate(${r.x}px, ${r.y}px) scale(${r.s}, ${r.sy})`;
+  } else {
+    img.classList.add("hidden");
+    bes.style.display = "block";
+    $("#besideimg").src = "/ref/" + encodeURIComponent(name);
+  }
+  layout();
+}
+function setRef(patch) { store.set("ref." + refName(), Object.assign(refSettings(), patch)); applyRef(); }
+$("#ref").onchange = () => { store.set("refName", refName()); applyRef(); };
+document.querySelectorAll("#refMode button").forEach((b) => b.onclick = () => { store.set("refMode", b.dataset.r); applyRef(); });
+$("#refOpacity").oninput = () => setRef({ o: parseFloat($("#refOpacity").value) });
+$("#refX").oninput = () => setRef({ x: parseFloat($("#refX").value) || 0 });
+$("#refY").oninput = () => setRef({ y: parseFloat($("#refY").value) || 0 });
+$("#refS").oninput = () => setRef({ s: parseFloat($("#refS").value) || 1 });
+$("#refSY").oninput = () => setRef({ sy: parseFloat($("#refSY").value) || 1 });
+$("#refReset").onclick = () => { store.set("ref." + refName(), {}); applyRef(); };
+
+// ---- notes ---------------------------------------------------------------------------------------
+let drag = null, pendingNote = null;
+const stage = $("#stage");
+stage.addEventListener("mousemove", (ev) => {
+  const p = toDevice(ev);
+  $("#coords").textContent = `x ${p.x.toFixed(0)}  y ${p.y.toFixed(0)}  (device px, origin bottom left)`;
+  if (drag) {
+    setRef({ x: drag.x + (p.x - drag.px), y: drag.y + (p.yTop - drag.py) });
+  }
+});
+stage.addEventListener("mouseleave", () => { $("#coords").textContent = ""; });
+stage.addEventListener("mousedown", (ev) => {
+  if (ev.shiftKey && refName() && refMode() === "overlay") {
+    const p = toDevice(ev), r = refSettings();
+    drag = { x: r.x, y: r.y, px: p.x, py: p.yTop }; ev.preventDefault();
+  }
+});
+window.addEventListener("mouseup", () => { drag = null; });
+stage.addEventListener("wheel", (ev) => {
+  if (!ev.shiftKey || !refName() || refMode() !== "overlay") return;
+  ev.preventDefault();
+  const r = refSettings();
+  const k = ev.deltaY > 0 ? 0.995 : 1.005;
+  setRef({ s: +(r.s * k).toFixed(5), sy: +(r.sy * k).toFixed(5) });
+}, { passive: false });
+stage.addEventListener("click", (ev) => {
+  if (ev.shiftKey) return;
+  const p = toDevice(ev);
+  pendingNote = { x: Math.round(p.x), y: Math.round(p.y), mode, values: mode === "manual" ? { ...live } : null };
+  const pop = $("#popup");
+  $("#popupMeta").textContent = `${disp.id} · ${mode} · x ${pendingNote.x}, y ${pendingNote.y}`;
+  pop.style.display = "block";
+  pop.style.left = Math.min(ev.clientX + 12, innerWidth - 340) + "px";
+  pop.style.top = Math.min(ev.clientY + 12, innerHeight - 190) + "px";
+  $("#popupText").value = ""; $("#popupText").focus();
+});
+$("#popupCancel").onclick = () => { $("#popup").style.display = "none"; pendingNote = null; };
+$("#popupText").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) $("#popupSave").click();
+  if (ev.key === "Escape") $("#popupCancel").click();
+});
+$("#popupSave").onclick = async () => {
+  if (!pendingNote) return;
+  const body = { time: new Date().toISOString(), display: disp.id, ...pendingNote,
+    text: $("#popupText").value.trim(), replay: null,
+    ref: refName() ? { name: refName(), ...refSettings() } : null };
+  if (mode === "systems") { try { body.replay = await (await api("/api/replay")).text(); } catch {} }
+  try {
+    await api("/api/note?" + new URLSearchParams({ d: disp.id, m: mode }), { method: "POST", body: JSON.stringify(body) });
+  } catch (e) { alert("Note not saved: " + e.message); return; }
+  $("#popup").style.display = "none"; pendingNote = null;
+  loadNotes();
+};
+async function loadNotes() {
+  try { notes = (await (await api("/api/notes")).json()).filter((n) => n.note.display === disp.id); } catch { notes = []; }
+  const list = $("#notes"), marks = $("#marks");
+  list.innerHTML = ""; marks.innerHTML = "";
+  notes.forEach((n, i) => {
+    const m = document.createElement("div"); m.className = "mark"; m.textContent = i + 1;
+    m.style.left = n.note.x + "px"; m.style.top = (disp.h - n.note.y) + "px"; marks.appendChild(m);
+    const d = document.createElement("div"); d.className = "note";
+    const when = (n.note.time || "").replace("T", " ").slice(0, 16);
+    d.innerHTML = `<div class="meta">#${i + 1} · ${n.note.mode} · x ${n.note.x}, y ${n.note.y} · ${when}</div>`;
+    const t = document.createElement("div"); t.className = "txt"; t.textContent = n.note.text || "(no text)";
+    const done = document.createElement("button"); done.textContent = "Done"; done.style.fontSize = "11px";
+    done.onclick = async () => { await post("/api/note_done?id=" + encodeURIComponent(n.id)); loadNotes(); };
+    d.append(t, done); list.appendChild(d);
+  });
+  if (!notes.length) list.innerHTML = '<div class="hint">No open notes.</div>';
+}
+
+// ---- reproduce ------------------------------------------------------------------------------------
+async function command() {
+  const out = `out/bench/${disp.id}.png`;
+  if (mode === "manual") {
+    const sets = disp.controls.filter((c) => live[c.id] !== c.default)
+      .map((c) => `--set ${c.id}=${+(+live[c.id]).toFixed(3)}`);
+    return `./fxpc bench render ${disp.id} ${out} ${sets.join(" ")}`.trim();
+  }
+  const replay = await (await api("/api/replay")).text();
+  return `./fxpc bench render ${disp.id} ${out} ${replay}`;
+}
+$("#copyCmd").onclick = async () => {
+  const c = await command().catch((e) => "error: " + e.message);
+  $("#cmd").value = c;
+  try { await navigator.clipboard.writeText(c); } catch {}
+};
+
+// ---- modes, startup ---------------------------------------------------------------------------------
+function setMode(m) {
+  mode = m; store.set("mode", m);
+  document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+  $("#manualPanel").classList.toggle("hidden", m !== "manual");
+  $("#systemsPanel").classList.toggle("hidden", m !== "systems");
+}
+document.querySelectorAll("#modes button").forEach((b) => b.onclick = () => setMode(b.dataset.m));
+$("#zoom").onchange = () => { store.set("zoom", $("#zoom").value); layout(); };
+window.addEventListener("resize", layout);
+
+function selectDisplay(id) {
+  disp = info.displays.find((d) => d.id === id) || info.displays[0];
+  store.set("display", disp.id);
+  buildControls(); layout(); loadNotes();
+}
+
+// URL hash presets, e.g. #mode=systems&ref=p2281-2281.png&refmode=overlay&zoom=1 (bookmarkable).
+function applyHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("mode")) store.set("mode", h.get("mode"));
+  if (h.get("display")) store.set("display", h.get("display"));
+  if (h.get("zoom")) store.set("zoom", h.get("zoom"));
+  if (h.has("ref")) store.set("refName", h.get("ref"));
+  if (h.get("refmode")) store.set("refMode", h.get("refmode"));
+  mode = store.get("mode", "manual");
+}
+
+(async function start() {
+  applyHash();
+  info = await (await api("/api/info")).json();
+  const sel = $("#display");
+  for (const d of info.displays) { const o = document.createElement("option"); o.value = d.id; o.textContent = d.name; sel.appendChild(o); }
+  sel.onchange = () => selectDisplay(sel.value);
+  const refSel = $("#ref");
+  for (const r of info.refs) { const o = document.createElement("option"); o.value = o.textContent = r.name; refSel.appendChild(o); }
+  refSel.value = info.refs.some((r) => r.name === store.get("refName", "")) ? store.get("refName", "") : "";
+  $("#zoom").value = store.get("zoom", "fit");
+  sel.value = store.get("display", info.displays[0].id);
+  selectDisplay(sel.value);
+  buildSystems();
+  setMode(info.systems || mode === "manual" ? mode : "manual");
+  applyRef();
+  loop(); pollStatus();
+})();
+</script>
+</body>
+</html>

@@ -6,7 +6,8 @@ generated here because it must point at whichever upstream the build uses (princ
 Cargo.lock seeds ours, so dependency versions match upstream's.
 
 Outputs:
-  out/work/systems/                       generated Cargo package + target dir
+  out/work/systems/                       generated Cargo package + target dir (plugin, probe,
+                                          fxpc_display_bench: ./fxpc bench)
   out/work/systems_vars.json              every variable the systems register (probe `vars`); the
                                           glue uses it so each L:var has exactly one owner
   <aircraft>/plugins/fxpc_systems/        lin_x64/fxpc_systems.xpl + systems.toml (overlays/systems.toml)
@@ -37,8 +38,8 @@ name = "fxpc_systems_probe"
 path = "{bridge}/src/bin/probe.rs"
 
 [[bin]]
-name = "fxpc_pfd_preview"
-path = "{bridge}/src/bin/pfd_preview.rs"
+name = "fxpc_display_bench"
+path = "{bridge}/src/bin/display_bench.rs"
 
 [features]
 plugin = []
@@ -140,8 +141,8 @@ def licence_gate(classes):
     return len(files)
 
 
-def build(upstream, out):
-    """Build plugin + probe; returns paths. Incremental: cargo skips unchanged work."""
+def package(upstream, out):
+    """The generated Cargo package (manifest pointing at this upstream, FBW's lock as the seed)."""
     pkg = Path(out) / "work" / "systems"
     pkg.mkdir(parents=True, exist_ok=True)
     manifest = MANIFEST.format(bridge=BRIDGE, up=Path(upstream.root))
@@ -151,12 +152,25 @@ def build(upstream, out):
     lock = Path(upstream.root) / "Cargo.lock"
     if lock.exists() and not (pkg / "Cargo.lock").exists():
         shutil.copy2(lock, pkg / "Cargo.lock")
+    return pkg
+
+
+def build_bench(upstream, out):
+    """Only the display bench (`./fxpc bench`); returns its path."""
+    pkg = package(upstream, out)
+    _cargo(pkg, "--bin", "fxpc_display_bench")
+    return pkg / "target" / "release" / "fxpc_display_bench"
+
+
+def build(upstream, out):
+    """Build plugin, probe and display bench; returns paths. Incremental: cargo skips unchanged work."""
+    pkg = package(upstream, out)
     _cargo(pkg, "--lib", "--features", "plugin")
     _cargo(pkg, "--bin", "fxpc_systems_probe")
-    _cargo(pkg, "--bin", "fxpc_pfd_preview")
+    _cargo(pkg, "--bin", "fxpc_display_bench")
     rel = pkg / "target" / "release"
     return {"plugin": rel / "libfxpc_systems.so", "probe": rel / "fxpc_systems_probe",
-            "pfd_preview": rel / "fxpc_pfd_preview", "pkg": pkg}
+            "bench": rel / "fxpc_display_bench", "pkg": pkg}
 
 
 def probe_vars(paths, out, config):

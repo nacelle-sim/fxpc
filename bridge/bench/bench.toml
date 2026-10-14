@@ -1,0 +1,126 @@
+# Display bench presets (`./fxpc bench`, bridge/src/bin/display_bench.rs), for systems mode: FBW's
+# A380 systems run without X-Plane, fed by stand-in datarefs (the parked aircraft in core.rs, PARKED,
+# plus the sliders below) through the same A:var mapping the plugin uses (overlays/systems.toml).
+# Compiled into the bench; edit, then rerun `./fxpc bench`.
+
+# Start state for a fresh systems run (core.rs start_state_from_name). Apron = parked, cold.
+start_state = "Apron"
+
+# Shown in the status table. `arinc` entries are ARINC 429 words: value and sign status (SSM) decoded.
+watch = [
+    "A32NX_ELEC_DC_1_BUS_IS_POWERED",
+    "A32NX_ELEC_AC_1_BUS_IS_POWERED",
+    "A32NX_ADIRS_ADIRU_1_STATE",
+    "A32NX_ADIRS_ADIRU_2_STATE",
+]
+arinc = [
+    "A32NX_ADIRS_IR_1_PITCH",
+    "A32NX_ADIRS_IR_1_ROLL",
+    "A32NX_ADIRS_IR_1_BODY_LATERAL_ACC",
+    "A32NX_ADIRS_IR_1_HEADING",
+    "A32NX_ADIRS_ADR_1_COMPUTED_AIRSPEED",
+    "A32NX_ADIRS_ADR_1_BARO_CORRECTED_ALTITUDE_1",
+    "A32NX_ADIRS_ADR_1_BAROMETRIC_VERTICAL_SPEED",
+    "A32NX_ADIRS_IR_2_PITCH",
+    "A32NX_ADIRS_IR_2_ROLL",
+]
+
+# Sliders over stand-in datarefs. `refs` all take the slider value (e.g. true and magnetic heading).
+[[sim]]
+label = "Pitch θ (deg, nose up +)"
+refs = ["sim/flightmodel/position/theta"]
+min = -90.0
+max = 90.0
+step = 0.1
+
+[[sim]]
+label = "Bank φ (deg, right +)"
+refs = ["sim/flightmodel/position/phi"]
+min = -180.0
+max = 180.0
+step = 0.1
+
+[[sim]]
+label = "Heading ψ (deg)"
+refs = ["sim/flightmodel/position/true_psi", "sim/flightmodel/position/mag_psi"]
+min = 0.0
+max = 360.0
+step = 0.1
+
+[[sim]]
+label = "IAS (kt)"
+refs = ["sim/flightmodel/position/indicated_airspeed"]
+min = 0.0
+max = 400.0
+step = 0.5
+
+[[sim]]
+label = "Altitude (ft)"
+refs = ["sim/flightmodel2/position/pressure_altitude", "sim/cockpit2/gauges/indicators/altitude_ft_pilot"]
+min = -1000.0
+max = 45000.0
+step = 10.0
+
+[[sim]]
+label = "V/S (ft/min)"
+refs = ["sim/flightmodel/position/vh_ind_fpm"]
+min = -6000.0
+max = 6000.0
+step = 10.0
+
+[[sim]]
+label = "On ground"
+refs = ["sim/flightmodel/failures/onground_any", "sim/flightmodel2/gear/on_ground"]
+min = 0.0
+max = 1.0
+step = 1.0
+toggle = true
+
+# Buttons: L:var (`lvar`) and dataref (`sim`) values set together.
+[[action]]
+name = "Ground power on"
+sim = { "sim/cockpit2/electrical/GPU_generator_on" = 1 }
+lvar = { A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON = 1 }
+
+[[action]]
+name = "Ground power off"
+sim = { "sim/cockpit2/electrical/GPU_generator_on" = 0 }
+lvar = { A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON = 0 }
+
+# Knob 1 = NAV, align time 1 = instant (FBW navigation/adirs.rs); attitude follows FBW's 28 s
+# attitude initialisation (adirs.rs:1710), so press "+30 s" after this.
+[[action]]
+name = "IRs 1-3 NAV (quick align)"
+lvar = { A32NX_CONFIG_ADIRS_IR_ALIGN_TIME = 1, A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB = 1, A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB = 1, A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB = 1 }
+
+[[action]]
+name = "IR 1 OFF"
+lvar = { A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB = 0 }
+
+[[action]]
+name = "IR 2 OFF"
+lvar = { A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB = 0 }
+
+[[action]]
+name = "IRs 1-3 OFF"
+lvar = { A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB = 0, A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB = 0, A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB = 0 }
+
+# Reference figures (fcom/figs/, local only, never committed): where each lands on the device, in
+# device px (x, y: the figure's top-left corner, Y down) and device px per figure px (sx, sy). The FCOM
+# overview figure (DSC-31-20-20-10, p2281) shows the DU screen at (737, 1016), 1205 x 1567 px in the
+# 400 dpi render [measured: bezel-to-screen edges]; its aspect is not the DU's, so sx and sy differ, as
+# in pfd.rs (screen fractions per axis).
+[[reference]]
+file = "p2281hi-2281.png"
+x = -469.7
+y = -664.0
+sx = 0.63734
+sy = 0.65348
+
+[[reference]]
+file = "p2281-2281.png"      # the same page at 150 dpi
+x = -469.7
+y = -664.0
+sx = 1.69953
+sy = 1.74261
+

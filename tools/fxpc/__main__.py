@@ -6,6 +6,7 @@
     fxpc models   --upstream PATH [--parts GLOB]               stages 4a/4e: OBJ8 + textures
     fxpc systems  --upstream PATH                              stage 4c: FBW's Rust systems as an XPLM plugin
     fxpc preview  [--parts GLOB]                               stage 6 (static): render the output
+    fxpc bench    [--port N] [--open] | render DISPLAY OUT ...  native displays outside X-Plane (bench.py)
 
 Outputs (all under --out, gitignored): work/ (manifest, classes), FXPC_A380X/objects/, reports/.
 """
@@ -328,6 +329,11 @@ def cmd_shot(args):
     run(args.out, XPLANE, REPO / "xplane-sdk", args.folder, args.script, timeout=args.timeout)
 
 
+def cmd_bench(args):
+    from .bench import run
+    return run(_upstream(args), args.out, XPLANE, args)
+
+
 def cmd_build(args):
     m = cmd_ingest(args)
     classes = cmd_classify(args, m)
@@ -342,7 +348,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="fxpc", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("build", "ingest", "classify", "systems", "models", "preview", "assemble", "check", "variant", "shot"):
+    for name in ("build", "ingest", "classify", "systems", "models", "preview", "assemble", "check", "variant", "shot",
+                 "bench"):
         sp = sub.add_parser(name)
         sp.add_argument("--upstream", help="FBW aircraft checkout (default: $FBW_UPSTREAM or ./fbw-aircraft)")
         sp.add_argument("--out", default=str(REPO / "out"))
@@ -361,10 +368,15 @@ def main(argv=None):
             sp.add_argument("--timeout", type=int, default=420)
         if name == "variant":
             sp.add_argument("kind", choices=["nomat", "display", "dds"])
+        if name == "bench":
+            sp.add_argument("--port", type=int, default=8380)
+            sp.add_argument("--open", action="store_true", help="open the page in the default browser")
+            sp.add_argument("render", nargs=argparse.REMAINDER,
+                            help="render DISPLAY OUT.svg|OUT.png [ARGS]: one frame instead of the live page")
     args = ap.parse_args(argv)
     rc = {"build": cmd_build, "ingest": cmd_ingest, "classify": cmd_classify, "models": cmd_models,
             "preview": cmd_preview, "assemble": cmd_assemble, "check": cmd_check, "systems": cmd_systems,
-            "variant": cmd_variant, "shot": cmd_shot}[args.cmd](args)
+            "variant": cmd_variant, "shot": cmd_shot, "bench": cmd_bench}[args.cmd](args)
     return rc if isinstance(rc, int) else 0   # stage functions return their results, not exit codes
 
 
