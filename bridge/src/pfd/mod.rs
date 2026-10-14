@@ -28,6 +28,8 @@
 //! axes. (Until 2026-10-13 the bevel was counted as screen: everything was 2-5 % small and shifted.)
 //! Section figures (p2287-2356) are scaled to it by a shared feature, e.g. a scale's spacing. Behaviour follows the FCOM text; anything the FCOM does not state is
 //! marked [inferred].
+use std::collections::HashMap;
+
 use crate::draw::{Canvas, Just, Pt, Rgba};
 
 pub const W: f32 = 768.0;
@@ -57,12 +59,15 @@ const REF_Y: f32 = CY;
 
 mod altitude;
 mod attitude;
+mod fma;
+mod guidance;
 mod heading;
 mod lower;
 mod radio;
 mod speed;
 mod vs;
 
+pub use fma::{FmaBox, FmaCell};
 pub use vs::vs_px;
 
 /// What the PFD needs, already decoded from the systems.
@@ -114,6 +119,16 @@ pub struct PfdInput {
     /// MEMO and limitation lines from the FWS (not ported: bench inputs until then).
     pub memo: Vec<Line>,
     pub limitations: Vec<Line>,
+    // Flight guidance (PRIMs, AFS CP: not ported, bench inputs until then).
+    /// FMA annunciations and the message line under the FMA.
+    pub fma: Vec<FmaCell>,
+    pub fma_message: Option<Line>,
+    /// FD orders while the FDs are engaged.
+    pub fd: Option<FdOrders>,
+    /// FPV/VV selected (TRK-FPA, or HDG-V/S with the VV pb), and its flight path angle and drift (deg)
+    /// from the IR.
+    pub fpv_selected: bool,
+    pub fpv: Option<(f32, f32)>,
     /// Altitude in ft with the selected reference (baro-corrected for QNH, pressure altitude for STD)
     /// from this side's ADR, the reference, and the other PFD's altitude when both use the same
     /// reference (CHECK ALT).
@@ -136,6 +151,17 @@ pub struct SlatsFlaps {
 pub struct Speedbrake {
     pub commanded: f32,
     pub armed: bool,
+}
+
+/// FD orders in degrees of attitude scale (None: not valid) and which bars the modes call for.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FdOrders {
+    pub pitch: Option<f32>,
+    pub roll: Option<f32>,
+    pub yaw: Option<f32>,
+    pub pitch_shown: bool,
+    pub roll_shown: bool,
+    pub yaw_shown: bool,
 }
 
 /// A text line in its colour (MEMO, limitations).
@@ -231,6 +257,10 @@ pub struct Pfd {
     rud_until: f64,
     /// Airborne since the start (the pitch trim display then waits for a landing below 30 kt).
     flown: bool,
+    /// FMA texts by (column, line) and when they last changed (the 10 s white box).
+    fma_seen: HashMap<(u8, u8), (String, f64)>,
+    fd_flag: Flag,
+    fpv_flag: Flag,
 }
 
 impl Pfd {
@@ -242,5 +272,6 @@ impl Pfd {
         self.altitude(cv, inp);
         self.radio_altitude(cv, inp);
         self.lower_area(cv, inp);
+        self.fma(cv, inp);
     }
 }

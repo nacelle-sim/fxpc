@@ -26,8 +26,10 @@ use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
 use fxpc_systems::displays::PfdSource;
 use fxpc_systems::draw::{Canvas, Null, Rgba, Svg};
 use fxpc_systems::json::{json_num, json_str};
-use fxpc_systems::pfd::{Adr, Baro, Line, Pfd, PfdInput, SlatsFlaps, Speedbrake, VsSource, CYAN, GREEN, H as PFD_H,
-                        W as PFD_W};
+use fxpc_systems::pfd::{Adr, Baro, FdOrders, FmaBox, FmaCell, Line, Pfd, PfdInput, SlatsFlaps, Speedbrake, VsSource,
+                        AMBER, CYAN, GREEN, H as PFD_H, W as PFD_W, WHITE};
+
+const MAGENTA: Rgba = [230.0 / 255.0, 40.0 / 255.0, 230.0 / 255.0, 1.0];
 use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use systems::simulation::StartState;
@@ -208,12 +210,52 @@ const PFD_CONTROLS: &[Control] = &[
     Control { default: 3.6, ..slider("trim", "Pitch trim (deg, nose up +)", "Ground, trims, MEMO", -2.0, 10.0, 0.1, 2.0) },
     Control { default: 36.5, ..slider("gwcg", "Gross weight CG (% MAC)", "Ground, trims, MEMO", 25.0, 45.0, 0.1, 0.0) },
     toggle("memo", "Sample MEMO / limitation lines", "Ground, trims, MEMO", false),
+    slider("fma", "FMA scene (0 none, 1 T/O, 2 CLB, 3 CRZ, 4 V/S, 5 ILS, 6 LAND, 7 A.FLOOR, 8 warnings)", "FMA, FD, FPV",
+           0.0, 8.0, 1.0, 0.0),
+    toggle("fd", "FDs engaged", "FMA, FD, FPV", false),
+    slider("fd_pitch", "FD pitch order (deg)", "FMA, FD, FPV", -10.0, 10.0, 0.1, 3.0),
+    slider("fd_roll", "FD roll order (deg)", "FMA, FD, FPV", -10.0, 10.0, 0.1, 5.0),
+    toggle("fd_yaw", "Yaw bar (RWY, FLARE, ROLL OUT)", "FMA, FD, FPV", false),
+    toggle("fpv", "FPV / VV selected", "FMA, FD, FPV", false),
+    Control { default: -3.0, ..slider("fpa", "Flight path angle (deg)", "FMA, FD, FPV", -10.0, 10.0, 0.1, 2.0) },
+    slider("drift", "Drift (deg)", "FMA, FD, FPV", -10.0, 10.0, 0.1, 3.0),
     toggle("alt_ok", "ADR 1 altitude valid", "Altitude (ADR 1)", true),
     Control { default: 1320.0, ..slider("alt", "Altitude (ft)", "Altitude (ADR 1)", -1000.0, 45000.0, 1.0, 300.0) },
     toggle("std", "STD (else QNH)", "Altitude (ADR 1)", false),
     Control { default: 1013.0, ..slider("qnh", "QNH (hPa)", "Altitude (ADR 1)", 940.0, 1060.0, 1.0, 0.0) },
     slider("other_dalt", "Other PFD altitude minus this one (ft)", "Altitude (ADR 1)", -1000.0, 1000.0, 1.0, 0.0),
 ];
+
+/// Sample FMAs from the FCOM's mode tables (DSC-22-FG-80-80, p623-634), in their colours.
+fn fma_scene(n: u8) -> Vec<FmaCell> {
+    use FmaBox::{FlashingAmber as Fa, None as No, White as Wb};
+    let (g, c, w, m, a) = (GREEN, CYAN, WHITE, MAGENTA, AMBER);
+    let cell = |col, line, parts: &[(&str, Rgba)], b| FmaCell::new(col, line, parts, b);
+    let status = |ap: &str, athr: Rgba| vec![cell(5, 1, &[(ap, w)], No), cell(5, 2, &[("1FD2", w)], No), cell(5, 3, &[("A/THR", athr)], No)];
+    let mut v = match n {
+        1 => vec![cell(1, 1, &[("MAN", w)], Wb), cell(1, 2, &[("TOGA", w)], Wb), cell(2, 1, &[("SRS", g)], No),
+                  cell(2, 2, &[("CLB", c)], No), cell(3, 1, &[("RWY", g)], No), cell(3, 2, &[("NAV", c)], No)],
+        2 => vec![cell(1, 1, &[("THR CLB", g)], No), cell(2, 1, &[("CLB", g)], No), cell(2, 2, &[("ALT", m)], No),
+                  cell(3, 1, &[("NAV", g)], No)],
+        3 => vec![cell(1, 1, &[("MACH", g)], No), cell(2, 1, &[("ALT CRZ", g)], No), cell(3, 1, &[("NAV", g)], No)],
+        4 => vec![cell(1, 1, &[("SPEED", g)], No), cell(2, 1, &[("V/S", g), ("-1500", c)], No), cell(3, 1, &[("HDG", g)], No),
+                  cell(23, 3, &[("SET HOLD SPD", w)], No)],
+        5 => vec![cell(1, 1, &[("SPEED", g)], No), cell(2, 1, &[("G/S", g)], No), cell(3, 1, &[("LOC", g)], No),
+                  cell(4, 1, &[("CAT3", w)], No), cell(4, 2, &[("DUAL", w)], No), cell(4, 3, &[("RADIO", w), ("50", c)], No)],
+        6 => vec![cell(1, 1, &[("SPEED", g)], No), cell(23, 1, &[("LAND", g)], No), cell(4, 1, &[("CAT3", w)], No),
+                  cell(4, 2, &[("DUAL", w)], No), cell(4, 3, &[("RADIO", w), ("50", c)], No)],
+        7 => vec![cell(1, 1, &[("A.FLOOR", g)], Fa), cell(2, 1, &[("OP CLB", g)], No), cell(3, 1, &[("HDG", g)], No)],
+        8 => vec![cell(1, 3, &[("LVR ASYM", a)], No), cell(1, 1, &[("SPEED", g)], No), cell(2, 1, &[("ALT", g)], No),
+                  cell(3, 1, &[("LOC", g)], No), cell(23, 3, &[("DISCONNECT AP FOR LDG", a)], No)],
+        _ => return vec![],
+    };
+    v.extend(match n {
+        1 => vec![cell(5, 2, &[("1FD2", w)], No), cell(5, 3, &[("A/THR", c)], No)],
+        2 | 4 | 7 => status("AP1", w),
+        _ => status("AP1+2", w),
+    });
+    v
+}
 
 fn sample_lines(lines: &[(&str, Rgba)]) -> Vec<Line> {
     lines.iter().map(|&(t, c)| Line { text: t.to_owned(), colour: c }).collect()
@@ -289,6 +331,19 @@ impl Screen for PfdScreen {
             gw_cg: Some(v.get("gwcg")),
             memo: if v.on("memo") { sample_lines(&[("ENG A-ICE", GREEN), ("SEAT BELTS", GREEN)]) } else { vec![] },
             limitations: if v.on("memo") { sample_lines(&[("MAX SPEED : 200 KT", CYAN)]) } else { vec![] },
+            fma: fma_scene(v.get("fma").round() as u8),
+            fma_message: (v.get("fma").round() as u8 == 8)
+                .then(|| Line { text: "DISPLAY SYSTEM VERSIONS DISAGREE".into(), colour: AMBER }),
+            fd: v.on("fd").then_some(FdOrders {
+                pitch: Some(v.get("fd_pitch")),
+                roll: Some(v.get("fd_roll")),
+                yaw: Some(v.get("fd_roll") * 0.5),
+                pitch_shown: !v.on("fd_yaw"),
+                roll_shown: !v.on("fd_yaw"),
+                yaw_shown: v.on("fd_yaw"),
+            }),
+            fpv_selected: v.on("fpv"),
+            fpv: Some((v.get("fpa"), v.get("drift"))),
         };
         self.manual.draw(cv, &inp);
     }

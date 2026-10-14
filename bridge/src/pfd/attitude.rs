@@ -82,6 +82,7 @@ impl Pfd {
         cv.pop();
 
         self.roll_scale(cv);
+        self.guidance(cv, inp); // FD bars and FPV under the aircraft symbol (p2281)
         self.aircraft_symbol(cv);
 
         // CHECK ATT: "Attitude data on both PFDs differs by more than 5 deg."

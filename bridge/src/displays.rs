@@ -128,6 +128,8 @@ pub struct PfdSource {
     lgciu: [Option<usize>; 6],
     /// IR 1 ground speed, FBW's gross weight CG.
     gs_cg: [Option<usize>; 2],
+    /// IR 1 flight path angle and drift angle (FPV).
+    fpv: [Option<usize>; 2],
     trend: Trend,
 }
 
@@ -150,6 +152,7 @@ impl PfdSource {
                     ix("A32NX_LGCIU_1_RIGHT_GEAR_DOWNLOCKED"), ix("A32NX_LGCIU_1_NOSE_GEAR_COMPRESSED"),
                     ix("A32NX_LGCIU_1_LEFT_GEAR_COMPRESSED"), ix("A32NX_LGCIU_1_RIGHT_GEAR_COMPRESSED")],
             gs_cg: [ix("A32NX_ADIRS_IR_1_GROUND_SPEED"), ix("A32NX_AIRFRAME_GW_CG_PERCENT_MAC")],
+            fpv: [ix("A32NX_ADIRS_IR_1_FLIGHT_PATH_ANGLE"), ix("A32NX_ADIRS_IR_1_DRIFT_ANGLE")],
             trend: Trend::default(),
         }
     }
@@ -204,6 +207,11 @@ impl PfdSource {
             gw_cg: raw(core, self.gs_cg[1]).map(|v| v as f32).filter(|&v| v > 0.0),
             memo: vec![],
             limitations: vec![],
+            fma: vec![],
+            fma_message: None,
+            fd: None,
+            fpv_selected: false,
+            fpv: arinc(core, self.fpv[0]).zip(arinc(core, self.fpv[1])),
             altitude: if baro == Some(Baro::Std) { adr(core, self.alt[3]) } else { adr(core, self.alt[2]) },
             baro,
             other_altitude: (baro.is_some() && baro == other_baro).then(|| {
