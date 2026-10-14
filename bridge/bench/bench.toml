@@ -23,6 +23,8 @@ arinc = [
     "A32NX_ADIRS_ADR_1_MACH",
     "A32NX_ADIRS_ADR_1_BARO_CORRECTED_ALTITUDE_1",
     "A32NX_ADIRS_ADR_1_BAROMETRIC_VERTICAL_SPEED",
+    "A32NX_ADIRS_IR_1_VERTICAL_SPEED",
+    "A32NX_RA_1_RADIO_ALTITUDE",
     "A32NX_ADIRS_IR_2_PITCH",
     "A32NX_ADIRS_IR_2_ROLL",
 ]
@@ -76,6 +78,13 @@ refs = ["sim/flightmodel/position/vh_ind_fpm"]
 min = -6000.0
 max = 6000.0
 step = 10.0
+
+[[sim]]
+label = "Height above ground (m; radio altimeters)"
+refs = ["sim/flightmodel/position/y_agl"]
+min = 0.0
+max = 1000.0
+step = 1.0
 
 [[sim]]
 label = "On ground"

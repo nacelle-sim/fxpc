@@ -26,7 +26,7 @@ use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
 use fxpc_systems::displays::PfdSource;
 use fxpc_systems::draw::{Canvas, Null, Svg};
 use fxpc_systems::json::{json_num, json_str};
-use fxpc_systems::pfd::{Adr, Pfd, PfdInput, H as PFD_H, W as PFD_W};
+use fxpc_systems::pfd::{Adr, Pfd, PfdInput, VsSource, H as PFD_H, W as PFD_W};
 use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use systems::simulation::StartState;
@@ -168,6 +168,11 @@ const PFD_CONTROLS: &[Control] = &[
     Control { default: 87.0, ..slider("hdg", "Heading (deg)", "Heading (IR 1)", 0.0, 360.0, 0.1, 30.0) },
     toggle("trk_ok", "Track valid (FBW's IR: ground speed 50 kt or more)", "Heading (IR 1)", true),
     slider("drift", "Track minus heading (deg)", "Heading (IR 1)", -40.0, 40.0, 0.1, 10.0),
+    toggle("vs_ir", "IR 1 vertical speed valid", "Vertical speed", true),
+    toggle("vs_adr", "ADR 1 vertical speed valid (backup)", "Vertical speed", true),
+    Control { default: -900.0, ..slider("vs", "Vertical speed (ft/min)", "Vertical speed", -8000.0, 8000.0, 10.0, 2500.0) },
+    toggle("ra_ok", "Radio altitude valid", "Vertical speed", false),
+    Control { default: 1500.0, ..slider("ra", "Radio altitude (ft)", "Vertical speed", 0.0, 3000.0, 1.0, 0.0) },
 ];
 
 /// As FBW's ADR sends it: failure warning when off, no computed data under its minimum (adirs.rs).
@@ -212,6 +217,12 @@ impl Screen for PfdScreen {
             heading: v.on("hdg_ok").then_some(v.get("hdg")),
             track: (v.on("hdg_ok") && v.on("trk_ok")).then_some(v.get("hdg") + v.get("drift")),
             other_heading: v.on("other").then_some(v.get("hdg") + v.get("other_dhdg")),
+            vs: if v.on("vs_ir") {
+                Some((v.get("vs"), VsSource::Ir))
+            } else {
+                v.on("vs_adr").then_some((v.get("vs"), VsSource::Adr))
+            },
+            radio_alt_ft: v.on("ra_ok").then_some(v.get("ra")),
         };
         self.manual.draw(cv, &inp);
     }

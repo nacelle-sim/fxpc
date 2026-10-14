@@ -4,7 +4,7 @@
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 
 use crate::core::Core;
-use crate::pfd::{Adr, PfdInput};
+use crate::pfd::{Adr, PfdInput, VsSource};
 
 /// An ARINC 429 word from FBW's systems (f64 carrying the f32 value and the sign status), if its
 /// status is normal operation.
@@ -22,6 +22,17 @@ pub fn adr(core: &Core, i: Option<usize>) -> Adr {
         SignStatus::NormalOperation | SignStatus::FunctionalTest => Adr::Normal(w.value() as f32),
         SignStatus::NoComputedData => Adr::NoData,
         SignStatus::FailureWarning => Adr::Fail,
+    }
+}
+
+/// The PFD shows "the median value of the three RAs", or the one left (FCOM DSC-31-20-20-70, p2317);
+/// with two, their mean [inferred].
+fn median(mut v: Vec<f32>) -> Option<f32> {
+    v.sort_by(f32::total_cmp);
+    match v.len() {
+        0 => None,
+        2 => Some((v[0] + v[1]) / 2.0),
+        n => Some(v[n / 2]),
     }
 }
 
@@ -64,6 +75,10 @@ pub struct PfdSource {
     adr: [Option<usize>; 2],
     /// IR 1 heading, track; IR 2 heading.
     hdg: [Option<usize>; 3],
+    /// IR 1 baro-inertial and ADR 1 barometric vertical speed.
+    vs: [Option<usize>; 2],
+    /// Radio altimeters 1-3.
+    ra: [Option<usize>; 3],
     trend: Trend,
 }
 
@@ -75,6 +90,8 @@ impl PfdSource {
                  ix("A32NX_ADIRS_IR_2_PITCH"), ix("A32NX_ADIRS_IR_2_ROLL")],
             adr: [ix("A32NX_ADIRS_ADR_1_COMPUTED_AIRSPEED"), ix("A32NX_ADIRS_ADR_1_MACH")],
             hdg: [ix("A32NX_ADIRS_IR_1_HEADING"), ix("A32NX_ADIRS_IR_1_TRACK"), ix("A32NX_ADIRS_IR_2_HEADING")],
+            vs: [ix("A32NX_ADIRS_IR_1_VERTICAL_SPEED"), ix("A32NX_ADIRS_ADR_1_BAROMETRIC_VERTICAL_SPEED")],
+            ra: [ix("A32NX_RA_1_RADIO_ALTITUDE"), ix("A32NX_RA_2_RADIO_ALTITUDE"), ix("A32NX_RA_3_RADIO_ALTITUDE")],
             trend: Trend::default(),
         }
     }
@@ -94,6 +111,9 @@ impl PfdSource {
             heading: arinc(core, self.hdg[0]),
             track: arinc(core, self.hdg[1]),
             other_heading: arinc(core, self.hdg[2]),
+            vs: arinc(core, self.vs[0]).map(|v| (v, VsSource::Ir))
+                .or_else(|| arinc(core, self.vs[1]).map(|v| (v, VsSource::Adr))),
+            radio_alt_ft: median(self.ra.iter().filter_map(|&i| arinc(core, i)).collect()),
         }
     }
 }
