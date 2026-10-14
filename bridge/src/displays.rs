@@ -134,6 +134,9 @@ impl PfdSource {
             vs: arinc(core, self.vs[0]).map(|v| (v, VsSource::Ir))
                 .or_else(|| arinc(core, self.vs[1]).map(|v| (v, VsSource::Adr))),
             radio_alt_ft: median(self.ra.iter().filter_map(|&i| arinc(core, i)).collect()),
+            ra_failed: self.ra.iter().all(|&i| adr(core, i) == Adr::Fail),
+            minimum_ft: None,
+            transition_alt_ft: None,
             altitude: if baro == Some(Baro::Std) { adr(core, self.alt[3]) } else { adr(core, self.alt[2]) },
             baro,
             other_altitude: (baro.is_some() && baro == other_baro).then(|| {

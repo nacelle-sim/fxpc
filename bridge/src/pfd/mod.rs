@@ -54,6 +54,7 @@ const REF_Y: f32 = 656.0;
 mod altitude;
 mod attitude;
 mod heading;
+mod radio;
 mod speed;
 mod vs;
 
@@ -82,8 +83,14 @@ pub struct PfdInput {
     pub other_heading: Option<f32>,
     /// Vertical speed in ft/min and where it comes from; None: neither the IRs nor the ADRs have it.
     pub vs: Option<(f32, VsSource)>,
-    /// Radio altitude in ft (median of the valid radio altimeters), for the V/S alerts.
+    /// Radio altitude in ft (median of the valid radio altimeters, FCOM p2317); `ra_failed`: all three
+    /// radio altimeters failed (failure warning, not just out of range).
     pub radio_alt_ft: Option<f32>,
+    pub ra_failed: bool,
+    /// From the FMS (not ported; bench inputs until then): the minimum (DH/MDH) and the transition
+    /// altitude, in ft.
+    pub minimum_ft: Option<f32>,
+    pub transition_alt_ft: Option<f32>,
     /// Altitude in ft with the selected reference (baro-corrected for QNH, pressure altitude for STD)
     /// from this side's ADR, the reference, and the other PFD's altitude when both use the same
     /// reference (CHECK ALT).
@@ -171,6 +178,8 @@ pub struct Pfd {
     vs_flag: Flag,
     alt_flag: Flag,
     check_alt: Flag,
+    ra_flag: Flag,
+    dh_flag: Flag,
 }
 
 impl Pfd {
@@ -180,5 +189,6 @@ impl Pfd {
         self.heading(cv, inp);
         self.vertical_speed(cv, inp);
         self.altitude(cv, inp);
+        self.radio_altitude(cv, inp);
     }
 }

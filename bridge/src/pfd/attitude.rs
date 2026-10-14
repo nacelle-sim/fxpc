@@ -25,7 +25,7 @@ fn polar(r: f32, deg_from_up: f32) -> Pt {
 }
 
 /// The sphere outline as one convex polygon: the circle between the two vertical sides.
-fn sphere_outline() -> Vec<Pt> {
+pub(super) fn sphere_outline() -> Vec<Pt> {
     let mut pts = vec![];
     let half = |x: f32| (SPHERE_R * SPHERE_R - (x - CX).powi(2)).max(0.0).sqrt();
     let n = 48;
