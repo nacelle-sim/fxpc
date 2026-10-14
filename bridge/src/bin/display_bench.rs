@@ -154,15 +154,20 @@ const PFD_CONTROLS: &[Control] = &[
     slider("roll", "Roll (deg, right wing down +)", "Attitude (IR 1)", -180.0, 180.0, 0.1, 40.0),
     toggle("lat", "Lateral acceleration valid", "Sideslip index", true),
     slider("lat_g", "Lateral acceleration (g)", "Sideslip index", -0.5, 0.5, 0.005, 0.25),
-    toggle("other", "IR 2 attitude valid", "Other side (CHECK ATT)", true),
-    slider("other_dpitch", "IR 2 pitch minus IR 1 (deg)", "Other side (CHECK ATT)", -10.0, 10.0, 0.1, 0.0),
-    slider("other_droll", "IR 2 roll minus IR 1 (deg)", "Other side (CHECK ATT)", -10.0, 10.0, 0.1, 0.0),
+    toggle("other", "IR 2 attitude valid", "Other side (CHECK ATT, CHECK HDG)", true),
+    slider("other_dpitch", "IR 2 pitch minus IR 1 (deg)", "Other side (CHECK ATT, CHECK HDG)", -10.0, 10.0, 0.1, 0.0),
+    slider("other_droll", "IR 2 roll minus IR 1 (deg)", "Other side (CHECK ATT, CHECK HDG)", -10.0, 10.0, 0.1, 0.0),
+    slider("other_dhdg", "IR 2 heading minus IR 1 (deg)", "Other side (CHECK ATT, CHECK HDG)", -10.0, 10.0, 0.1, 0.0),
     toggle("adr", "ADR 1 valid (off: failure warning)", "Airspeed (ADR 1)", true),
     Control { default: 160.0, ..slider("cas", "Computed airspeed (kt; under 30: no computed data)", "Airspeed (ADR 1)",
                                        0.0, 400.0, 0.1, 20.0) },
     slider("trend", "Speed trend (kt in 10 s)", "Airspeed (ADR 1)", -40.0, 40.0, 0.1, 10.0),
     Control { default: 0.24, ..slider("mach", "Mach (under 0.1: no computed data)", "Airspeed (ADR 1)", 0.0, 1.0, 0.001,
                                       0.1) },
+    toggle("hdg_ok", "IR 1 heading valid", "Heading (IR 1)", true),
+    Control { default: 87.0, ..slider("hdg", "Heading (deg)", "Heading (IR 1)", 0.0, 360.0, 0.1, 30.0) },
+    toggle("trk_ok", "Track valid (FBW's IR: ground speed 50 kt or more)", "Heading (IR 1)", true),
+    slider("drift", "Track minus heading (deg)", "Heading (IR 1)", -40.0, 40.0, 0.1, 10.0),
 ];
 
 /// As FBW's ADR sends it: failure warning when off, no computed data under its minimum (adirs.rs).
@@ -204,6 +209,9 @@ impl Screen for PfdScreen {
             cas: adr_word(v.on("adr"), v.get("cas"), 30.0),
             mach: adr_word(v.on("adr"), v.get("mach"), 0.1),
             speed_trend_kt: (v.on("adr") && v.get("cas") >= 30.0).then_some(v.get("trend")),
+            heading: v.on("hdg_ok").then_some(v.get("hdg")),
+            track: (v.on("hdg_ok") && v.on("trk_ok")).then_some(v.get("hdg") + v.get("drift")),
+            other_heading: v.on("other").then_some(v.get("hdg") + v.get("other_dhdg")),
         };
         self.manual.draw(cv, &inp);
     }

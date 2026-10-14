@@ -56,12 +56,14 @@ impl Trend {
     }
 }
 
-/// What the captain PFD reads: IR 1 and ADR 1 (ADIRU 1), and IR 2 for CHECK ATT.
+/// What the captain PFD reads: IR 1 and ADR 1 (ADIRU 1), and IR 2 for CHECK ATT and CHECK HDG.
 pub struct PfdSource {
     /// IR 1 pitch, roll, lateral acceleration; IR 2 pitch, roll (indices into the L:var registry).
     ir: [Option<usize>; 5],
     /// ADR 1 computed airspeed, Mach.
     adr: [Option<usize>; 2],
+    /// IR 1 heading, track; IR 2 heading.
+    hdg: [Option<usize>; 3],
     trend: Trend,
 }
 
@@ -72,6 +74,7 @@ impl PfdSource {
             ir: [ix("A32NX_ADIRS_IR_1_PITCH"), ix("A32NX_ADIRS_IR_1_ROLL"), ix("A32NX_ADIRS_IR_1_BODY_LATERAL_ACC"),
                  ix("A32NX_ADIRS_IR_2_PITCH"), ix("A32NX_ADIRS_IR_2_ROLL")],
             adr: [ix("A32NX_ADIRS_ADR_1_COMPUTED_AIRSPEED"), ix("A32NX_ADIRS_ADR_1_MACH")],
+            hdg: [ix("A32NX_ADIRS_IR_1_HEADING"), ix("A32NX_ADIRS_IR_1_TRACK"), ix("A32NX_ADIRS_IR_2_HEADING")],
             trend: Trend::default(),
         }
     }
@@ -88,6 +91,9 @@ impl PfdSource {
             cas,
             mach: adr(core, self.adr[1]),
             speed_trend_kt: self.trend.update(core.sim_time, cas.normal()),
+            heading: arinc(core, self.hdg[0]),
+            track: arinc(core, self.hdg[1]),
+            other_heading: arinc(core, self.hdg[2]),
         }
     }
 }
