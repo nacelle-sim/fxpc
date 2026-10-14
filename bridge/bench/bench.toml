@@ -22,6 +22,8 @@ arinc = [
     "A32NX_ADIRS_ADR_1_COMPUTED_AIRSPEED",
     "A32NX_ADIRS_ADR_1_MACH",
     "A32NX_ADIRS_ADR_1_BARO_CORRECTED_ALTITUDE_1",
+    "A32NX_ADIRS_ADR_1_ALTITUDE",
+    "A32NX_FCU_LEFT_EIS_BARO_HPA",
     "A32NX_ADIRS_ADR_1_BAROMETRIC_VERTICAL_SPEED",
     "A32NX_ADIRS_IR_1_VERTICAL_SPEED",
     "A32NX_RA_1_RADIO_ALTITUDE",
@@ -66,8 +68,9 @@ max = 1.0
 step = 0.001
 
 [[sim]]
-label = "Altitude (ft)"
+label = "Pressure altitude (ft)"
 refs = ["sim/flightmodel2/position/pressure_altitude", "sim/cockpit2/gauges/indicators/altitude_ft_pilot"]
+isa_pressure = ["sim/weather/aircraft/barometer_current_pas"]   # FBW's ADRs use static pressure
 min = -1000.0
 max = 45000.0
 step = 10.0
@@ -78,6 +81,21 @@ refs = ["sim/flightmodel/position/vh_ind_fpm"]
 min = -6000.0
 max = 6000.0
 step = 10.0
+
+[[sim]]
+label = "Baro setting, captain and F/O (inHg)"
+refs = ["sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot"]
+min = 27.5
+max = 31.5
+step = 0.01
+
+[[sim]]
+label = "STD, captain and F/O"
+refs = ["sim/cockpit2/gauges/actuators/barometer_setting_is_std_pilot", "sim/cockpit2/gauges/actuators/barometer_setting_is_std_copilot"]
+min = 0.0
+max = 1.0
+step = 1.0
+toggle = true
 
 [[sim]]
 label = "Height above ground (m; radio altimeters)"

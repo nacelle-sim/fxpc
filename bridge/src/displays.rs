@@ -4,7 +4,7 @@
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 
 use crate::core::Core;
-use crate::pfd::{Adr, PfdInput, VsSource};
+use crate::pfd::{Adr, Baro, PfdInput, VsSource};
 
 /// An ARINC 429 word from FBW's systems (f64 carrying the f32 value and the sign status), if its
 /// status is normal operation.
@@ -23,6 +23,19 @@ pub fn adr(core: &Core, i: Option<usize>) -> Adr {
         SignStatus::NoComputedData => Adr::NoData,
         SignStatus::FailureWarning => Adr::Fail,
     }
+}
+
+/// EFIS STD selections (captain, F/O): X-Plane's until FBW's FCU/EFIS panel is ported (overlays/
+/// systems.toml `display_refs`, nacelle-sim 2026-10-13).
+const STD_REFS: [&str; 2] = ["sim/cockpit2/gauges/actuators/barometer_setting_is_std_pilot",
+                             "sim/cockpit2/gauges/actuators/barometer_setting_is_std_copilot"];
+
+/// A side's barometric reference: STD from the EFIS selection, else QNH with the FCU's setting word.
+fn efis_baro(core: &Core, std_ref: &str, setting: Option<usize>) -> Option<Baro> {
+    if core.sim.get(std_ref).is_some_and(|&v| v > 0.5) {
+        return Some(Baro::Std);
+    }
+    arinc(core, setting).map(Baro::Qnh)
 }
 
 /// The PFD shows "the median value of the three RAs", or the one left (FCOM DSC-31-20-20-70, p2317);
@@ -79,6 +92,9 @@ pub struct PfdSource {
     vs: [Option<usize>; 2],
     /// Radio altimeters 1-3.
     ra: [Option<usize>; 3],
+    /// Captain's and F/O's baro settings (FCU words), ADR 1 baro-corrected altitude 1 and pressure
+    /// altitude, ADR 2 baro-corrected altitude 2 and pressure altitude.
+    alt: [Option<usize>; 6],
     trend: Trend,
 }
 
@@ -92,6 +108,9 @@ impl PfdSource {
             hdg: [ix("A32NX_ADIRS_IR_1_HEADING"), ix("A32NX_ADIRS_IR_1_TRACK"), ix("A32NX_ADIRS_IR_2_HEADING")],
             vs: [ix("A32NX_ADIRS_IR_1_VERTICAL_SPEED"), ix("A32NX_ADIRS_ADR_1_BAROMETRIC_VERTICAL_SPEED")],
             ra: [ix("A32NX_RA_1_RADIO_ALTITUDE"), ix("A32NX_RA_2_RADIO_ALTITUDE"), ix("A32NX_RA_3_RADIO_ALTITUDE")],
+            alt: [ix("A32NX_FCU_LEFT_EIS_BARO_HPA"), ix("A32NX_FCU_RIGHT_EIS_BARO_HPA"),
+                  ix("A32NX_ADIRS_ADR_1_BARO_CORRECTED_ALTITUDE_1"), ix("A32NX_ADIRS_ADR_1_ALTITUDE"),
+                  ix("A32NX_ADIRS_ADR_2_BARO_CORRECTED_ALTITUDE_2"), ix("A32NX_ADIRS_ADR_2_ALTITUDE")],
             trend: Trend::default(),
         }
     }
@@ -100,6 +119,7 @@ impl PfdSource {
     pub fn read(&mut self, core: &Core, time: f64) -> PfdInput {
         let att = |p, r| Some((arinc(core, p)?, arinc(core, r)?));
         let cas = adr(core, self.adr[0]);
+        let (baro, other_baro) = (efis_baro(core, STD_REFS[0], self.alt[0]), efis_baro(core, STD_REFS[1], self.alt[1]));
         PfdInput {
             time,
             attitude: att(self.ir[0], self.ir[1]),
@@ -114,6 +134,11 @@ impl PfdSource {
             vs: arinc(core, self.vs[0]).map(|v| (v, VsSource::Ir))
                 .or_else(|| arinc(core, self.vs[1]).map(|v| (v, VsSource::Adr))),
             radio_alt_ft: median(self.ra.iter().filter_map(|&i| arinc(core, i)).collect()),
+            altitude: if baro == Some(Baro::Std) { adr(core, self.alt[3]) } else { adr(core, self.alt[2]) },
+            baro,
+            other_altitude: (baro.is_some() && baro == other_baro).then(|| {
+                if baro == Some(Baro::Std) { arinc(core, self.alt[5]) } else { arinc(core, self.alt[4]) }
+            }).flatten(),
         }
     }
 }

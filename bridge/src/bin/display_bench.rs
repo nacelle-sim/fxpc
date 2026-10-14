@@ -26,7 +26,7 @@ use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
 use fxpc_systems::displays::PfdSource;
 use fxpc_systems::draw::{Canvas, Null, Svg};
 use fxpc_systems::json::{json_num, json_str};
-use fxpc_systems::pfd::{Adr, Pfd, PfdInput, VsSource, H as PFD_H, W as PFD_W};
+use fxpc_systems::pfd::{Adr, Baro, Pfd, PfdInput, VsSource, H as PFD_H, W as PFD_W};
 use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use systems::simulation::StartState;
@@ -76,6 +76,20 @@ struct SimSlider {
     step: f64,
     #[serde(default)]
     toggle: bool,
+    /// Datarefs that take the ISA static pressure (Pa) for the slider value in feet: FBW's ADRs compute
+    /// altitude from static pressure.
+    #[serde(default)]
+    isa_pressure: Vec<String>,
+}
+
+/// ISA static pressure in Pa at a pressure altitude in ft (troposphere, then the isothermal layer).
+fn isa_pressure_pa(ft: f64) -> f64 {
+    let m = ft * 0.3048;
+    if m <= 11_000.0 {
+        101_325.0 * (1.0 - 2.25577e-5 * m).powf(5.25588)
+    } else {
+        22_632.06 * (-(m - 11_000.0) / 6_341.62).exp()
+    }
 }
 
 #[derive(Deserialize)]
@@ -173,6 +187,11 @@ const PFD_CONTROLS: &[Control] = &[
     Control { default: -900.0, ..slider("vs", "Vertical speed (ft/min)", "Vertical speed", -8000.0, 8000.0, 10.0, 2500.0) },
     toggle("ra_ok", "Radio altitude valid", "Vertical speed", false),
     Control { default: 1500.0, ..slider("ra", "Radio altitude (ft)", "Vertical speed", 0.0, 3000.0, 1.0, 0.0) },
+    toggle("alt_ok", "ADR 1 altitude valid", "Altitude (ADR 1)", true),
+    Control { default: 1320.0, ..slider("alt", "Altitude (ft)", "Altitude (ADR 1)", -1000.0, 45000.0, 1.0, 300.0) },
+    toggle("std", "STD (else QNH)", "Altitude (ADR 1)", false),
+    Control { default: 1013.0, ..slider("qnh", "QNH (hPa)", "Altitude (ADR 1)", 940.0, 1060.0, 1.0, 0.0) },
+    slider("other_dalt", "Other PFD altitude minus this one (ft)", "Altitude (ADR 1)", -1000.0, 1000.0, 1.0, 0.0),
 ];
 
 /// As FBW's ADR sends it: failure warning when off, no computed data under its minimum (adirs.rs).
@@ -223,6 +242,9 @@ impl Screen for PfdScreen {
                 v.on("vs_adr").then_some((v.get("vs"), VsSource::Adr))
             },
             radio_alt_ft: v.on("ra_ok").then_some(v.get("ra")),
+            altitude: if v.on("alt_ok") { Adr::Normal(v.get("alt")) } else { Adr::Fail },
+            baro: Some(if v.on("std") { Baro::Std } else { Baro::Qnh(v.get("qnh")) }),
+            other_altitude: Some(v.get("alt") + v.get("other_dalt")),
         };
         self.manual.draw(cv, &inp);
     }
@@ -391,6 +413,11 @@ impl Bench {
     fn set_sim(&mut self, dataref: &str, v: f64) -> bool {
         let Some(sys) = self.sys.as_mut() else { return false };
         sys.env.insert(dataref.to_owned(), v);
+        for s in self.presets.sim.iter().filter(|s| s.refs.first().map(String::as_str) == Some(dataref)) {
+            for p in &s.isa_pressure {
+                sys.env.insert(p.clone(), isa_pressure_pa(v));
+            }
+        }
         sys.record(&["--sim", &format!("{dataref}={v}")]);
         true
     }

@@ -13,6 +13,13 @@
 # vx/vy/vz_acf_axis are in "its own coordinate system" (OpenGL: x right, y up, z aft [inferred]).
 # Every dataref below exists in X-Plane 12.4.4's DataRefs.txt (the gate's `names` check verifies it).
 
+# Read by the native displays (bridge/src/displays.rs, Core::sim): the EFIS baro STD selection, X-Plane's
+# own until FBW's FCU/EFIS panel is ported (nacelle-sim, 2026-10-13; see [arinc_from_sim]).
+display_refs = [
+    "sim/cockpit2/gauges/actuators/barometer_setting_is_std_pilot",
+    "sim/cockpit2/gauges/actuators/barometer_setting_is_std_copilot",
+]
+
 [bridge]
 prefix = "A32NX_"          # a380_systems_wasm/src/lib.rs:57
 start_state = "auto"       # from the sim at load: on ground + engines off -> Apron, engines on -> Taxi, airborne -> Cruise
@@ -193,6 +200,13 @@ ready_ref = "sim/weather/aircraft/barometer_current_pas"
 # flap handle; FBW's flap system then moves the flaps with hydraulic power [handle ratio x 4: inferred,
 # X-Plane's detents depend on the .acf].
 "FLAPS_HANDLE_INDEX" = { ref = "sim/cockpit2/controls/flap_handle_request_ratio", scale = 4.0, round = true }
+
+[arinc_from_sim]
+# FBW's FCU (not ported) writes the captain's and F/O's baro settings as ARINC 429 words in hPa; the ADRs
+# read them for the baro-corrected altitudes (navigation/adirs.rs BARO_CORRECTION_1/2_HPA). Until the
+# FCU/EFIS panel is ported, X-Plane's own pilot and copilot settings stand in (nacelle-sim, 2026-10-13).
+"FCU_LEFT_EIS_BARO_HPA" = { ref = "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", scale = 33.8639 }    # hPa <- inHg
+"FCU_RIGHT_EIS_BARO_HPA" = { ref = "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot", scale = 33.8639 }
 
 # Start-state flight files (FBW `common/flt/`, PORTABLE row 21). Their [LocalVars.0] sections give the
 # initial L:var values for each start state; the factory writes them into the shipped config as

@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use a380_systems::A380;
+use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use serde::Deserialize;
 use systems::simulation::{
     Simulation, SimulatorReaderWriter, StartState, VariableIdentifier, VariableRegistry,
@@ -80,6 +81,14 @@ pub struct Config {
     /// until the sim changes its side (ground power, gear handle).
     #[serde(default)]
     pub lvar_from_sim: HashMap<String, AvarSource>,
+    /// ARINC 429 words that unported FBW code writes (e.g. the FCU's baro settings, read by the ADRs),
+    /// fed from datarefs on every tick as normal-operation words.
+    #[serde(default)]
+    pub arinc_from_sim: HashMap<String, AvarSource>,
+    /// Datarefs the native displays read directly (`Core::sim`), sampled with the A:vars: cockpit inputs
+    /// whose FBW owner is not ported yet, such as the EFIS baro STD selection.
+    #[serde(default)]
+    pub display_refs: Vec<String>,
     /// Initial L:var values per start state (full names, prefix included): FBW's flight files
     /// (`common/flt/*.flt` `[LocalVars.0]`), generated into the shipped config by the factory.
     #[serde(default)]
@@ -124,6 +133,8 @@ pub const PARKED: &[(&str, f64)] = &[
     ("sim/flightmodel2/gear/deploy_ratio", 1.0),
     ("sim/flightmodel/weight/m_total", 400_000.0),
     ("sim/flightmodel/position/latitude", 47.0),
+    ("sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", 29.92),
+    ("sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot", 29.92),
 ];
 
 pub fn start_state_from_name(name: &str) -> Option<StartState> {
@@ -238,6 +249,10 @@ pub struct Core {
     copies: Vec<(usize, usize)>,
     maps: Vec<(usize, usize, f64, f64)>,
     from_sim: Vec<(usize, AvarSource, Option<f64>)>,
+    arinc_from_sim: Vec<(usize, AvarSource)>,
+    display_refs: Vec<String>,
+    /// The `display_refs` values from the last tick.
+    pub sim: HashMap<String, f64>,
     max_delta: Duration,
     pub start_state: StartState,
     pub sim_time: f64,
@@ -269,6 +284,10 @@ impl Core {
         for (name, src) in &config.lvar_from_sim {
             from_sim.push((registry.get(name.clone()).identifier_index(), src.clone(), None));
         }
+        let mut arinc_from_sim = vec![];
+        for (name, src) in &config.arinc_from_sim {
+            arinc_from_sim.push((registry.get(name.clone()).identifier_index(), src.clone()));
+        }
         if let Some(init) = config.lvar_init.get(&format!("{start_state:?}")) {
             for (name, value) in init {
                 if let Some(i) = registry.lvar_index(name) {
@@ -286,6 +305,9 @@ impl Core {
             copies,
             maps,
             from_sim,
+            arinc_from_sim,
+            display_refs: config.display_refs.clone(),
+            sim: HashMap::new(),
             max_delta: Duration::from_secs_f64(config.bridge.max_delta_s),
             start_state,
             sim_time: 0.0,
@@ -293,11 +315,14 @@ impl Core {
         }
     }
 
-    /// Every (dataref, index) the core reads on a tick: the A:vars and the sim-driven L:vars.
+    /// Every (dataref, index) the core reads on a tick: the A:vars, the sim-driven L:vars and ARINC
+    /// words, and the displays' datarefs.
     pub fn datarefs(&self) -> Vec<(String, Option<usize>)> {
         let avars = self.registry.avars.iter().map(|(_, s, _)| s);
         let lvars = self.from_sim.iter().map(|(_, s, _)| s);
-        let mut v: Vec<_> = avars.chain(lvars).filter_map(|s| s.dataref.clone().map(|d| (d, s.index))).collect();
+        let words = self.arinc_from_sim.iter().map(|(_, s)| s);
+        let mut v: Vec<_> = avars.chain(lvars).chain(words).filter_map(|s| s.dataref.clone().map(|d| (d, s.index))).collect();
+        v.extend(self.display_refs.iter().map(|d| (d.clone(), None)));
         v.sort();
         v.dedup();
         v
@@ -320,6 +345,18 @@ impl Core {
                     self.registry.lvars[*i].value = if src.round { x.round() } else { x };
                     *last = Some(v);
                 }
+            }
+        }
+        for (i, src) in &self.arinc_from_sim {
+            let Some(d) = &src.dataref else { continue };
+            if let Some(v) = read(d, src.index) {
+                let word = Arinc429Word::new(v * src.scale + src.offset, SignStatus::NormalOperation);
+                self.registry.lvars[*i].value = f64::from(word);
+            }
+        }
+        for d in &self.display_refs {
+            if let Some(v) = read(d, None) {
+                self.sim.insert(d.clone(), v);
             }
         }
         for &(from, to) in &self.copies {

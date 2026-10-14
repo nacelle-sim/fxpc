@@ -722,6 +722,15 @@ SCENARIOS = Path(__file__).resolve().parent / "scenarios"
 GLUE_STATE_SCENARIO = "m4_elec_ext_power"   # the systems' state the Lua checks run in
 
 
+
+def _config_refs(conf):
+    """Every dataref the systems config reads: A:vars, sim-driven L:vars and ARINC words, display inputs."""
+    for sec in ("avars", "lvar_from_sim", "arinc_from_sim"):
+        for v in conf.get(sec, {}).values():
+            if "ref" in v:
+                yield v["ref"]
+    yield from conf.get("display_refs", [])
+
 def check_systems(out, xplane, xp_drefs):
     """Plugin shape, mapping names, native scenarios. Returns (ok, detail, published names, values)."""
     import tomllib
@@ -744,7 +753,7 @@ def check_systems(out, xplane, xp_drefs):
     if foreign:
         problems.append(f"imports outside XPLM/libc: {foreign[:5]}")
     conf = tomllib.loads(cfg.read_text())
-    refs = {v["ref"] for sec in ("avars", "lvar_from_sim") for v in conf.get(sec, {}).values() if "ref" in v}
+    refs = set(_config_refs(conf))
     missing = sorted(r for r in refs if r not in xp_drefs)
     if missing:
         problems.append(f"mapping reads unknown datarefs {missing[:5]}")
@@ -793,7 +802,7 @@ def check_plugin_host(out, xplane):
             return False, f"host does not compile: {r.stderr[:200]}"
     types = _xp_types(xplane)
     conf = tomllib.loads(cfg.read_text())
-    refs = sorted({v["ref"] for sec in ("avars", "lvar_from_sim") for v in conf.get(sec, {}).values() if "ref" in v})
+    refs = sorted(set(_config_refs(conf)))
     declare = []
     for r in refs + ["sim/time/paused", "sim/time/total_flight_time_sec", "sim/flightmodel/engine/ENGN_running"]:
         declare += ["simt", r, str(types.get(r, 2)), "0"]
