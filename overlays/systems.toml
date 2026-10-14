@@ -13,11 +13,20 @@
 # vx/vy/vz_acf_axis are in "its own coordinate system" (OpenGL: x right, y up, z aft [inferred]).
 # Every dataref below exists in X-Plane 12.4.4's DataRefs.txt (the gate's `names` check verifies it).
 
-# Read by the native displays (bridge/src/displays.rs, Core::sim): the EFIS baro STD selection, X-Plane's
-# own until FBW's FCU/EFIS panel is ported (nacelle-sim, 2026-10-13; see [arinc_from_sim]).
+# Read by the native displays (bridge/src/displays.rs, Core::sim): cockpit inputs and surfaces whose FBW
+# owner is not ported, X-Plane's own until then: the EFIS baro STD selection (FCU/EFIS panel, nacelle-sim
+# 2026-10-13; see [arinc_from_sim]), speedbrake, pitch and rudder trim (flight controls).
 display_refs = [
     "sim/cockpit2/gauges/actuators/barometer_setting_is_std_pilot",
     "sim/cockpit2/gauges/actuators/barometer_setting_is_std_copilot",
+    # Lower area while FBW's flight controls are not ported (X-Plane's flight model moves the surfaces):
+    "sim/flightmodel/controls/sbrkrqst",           # speedbrake command, -0.5 armed
+    "sim/flightmodel/controls/elv_trim",           # pitch trim ratio -> THS 2 deg ND .. 10 NU (FCOM p1955)
+    "sim/flightmodel/controls/rud_trim",           # rudder trim ratio
+    "sim/aircraft/controls/acf_max_trim_rudd",     # .acf: right trim as a ratio of right travel
+    "sim/aircraft/controls/acf_rudd_rr",
+    "sim/aircraft/controls/acf_min_trim_rudd",
+    "sim/aircraft/controls/acf_rudd_lr",
 ]
 
 [bridge]

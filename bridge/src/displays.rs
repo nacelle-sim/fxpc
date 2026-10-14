@@ -4,7 +4,7 @@
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 
 use crate::core::Core;
-use crate::pfd::{Adr, Baro, PfdInput, VsSource};
+use crate::pfd::{Adr, Baro, PfdInput, SlatsFlaps, Speedbrake, VsSource};
 
 /// An ARINC 429 word from FBW's systems (f64 carrying the f32 value and the sign status), if its
 /// status is normal operation.
@@ -23,6 +23,33 @@ pub fn adr(core: &Core, i: Option<usize>) -> Adr {
         SignStatus::NoComputedData => Adr::NoData,
         SignStatus::FailureWarning => Adr::Fail,
     }
+}
+
+/// A plain (non-ARINC) systems variable.
+fn raw(core: &Core, i: Option<usize>) -> Option<f64> {
+    core.registry.lvars.get(i?).map(|l| l.value)
+}
+
+/// X-Plane datarefs the lower area reads while FBW's flight controls (THS, rudder trim, spoilers) are
+/// not ported: X-Plane's flight model moves those surfaces (overlays/systems.toml `display_refs`).
+const XP_SPEEDBRAKE: &str = "sim/flightmodel/controls/sbrkrqst"; // -0.5 armed, 0 off, 1 max (commanded)
+const XP_ELEV_TRIM: &str = "sim/flightmodel/controls/elv_trim"; // -1 max nose down .. 1 max nose up
+const XP_RUD_TRIM: &str = "sim/flightmodel/controls/rud_trim"; // -1 max left .. 1 max right
+const XP_RUD: [&str; 4] = ["sim/aircraft/controls/acf_max_trim_rudd", "sim/aircraft/controls/acf_rudd_rr",
+                           "sim/aircraft/controls/acf_min_trim_rudd", "sim/aircraft/controls/acf_rudd_lr"];
+
+fn sim(core: &Core, dataref: &str) -> Option<f64> {
+    core.sim.get(dataref).copied()
+}
+
+/// Rudder trim in degrees and its maximum, from X-Plane's trim ratio and the .acf's limits (trim as a
+/// ratio of rudder travel, travel in degrees).
+fn rudder_trim(core: &Core) -> Option<(f32, f32)> {
+    let r = sim(core, XP_RUD_TRIM)?;
+    let v: Vec<f64> = XP_RUD.iter().map(|d| sim(core, d)).collect::<Option<_>>()?;
+    let (right, left) = (v[0] * v[1], v[2] * v[3]);
+    let deg = if r >= 0.0 { r * right } else { r * left };
+    Some((deg as f32, right.max(left) as f32))
 }
 
 /// EFIS STD selections (captain, F/O): X-Plane's until FBW's FCU/EFIS panel is ported (overlays/
@@ -95,6 +122,12 @@ pub struct PfdSource {
     /// Captain's and F/O's baro settings (FCU words), ADR 1 baro-corrected altitude 1 and pressure
     /// altitude, ADR 2 baro-corrected altitude 2 and pressure altitude.
     alt: [Option<usize>; 6],
+    /// SFCC 1 slat and flap actual position words, system status word, FLAPS_CONF_INDEX.
+    sfcc: [Option<usize>; 4],
+    /// LGCIU 1 nose, left, right gear downlocked; compressed (on ground).
+    lgciu: [Option<usize>; 6],
+    /// IR 1 ground speed, FBW's gross weight CG.
+    gs_cg: [Option<usize>; 2],
     trend: Trend,
 }
 
@@ -111,8 +144,31 @@ impl PfdSource {
             alt: [ix("A32NX_FCU_LEFT_EIS_BARO_HPA"), ix("A32NX_FCU_RIGHT_EIS_BARO_HPA"),
                   ix("A32NX_ADIRS_ADR_1_BARO_CORRECTED_ALTITUDE_1"), ix("A32NX_ADIRS_ADR_1_ALTITUDE"),
                   ix("A32NX_ADIRS_ADR_2_BARO_CORRECTED_ALTITUDE_2"), ix("A32NX_ADIRS_ADR_2_ALTITUDE")],
+            sfcc: [ix("A32NX_SFCC_1_SLAT_ACTUAL_POSITION_WORD"), ix("A32NX_SFCC_1_FLAP_ACTUAL_POSITION_WORD"),
+                   ix("A32NX_SFCC_1_SLAT_FLAP_SYSTEM_STATUS_WORD"), ix("A32NX_FLAPS_CONF_INDEX")],
+            lgciu: [ix("A32NX_LGCIU_1_NOSE_GEAR_DOWNLOCKED"), ix("A32NX_LGCIU_1_LEFT_GEAR_DOWNLOCKED"),
+                    ix("A32NX_LGCIU_1_RIGHT_GEAR_DOWNLOCKED"), ix("A32NX_LGCIU_1_NOSE_GEAR_COMPRESSED"),
+                    ix("A32NX_LGCIU_1_LEFT_GEAR_COMPRESSED"), ix("A32NX_LGCIU_1_RIGHT_GEAR_COMPRESSED")],
+            gs_cg: [ix("A32NX_ADIRS_IR_1_GROUND_SPEED"), ix("A32NX_AIRFRAME_GW_CG_PERCENT_MAC")],
             trend: Trend::default(),
         }
+    }
+
+    fn slats_flaps(&self, core: &Core) -> Option<SlatsFlaps> {
+        let slat = Arinc429Word::<f64>::from(raw(core, self.sfcc[0])?);
+        let flap = Arinc429Word::<f64>::from(raw(core, self.sfcc[1])?);
+        let status = Arinc429Word::<u32>::from(raw(core, self.sfcc[2])?);
+        if !(slat.is_normal_operation() && flap.is_normal_operation() && status.is_normal_operation()) {
+            return None;
+        }
+        // FPPU angles over 340 deg are small negative positions (FBW sfcc mod.rs: retracted is -16 to 10).
+        let fppu = |a: f64| if a > 345.0 { 0.0 } else { a.max(0.0) as f32 };
+        Some(SlatsFlaps {
+            slat_deg: fppu(slat.value()),
+            flap_deg: fppu(flap.value()),
+            conf: raw(core, self.sfcc[3])?.round().clamp(0.0, 6.0) as u8,
+            alpha_lock: status.get_bit(24),
+        })
     }
 
     /// `time` is the display clock (flags); the trend follows the systems' own sim time.
@@ -137,6 +193,17 @@ impl PfdSource {
             ra_failed: self.ra.iter().all(|&i| adr(core, i) == Adr::Fail),
             minimum_ft: None,
             transition_alt_ft: None,
+            slats_flaps: self.slats_flaps(core),
+            gear_downlocked: self.lgciu[..3].iter().all(|&i| raw(core, i).is_some_and(|v| v > 0.5)),
+            on_ground: self.lgciu[3..].iter().any(|&i| raw(core, i).is_some_and(|v| v > 0.5)),
+            ground_speed_kt: arinc(core, self.gs_cg[0]),
+            speedbrake: sim(core, XP_SPEEDBRAKE).map(|r| Speedbrake { commanded: r.max(0.0) as f32, armed: r < -0.25 }),
+            rudder_trim_deg: rudder_trim(core).map(|(d, _)| d),
+            rudder_trim_max_deg: rudder_trim(core).map(|(_, m)| m),
+            pitch_trim_deg: sim(core, XP_ELEV_TRIM).map(|r| (if r >= 0.0 { r * 10.0 } else { r * 2.0 }) as f32),
+            gw_cg: raw(core, self.gs_cg[1]).map(|v| v as f32).filter(|&v| v > 0.0),
+            memo: vec![],
+            limitations: vec![],
             altitude: if baro == Some(Baro::Std) { adr(core, self.alt[3]) } else { adr(core, self.alt[2]) },
             baro,
             other_altitude: (baro.is_some() && baro == other_baro).then(|| {

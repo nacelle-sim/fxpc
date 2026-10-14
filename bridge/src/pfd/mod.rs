@@ -58,6 +58,7 @@ const REF_Y: f32 = CY;
 mod altitude;
 mod attitude;
 mod heading;
+mod lower;
 mod radio;
 mod speed;
 mod vs;
@@ -95,12 +96,53 @@ pub struct PfdInput {
     /// altitude, in ft.
     pub minimum_ft: Option<f32>,
     pub transition_alt_ft: Option<f32>,
+    // Lower area.
+    /// FBW's SFCC 1: slat and flap FPPU angles (deg), selected configuration, alpha/speed lock; None
+    /// when its words are not valid.
+    pub slats_flaps: Option<SlatsFlaps>,
+    /// All landing gear downlocked (LGCIU 1).
+    pub gear_downlocked: bool,
+    pub on_ground: bool,
+    pub ground_speed_kt: Option<f32>,
+    pub speedbrake: Option<Speedbrake>,
+    /// Rudder trim (deg, right +) and the aircraft's maximum rudder trim (deg).
+    pub rudder_trim_deg: Option<f32>,
+    pub rudder_trim_max_deg: Option<f32>,
+    /// Pitch trim (THS, deg, nose up +) and the gross weight CG (% MAC).
+    pub pitch_trim_deg: Option<f32>,
+    pub gw_cg: Option<f32>,
+    /// MEMO and limitation lines from the FWS (not ported: bench inputs until then).
+    pub memo: Vec<Line>,
+    pub limitations: Vec<Line>,
     /// Altitude in ft with the selected reference (baro-corrected for QNH, pressure altitude for STD)
     /// from this side's ADR, the reference, and the other PFD's altitude when both use the same
     /// reference (CHECK ALT).
     pub altitude: Adr,
     pub baro: Option<Baro>,
     pub other_altitude: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SlatsFlaps {
+    pub slat_deg: f32,
+    pub flap_deg: f32,
+    /// FBW's FLAPS_CONF_INDEX: 0, 1, 1+F, 2, 2S, 3, FULL.
+    pub conf: u8,
+    pub alpha_lock: bool,
+}
+
+/// The speedbrakes' commanded position (0-1, half extension at 0.5) and the ground spoilers' arming.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Speedbrake {
+    pub commanded: f32,
+    pub armed: bool,
+}
+
+/// A text line in its colour (MEMO, limitations).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub text: String,
+    pub colour: Rgba,
 }
 
 /// The barometric reference selected on this side's EFIS control panel.
@@ -184,6 +226,11 @@ pub struct Pfd {
     check_alt: Flag,
     ra_flag: Flag,
     dh_flag: Flag,
+    /// Rudder trim indication: last value and how long it stays up.
+    rud_last: Option<f32>,
+    rud_until: f64,
+    /// Airborne since the start (the pitch trim display then waits for a landing below 30 kt).
+    flown: bool,
 }
 
 impl Pfd {
@@ -194,5 +241,6 @@ impl Pfd {
         self.vertical_speed(cv, inp);
         self.altitude(cv, inp);
         self.radio_altitude(cv, inp);
+        self.lower_area(cv, inp);
     }
 }

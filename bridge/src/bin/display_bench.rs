@@ -24,9 +24,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
 use fxpc_systems::displays::PfdSource;
-use fxpc_systems::draw::{Canvas, Null, Svg};
+use fxpc_systems::draw::{Canvas, Null, Rgba, Svg};
 use fxpc_systems::json::{json_num, json_str};
-use fxpc_systems::pfd::{Adr, Baro, Pfd, PfdInput, VsSource, H as PFD_H, W as PFD_W};
+use fxpc_systems::pfd::{Adr, Baro, Line, Pfd, PfdInput, SlatsFlaps, Speedbrake, VsSource, CYAN, GREEN, H as PFD_H,
+                        W as PFD_W};
 use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use systems::simulation::StartState;
@@ -190,12 +191,33 @@ const PFD_CONTROLS: &[Control] = &[
     Control { default: 1500.0, ..slider("ra", "Radio altitude (ft)", "Radio altitude", -10.0, 3000.0, 1.0, 40.0) },
     toggle("min_set", "Minimum entered (FMS)", "Radio altitude", false),
     Control { default: 200.0, ..slider("minimum", "Minimum DH/MDH (ft)", "Radio altitude", 0.0, 1000.0, 1.0, 0.0) },
+    toggle("sf_ok", "SFCC valid", "Slats/flaps, gear, speedbrakes", true),
+    Control { default: 5.0, ..slider("conf", "Selected configuration (0, 1, 1+F, 2, 2S, 3, FULL)", "Slats/flaps, gear, speedbrakes",
+                                     0.0, 6.0, 1.0, 0.0) },
+    Control { default: 327.39, ..slider("slat", "Slat FPPU angle (deg; 286.48 / 327.39)", "Slats/flaps, gear, speedbrakes",
+                                        0.0, 330.0, 0.1, 0.0) },
+    Control { default: 297.59, ..slider("flap", "Flap FPPU angle (deg; 215.68 / 259.28 / 297.59 / 338.99)",
+                                        "Slats/flaps, gear, speedbrakes", 0.0, 340.0, 0.1, 0.0) },
+    toggle("alock", "Alpha/speed lock", "Slats/flaps, gear, speedbrakes", false),
+    toggle("gear", "All gear downlocked", "Slats/flaps, gear, speedbrakes", true),
+    slider("sb", "Speedbrake command (0-1)", "Slats/flaps, gear, speedbrakes", 0.0, 1.0, 0.01, 0.5),
+    toggle("sb_armed", "Ground spoilers armed", "Slats/flaps, gear, speedbrakes", false),
+    toggle("ground", "On ground", "Ground, trims, MEMO", true),
+    slider("gs", "Ground speed (kt)", "Ground, trims, MEMO", 0.0, 200.0, 1.0, 0.0),
+    slider("rud", "Rudder trim (deg, right +)", "Ground, trims, MEMO", -20.0, 20.0, 0.1, 5.0),
+    Control { default: 3.6, ..slider("trim", "Pitch trim (deg, nose up +)", "Ground, trims, MEMO", -2.0, 10.0, 0.1, 2.0) },
+    Control { default: 36.5, ..slider("gwcg", "Gross weight CG (% MAC)", "Ground, trims, MEMO", 25.0, 45.0, 0.1, 0.0) },
+    toggle("memo", "Sample MEMO / limitation lines", "Ground, trims, MEMO", false),
     toggle("alt_ok", "ADR 1 altitude valid", "Altitude (ADR 1)", true),
     Control { default: 1320.0, ..slider("alt", "Altitude (ft)", "Altitude (ADR 1)", -1000.0, 45000.0, 1.0, 300.0) },
     toggle("std", "STD (else QNH)", "Altitude (ADR 1)", false),
     Control { default: 1013.0, ..slider("qnh", "QNH (hPa)", "Altitude (ADR 1)", 940.0, 1060.0, 1.0, 0.0) },
     slider("other_dalt", "Other PFD altitude minus this one (ft)", "Altitude (ADR 1)", -1000.0, 1000.0, 1.0, 0.0),
 ];
+
+fn sample_lines(lines: &[(&str, Rgba)]) -> Vec<Line> {
+    lines.iter().map(|&(t, c)| Line { text: t.to_owned(), colour: c }).collect()
+}
 
 /// As FBW's ADR sends it: failure warning when off, no computed data under its minimum (adirs.rs).
 fn adr_word(valid: bool, v: f32, min: f32) -> Adr {
@@ -251,6 +273,22 @@ impl Screen for PfdScreen {
             altitude: if v.on("alt_ok") { Adr::Normal(v.get("alt")) } else { Adr::Fail },
             baro: Some(if v.on("std") { Baro::Std } else { Baro::Qnh(v.get("qnh")) }),
             other_altitude: Some(v.get("alt") + v.get("other_dalt")),
+            slats_flaps: v.on("sf_ok").then_some(SlatsFlaps {
+                slat_deg: v.get("slat"),
+                flap_deg: v.get("flap"),
+                conf: v.get("conf").round() as u8,
+                alpha_lock: v.on("alock"),
+            }),
+            gear_downlocked: v.on("gear"),
+            on_ground: v.on("ground"),
+            ground_speed_kt: Some(v.get("gs")),
+            speedbrake: Some(Speedbrake { commanded: v.get("sb"), armed: v.on("sb_armed") }),
+            rudder_trim_deg: Some(v.get("rud")),
+            rudder_trim_max_deg: Some(20.0),
+            pitch_trim_deg: Some(v.get("trim")),
+            gw_cg: Some(v.get("gwcg")),
+            memo: if v.on("memo") { sample_lines(&[("ENG A-ICE", GREEN), ("SEAT BELTS", GREEN)]) } else { vec![] },
+            limitations: if v.on("memo") { sample_lines(&[("MAX SPEED : 200 KT", CYAN)]) } else { vec![] },
         };
         self.manual.draw(cv, &inp);
     }
