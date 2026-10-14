@@ -2,10 +2,16 @@
 //! No FlyByWire display code is used: FBW's PFD is built on msfs-sdk (docs/10 row 13, REIMPLEMENT).
 //! Its data comes from FBW's Rust systems (PORTABLE), e.g. the IR's ARINC 429 attitude words.
 //!
-//! Done so far: the attitude section, FCOM DSC-31-20-20-30 (PDF pages 2287-2290). Not drawn yet, for
-//! want of data: bank and pitch protection marks and the laws they show (FCDC: FBW's flight controls,
-//! M6), tail strike pitch limit and beta target (PRIMs), sideslip in flight (IR lateral acceleration is
-//! used throughout), ATT HDG source switching (IR 3).
+//! Done so far:
+//! - attitude, FCOM DSC-31-20-20-30 (PDF pages 2287-2290). Not drawn yet, for want of data: bank and
+//!   pitch protection marks and the laws they show (FCDC: FBW's flight controls, M6), tail strike pitch
+//!   limit and beta target (PRIMs), sideslip in flight (IR lateral acceleration is used throughout),
+//!   ATT HDG source switching (IR 3);
+//! - airspeed, DSC-31-20-20-40 general indications (p2291-2294): scale, speed reference line, speed
+//!   trend arrow, Mach number, SPD and MACH flags. Not drawn yet, for want of data: speed targets (PRIM,
+//!   FCU backup, FMS), takeoff and characteristic speeds, speed protections and VMAX (PRIM), and the
+//!   SPD LIM flag. The trend comes from the PRIMs on the aircraft; here `displays.rs` derives it from
+//!   the ADR's airspeed [inferred stand-in].
 //! Geometry and colours are measured from the FCOM's PFD overview figure (DSC-31-20-20-10, p2281,
 //! rendered at 400 dpi: screen 1205 x 1567 px, sphere and tick positions as fractions of it) and its
 //! attitude figures (p2287-2289). Behaviour follows the FCOM text; anything the FCOM does not state is
@@ -24,6 +30,8 @@ pub const AMBER: Rgba = [229.0 / 255.0, 152.0 / 255.0, 27.0 / 255.0, 1.0];
 pub const GREEN: Rgba = [26.0 / 255.0, 236.0 / 255.0, 26.0 / 255.0, 1.0];
 pub const RED: Rgba = [249.0 / 255.0, 0.0, 6.0 / 255.0, 1.0];
 pub const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
+/// Airspeed scale background [measured: p2281, uniform 64/64/64].
+pub const TAPE: Rgba = [64.0 / 255.0, 64.0 / 255.0, 64.0 / 255.0, 1.0];
 
 // Attitude geometry on the 768 x 1024 device [measured on p2281 unless noted].
 /// Aircraft symbol centre (screen fractions 0.441, 0.361 from the top).
@@ -46,6 +54,30 @@ const ROLL_R: f32 = 212.0;
 /// 768 px (FBW's screen quad, docs/60 §4) -> 48.3 px per cm.
 const PX_PER_CM: f32 = 768.0 / 15.9;
 
+// Airspeed scale on the 768 x 1024 device, Y up [measured on p2281 at 400 dpi unless noted].
+/// Speed reference line (yellow); 1.5 px above the aircraft symbol centre on the figure.
+const SPD_REF_Y: f32 = 656.0;
+/// Grey scale between x 28 and 108, 201 px above and below the reference line (white lines close it).
+const SPD_X0: f32 = 28.0;
+const SPD_X1: f32 = 108.0;
+const SPD_HALF: f32 = 201.0;
+/// 10 kt marks 47.4 px apart (mean of 7 intervals between 200 and 120 kt).
+pub const SPD_PX_PER_KT: f32 = 4.74;
+/// Marks from x 94 to the scale's right edge (109); the closing lines reach x 133.
+const SPD_TICK_X0: f32 = 94.0;
+const SPD_TICK_X1: f32 = 109.0;
+const SPD_LINE_X1: f32 = 133.0;
+/// Labels every 20 kt, right edge at x 80, digits 19.6 px tall: B612 Mono 24 (digit height 0.77 em).
+const SPD_LABEL_X: f32 = 80.0;
+const SPD_LABEL_SIZE: f32 = 24.0;
+/// "The airspeed scale ... starts at 30 kt" (FCOM p2292); FBW's ADR sends no computed data below
+/// 30 kt (adirs.rs MINIMUM_CAS), so the scale then holds at 30 kt [inferred].
+const SPD_MIN: f32 = 30.0;
+/// Mach: B612 Mono 30, centred under the scale, baseline 68 px below its bottom line [measured roughly:
+/// p2292's figure scaled to p2281 by its 10 kt spacing].
+const MACH_X: f32 = 72.0;
+const MACH_Y: f32 = SPD_REF_Y - SPD_HALF - 68.0;
+
 /// What the PFD needs, already decoded from the systems.
 #[derive(Clone, Debug, Default)]
 pub struct PfdInput {
@@ -58,6 +90,31 @@ pub struct PfdInput {
     pub other_attitude: Option<(f32, f32)>,
     /// Body lateral acceleration in g (sideslip index on ground; in flight until sideslip is available).
     pub lat_acc_g: Option<f32>,
+    /// Computed airspeed (kt) and Mach from this side's ADR.
+    pub cas: Adr,
+    pub mach: Adr,
+    /// Speed change over the next 10 s at the current acceleration, kt (the PRIMs' speed trend).
+    pub speed_trend_kt: Option<f32>,
+}
+
+/// An ADR output as its ARINC 429 sign status gives it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Adr {
+    Normal(f32),
+    /// No computed data: FBW's ADR sends CAS below 30 kt and Mach below 0.1 this way (adirs.rs).
+    NoData,
+    /// Failure warning: the ADR is off, initialising or failed.
+    #[default]
+    Fail,
+}
+
+impl Adr {
+    pub fn normal(self) -> Option<f32> {
+        match self {
+            Adr::Normal(v) => Some(v),
+            _ => None,
+        }
+    }
 }
 
 /// A flag that "flashes for 9 s, then remains steady" (FCOM, every PFD flag).
@@ -77,6 +134,16 @@ impl Flag {
         let age = t - t0;
         age >= 9.0 || age.fract() < 0.5
     }
+
+    /// For flags that flash for 9 s, "then no longer appear" (MACH).
+    fn flashes(&mut self, on: bool, t: f64) -> bool {
+        if !on {
+            self.since = None;
+            return false;
+        }
+        let age = t - *self.since.get_or_insert(t);
+        age < 9.0 && age.fract() < 0.5
+    }
 }
 
 #[derive(Default)]
@@ -84,6 +151,10 @@ pub struct Pfd {
     att_flag: Flag,
     check_att: Flag,
     chevrons: bool,
+    spd_flag: Flag,
+    mach_flag: Flag,
+    trend_on: bool,
+    mach_on: bool,
 }
 
 fn polar(r: f32, deg_from_up: f32) -> Pt {
@@ -112,6 +183,84 @@ fn sphere_outline() -> Vec<Pt> {
 impl Pfd {
     pub fn draw(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
         self.attitude(cv, inp);
+        self.airspeed(cv, inp);
+    }
+
+    /// FCOM DSC-31-20-20-40, general airspeed indications (p2291-2294).
+    fn airspeed(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
+        let t = inp.time;
+        let xc = (SPD_X0 + SPD_X1) / 2.0;
+        // SPD "appears, instead of the airspeed scale, when no speed information is available".
+        let speed = match inp.cas {
+            Adr::Normal(v) => Some(v.max(SPD_MIN)),
+            Adr::NoData => Some(SPD_MIN),
+            Adr::Fail => None,
+        };
+        if self.spd_flag.visible(speed.is_none(), t) {
+            cv.text(RED, 30.0, xc, SPD_REF_Y - 11.5, "SPD", Just::Center); // red as on p2292; size [inferred]
+        }
+        // Mach "appears ... if the aircraft speed is more than M 0.5. No longer appears, if the aircraft
+        // speed is less than M 0.45"; the MACH flag "flashes for 9 s, then no longer appears".
+        self.mach_on = match inp.mach.normal() {
+            Some(m) => if self.mach_on { m >= 0.45 } else { m > 0.5 },
+            None => false,
+        };
+        if self.mach_flag.flashes(inp.mach == Adr::Fail, t) {
+            cv.text(RED, 30.0, MACH_X, MACH_Y, "MACH", Just::Center); // red as on p2294; place [inferred]
+        }
+        if let (true, Some(m)) = (self.mach_on, inp.mach.normal()) {
+            let thousandths = (m * 1000.0).round().clamp(0.0, 999.0) as i32;
+            cv.text(GREEN, 30.0, MACH_X, MACH_Y, &format!(".{thousandths:03}"), Just::Center); // ".626" (p2292)
+        }
+        let Some(v) = speed else {
+            self.trend_on = false;
+            return;
+        };
+
+        let (top, bot) = (SPD_REF_Y + SPD_HALF, SPD_REF_Y - SPD_HALF);
+        cv.rect(TAPE, SPD_X0, bot, SPD_X1, top);
+        // Marks and labels scroll under the scale's ends: clip them to it.
+        cv.mask_begin();
+        cv.rect(WHITE, SPD_X0, bot, SPD_X1 + 1.0, top);
+        cv.mask_end();
+        cv.mask_use(true);
+        let span = SPD_HALF / SPD_PX_PER_KT + 5.0;
+        let first = (((v - span).max(SPD_MIN) / 10.0).ceil() * 10.0) as i32;
+        let mut marks = vec![];
+        let mut kt = first;
+        while (kt as f32) <= v + span {
+            let y = SPD_REF_Y + (kt as f32 - v) * SPD_PX_PER_KT;
+            marks.extend([(SPD_TICK_X0, y), (SPD_TICK_X1, y)]);
+            if kt % 20 == 0 {
+                cv.text(WHITE, SPD_LABEL_SIZE, SPD_LABEL_X, y - SPD_LABEL_SIZE * 0.385, &kt.to_string(), Just::Right);
+            }
+            kt += 10;
+        }
+        cv.lines(WHITE, 2.5, &marks);
+        cv.mask_use(false);
+        cv.lines(WHITE, 2.5, &[(SPD_X0, top), (SPD_LINE_X1, top), (SPD_X0, bot), (SPD_LINE_X1, bot)]);
+
+        // Speed trend: "the airspeed that the aircraft will reach in 10 s ... Appears, when the speed trend
+        // is more than 2 kt. No longer appears, when the speed trend is less than 1 kt." A yellow line from
+        // the reference line with an open arrowhead (p2281, p2292) [measured: x 93.5, head 13 x 13 px].
+        let trend = if matches!(inp.cas, Adr::Normal(_)) { inp.speed_trend_kt } else { None };
+        self.trend_on = match trend {
+            Some(d) => if self.trend_on { d.abs() >= 1.0 } else { d.abs() > 2.0 },
+            None => false,
+        };
+        if let (true, Some(d)) = (self.trend_on, trend) {
+            let x = 93.5;
+            let tip = SPD_REF_Y + (d * SPD_PX_PER_KT).clamp(-SPD_HALF, SPD_HALF);
+            let back = -13.0 * d.signum();
+            cv.lines(YELLOW, 2.5, &[(x, SPD_REF_Y), (x, tip)]);
+            cv.strip(YELLOW, 2.5, &[(x - 6.5, tip + back), (x, tip), (x + 6.5, tip + back)]);
+        }
+
+        // Speed reference line (p2293): a yellow line across the marks ending in a triangle pointing at
+        // the scale, and a yellow dash at the scale's left edge [measured: line x 92-123, triangle to x 132,
+        // 11.6 px high; dash x 22-35].
+        cv.lines(YELLOW, 2.6, &[(92.0, SPD_REF_Y), (123.0, SPD_REF_Y), (21.7, SPD_REF_Y), (35.1, SPD_REF_Y)]);
+        cv.polygon(YELLOW, &[(122.5, SPD_REF_Y), (132.5, SPD_REF_Y + 5.8), (132.5, SPD_REF_Y - 5.8)]);
     }
 
     /// FCOM DSC-31-20-20-30 (p2287-2290).

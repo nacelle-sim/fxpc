@@ -19,6 +19,7 @@ arinc = [
     "A32NX_ADIRS_IR_1_BODY_LATERAL_ACC",
     "A32NX_ADIRS_IR_1_HEADING",
     "A32NX_ADIRS_ADR_1_COMPUTED_AIRSPEED",
+    "A32NX_ADIRS_ADR_1_MACH",
     "A32NX_ADIRS_ADR_1_BARO_CORRECTED_ALTITUDE_1",
     "A32NX_ADIRS_ADR_1_BAROMETRIC_VERTICAL_SPEED",
     "A32NX_ADIRS_IR_2_PITCH",
@@ -53,6 +54,13 @@ refs = ["sim/flightmodel/position/indicated_airspeed"]
 min = 0.0
 max = 400.0
 step = 0.5
+
+[[sim]]
+label = "Mach"
+refs = ["sim/flightmodel/misc/machno"]
+min = 0.0
+max = 1.0
+step = 0.001
 
 [[sim]]
 label = "Altitude (ft)"

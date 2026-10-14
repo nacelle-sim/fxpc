@@ -26,7 +26,7 @@ use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
 use fxpc_systems::displays::PfdSource;
 use fxpc_systems::draw::{Canvas, Null, Svg};
 use fxpc_systems::json::{json_num, json_str};
-use fxpc_systems::pfd::{Pfd, PfdInput, H as PFD_H, W as PFD_W};
+use fxpc_systems::pfd::{Adr, Pfd, PfdInput, H as PFD_H, W as PFD_W};
 use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use systems::simulation::StartState;
@@ -157,7 +157,22 @@ const PFD_CONTROLS: &[Control] = &[
     toggle("other", "IR 2 attitude valid", "Other side (CHECK ATT)", true),
     slider("other_dpitch", "IR 2 pitch minus IR 1 (deg)", "Other side (CHECK ATT)", -10.0, 10.0, 0.1, 0.0),
     slider("other_droll", "IR 2 roll minus IR 1 (deg)", "Other side (CHECK ATT)", -10.0, 10.0, 0.1, 0.0),
+    toggle("adr", "ADR 1 valid (off: failure warning)", "Airspeed (ADR 1)", true),
+    Control { default: 160.0, ..slider("cas", "Computed airspeed (kt; under 30: no computed data)", "Airspeed (ADR 1)",
+                                       0.0, 400.0, 0.1, 20.0) },
+    slider("trend", "Speed trend (kt in 10 s)", "Airspeed (ADR 1)", -40.0, 40.0, 0.1, 10.0),
+    Control { default: 0.24, ..slider("mach", "Mach (under 0.1: no computed data)", "Airspeed (ADR 1)", 0.0, 1.0, 0.001,
+                                      0.1) },
 ];
+
+/// As FBW's ADR sends it: failure warning when off, no computed data under its minimum (adirs.rs).
+fn adr_word(valid: bool, v: f32, min: f32) -> Adr {
+    match (valid, v >= min) {
+        (false, _) => Adr::Fail,
+        (true, true) => Adr::Normal(v),
+        (true, false) => Adr::NoData,
+    }
+}
 
 #[derive(Default)]
 struct PfdScreen {
@@ -186,6 +201,9 @@ impl Screen for PfdScreen {
             attitude: v.on("att").then_some((p, r)),
             other_attitude: v.on("other").then_some((p + v.get("other_dpitch"), r + v.get("other_droll"))),
             lat_acc_g: v.on("lat").then_some(v.get("lat_g")),
+            cas: adr_word(v.on("adr"), v.get("cas"), 30.0),
+            mach: adr_word(v.on("adr"), v.get("mach"), 0.1),
+            speed_trend_kt: (v.on("adr") && v.get("cas") >= 30.0).then_some(v.get("trend")),
         };
         self.manual.draw(cv, &inp);
     }
