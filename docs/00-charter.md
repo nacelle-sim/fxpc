@@ -79,3 +79,8 @@ Plus: every brief behind these docs is accepted in `orchestration/LEDGER.md`.
 | 2026-10-08 | Sim testing starts when the static readiness gate passes (`docs/60` §10) | `docs/60` |
 | 2026-10-08 | Files no `docs/10` row covers stay UNCLASSIFIED (never converted) | `docs/10` §6 Q8 |
 | 2026-10-08 | Factory starts on route A (Python writes OBJ8 directly); Blender stays an option if the in-sim checks fail | `docs/60` §4 |
+| 2026-10-13 | Displays are tested by Claude and agy on the display bench only (`./fxpc bench`); nacelle-sim does all in-game display testing | `CLAUDE.md`, `docs/60` §4d |
+| 2026-10-13 | PFD altitude: FBW's ADR takes its baro setting from X-Plane's pilot-side setting until the FCU/EFIS panel is ported | `docs/60` §4d |
+| 2026-10-13 | Display elements with no ported data source yet (targets, FMA, V speeds, protections) are drawn now, driven by bench inputs, and hidden in the sim until their data exists | `docs/60` §4d |
+| 2026-10-13 | PFD speed trend: keep the stand-in derived from the ADR airspeed until PRIM data exists | `docs/60` §4d |
+| 2026-10-13 | Finish the captain PFD (then the F/O copy) before starting another display | `docs/60` §4d |
