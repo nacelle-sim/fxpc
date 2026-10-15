@@ -183,12 +183,21 @@ y = -678.6
 sx = 1.78107
 sy = 1.78107
 
-# On ground indications (DSC-31-20-20-20, p2284; this render is 283 dpi): aircraft symbol centre at
+# On ground indications (DSC-31-20-20-20, p2284 at 400 dpi; the page is A5): aircraft symbol centre at
 # (1068, 1456) figure px on the device's (336, 375.7); 0.612 device px per figure px from the sphere's
 # sides and the wings (bridge/src/pfd/ground.rs). Its pitch scale is 11 % larger than p2281's.
 [[reference]]
 file = "p2284hi-2284.png"
 x = -317.6
 y = -515.4
+sx = 0.612
+sy = 0.612
+
+# ILS approach (DSC-31-20-20-110, p2334 at 400 dpi): aircraft symbol centre at (1046.5, 945.5) figure px,
+# 0.612 as p2284 (bridge/src/pfd/approach.rs). Below the sphere the figure runs about 5 px low.
+[[reference]]
+file = "p2334hi-2334.png"
+x = -304.5
+y = -202.9
 sx = 0.612
 sy = 0.612

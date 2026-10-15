@@ -26,7 +26,7 @@ use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
 use fxpc_systems::displays::PfdSource;
 use fxpc_systems::draw::{Canvas, Null, Rgba, Svg};
 use fxpc_systems::json::{json_num, json_str};
-use fxpc_systems::pfd::{Adr, Baro, FdOrders, FmaBox, FmaCell, Line, Pfd, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, Target,
+use fxpc_systems::pfd::{Adr, Approach, Baro, FdOrders, FmaBox, FmaCell, Line, LsKind, Marker, Pfd, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, Target,
                         VsSource, AMBER, CYAN, GREEN, H as PFD_H, MAGENTA, W as PFD_W, WHITE};
 use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
@@ -227,6 +227,22 @@ const PFD_CONTROLS: &[Control] = &[
     toggle("alt_t", "Altitude target", "Targets", false),
     Control { default: 3000.0, ..slider("alt_tv", "Altitude target (ft)", "Targets", 0.0, 40000.0, 100.0, 0.0) },
     toggle("alt_m", "Altitude constraint (magenta)", "Targets", false),
+    toggle("ls_pb", "LS pb pressed", "Approach (LS)", false),
+    slider("ls_kind", "Approach (0 ILS, 1 FLS, 2 LOC + F-G/S, 3 LOC B/C + F-G/S)", "Approach (LS)", 0.0, 3.0, 1.0, 0.0),
+    toggle("ls_lat", "Lateral signal valid", "Approach (LS)", true),
+    Control { default: 0.4, ..slider("ls_latv", "Lateral: beam right of the aircraft (dots)", "Approach (LS)", -3.0, 3.0, 0.01, 2.5) },
+    toggle("ls_vert", "Vertical signal valid", "Approach (LS)", true),
+    Control { default: -0.6, ..slider("ls_vertv", "Vertical: beam above the aircraft (dots)", "Approach (LS)", -3.0, 3.0, 0.01, 2.5) },
+    toggle("ls_latf", "Lateral receiver failed", "Approach (LS)", false),
+    toggle("ls_vertf", "Vertical receiver failed", "Approach (LS)", false),
+    toggle("ls_info", "Ident and frequency / beam slope", "Approach (LS)", true),
+    Control { default: 8.0, ..slider("ls_dist", "Distance (nm; 0: not available)", "Approach (LS)", 0.0, 30.0, 0.1, 0.0) },
+    toggle("ls_dme", "The ILS has a DME", "Approach (LS)", true),
+    Control { default: 92.0, ..slider("ls_crs", "LS course (deg)", "Approach (LS)", 0.0, 360.0, 1.0, 30.0) },
+    toggle("ls_prec", "Precision approach (course pointer)", "Approach (LS)", true),
+    slider("ls_marker", "Marker (0 none, 1 OM, 2 MM, 3 IM)", "Approach (LS)", 0.0, 3.0, 1.0, 0.0),
+    toggle("ls_armed", "Approach mode armed", "Approach (LS)", false),
+    toggle("ls_bad", "MMR inconsistent (LS flag)", "Approach (LS)", false),
     toggle("ap", "AP engaged (no altitude alert)", "Targets", false),
     toggle("gs_cap", "Glideslope captured (no altitude alert)", "Targets", false),
     slider("bugs", "Speed scale scene (0 none, 1 takeoff, 2 climb CONF 2, 3 clean, 4 descent, 5 approach, 6 alt law)",
@@ -385,6 +401,34 @@ impl Screen for PfdScreen {
             engine_running: v.on("eng"),
             sidestick: Some((v.get("ss_pitch"), v.get("ss_roll"))),
             rwy_ahead: v.on("rwy_ahead"),
+            approach: {
+                let kind = [LsKind::Ils, LsKind::Fls, LsKind::LocFls, LsKind::LocBc][(v.get("ls_kind").round() as usize).min(3)];
+                let info = v.on("ls_info");
+                Approach {
+                    ls_pb: v.on("ls_pb"),
+                    kind,
+                    lateral: v.on("ls_lat").then_some(v.get("ls_latv")),
+                    vertical: v.on("ls_vert").then_some(v.get("ls_vertv")),
+                    lateral_failed: v.on("ls_latf"),
+                    vertical_failed: v.on("ls_vertf"),
+                    // The FCOM figures' examples (p2336, p2340).
+                    ident: info.then(|| if kind == LsKind::Fls { "RWY33L" } else { "TOUL" }.to_owned()),
+                    freq_mhz: info.then_some(108.70),
+                    slope_deg: info.then_some(3.1),
+                    dist_nm: (v.get("ls_dist") > 0.0).then_some(v.get("ls_dist")),
+                    has_dme: v.on("ls_dme"),
+                    course: Some(v.get("ls_crs")),
+                    precision: v.on("ls_prec"),
+                    marker: match v.get("ls_marker").round() as u8 {
+                        1 => Some(Marker::Outer),
+                        2 => Some(Marker::Middle),
+                        3 => Some(Marker::Inner),
+                        _ => None,
+                    },
+                    armed: v.on("ls_armed"),
+                    inconsistent: v.on("ls_bad"),
+                }
+            },
             speeds: speed_scene(v.get("bugs").round() as u8, v.get("cas")),
         };
         self.manual.draw(cv, &inp);

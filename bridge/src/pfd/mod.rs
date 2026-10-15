@@ -14,7 +14,9 @@
 //! - -70 radio altitude (radio.rs), -80 vertical speed (vs.rs), -90 heading/track with the selected
 //!   heading (heading.rs), -100 FD bars and FPV (guidance.rs), -120 FMA (fma.rs), -140 to -160 the
 //!   lower area (lower.rs).
-//! Not drawn yet: -110 approach guidance (LS scales, deviations, markers, V/DEV), -130 backup scales;
+//! - -110 approach guidance (approach.rs): LOC/G/S and FLS scales, flags, LS information, markers, LS
+//!   reminders; the LS course pointer with the heading scale.
+//! Not drawn yet: -130 backup scales, V/DEV, the NPA-without-FLS VOR information;
 //! within the others, for want of data: bank and pitch protection marks (FCDC), tail strike limit and
 //! beta target (PRIMs), TCAS (DSC-34), the TRUE reference, MDA, landing elevation, metric altitude,
 //! GPS backup altitude, the baro reference's transition flashing.
@@ -56,6 +58,7 @@ pub const CY: f32 = 648.3;
 const REF_Y: f32 = CY;
 
 mod altitude;
+mod approach;
 mod attitude;
 mod fma;
 mod ground;
@@ -66,6 +69,7 @@ mod radio;
 mod speed;
 mod vs;
 
+pub use approach::{Approach, LsKind, Marker};
 pub use fma::{FmaBox, FmaCell};
 pub use vs::vs_px;
 
@@ -147,6 +151,9 @@ pub struct PfdInput {
     pub sidestick: Option<(f32, f32)>,
     /// OANS runway advisory, "RWY AHEAD" (not ported: bench input).
     pub rwy_ahead: bool,
+    /// Approach guidance: LS scales, LS information, markers, LS course (MMR, DME, FMS, EFIS CP; not
+    /// ported: bench inputs).
+    pub approach: Approach,
     /// Altitude in ft with the selected reference (baro-corrected for QNH, pressure altitude for STD)
     /// from this side's ADR, the reference, and the other PFD's altitude when both use the same
     /// reference (CHECK ALT).
@@ -322,6 +329,12 @@ pub struct Pfd {
     fd_flag: Flag,
     fpv_flag: Flag,
     alt_alert: altitude::AltAlert,
+    loc_flag: Flag,
+    gs_flag: Flag,
+    dme_flag: Flag,
+    /// The LS reminder or flag shown, and its 9 s flashing.
+    ls_msg: Flag,
+    ls_msg_text: Option<&'static str>,
 }
 
 impl Pfd {
@@ -333,6 +346,7 @@ impl Pfd {
         self.vertical_speed(cv, inp);
         self.altitude(cv, inp);
         self.radio_altitude(cv, inp);
+        self.approach(cv, inp);
         self.lower_area(cv, inp);
         self.fma(cv, inp);
     }

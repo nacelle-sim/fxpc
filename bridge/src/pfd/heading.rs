@@ -59,8 +59,35 @@ impl Pfd {
                 cv.outline(GREEN, 2.5, &[(x, y + 10.2), (x + 7.3, y), (x, y - 10.2), (x - 7.3, y)]);
             }
         }
+        // LS course pointer, "when the flight crew selects an approach on the FMS ARRIVAL page" and
+        // "presses the LS pb" (p2325): magenta, from 8.5 px under the top line to 4 px above the bottom
+        // with a cross bar 39 px down; one bar for a precision approach, two for an NPA [measured: p2325 at
+        // 400 dpi, its scale 124 figure px tall for the device's 51.4; p2334 agrees within 3 px].
+        let ls = &inp.approach;
+        let course_off = ls.course.filter(|_| ls.ls_pb).map(|c| ((c - hdg + 540.0).rem_euclid(360.0) - 180.0) * HDG_PX_PER_DEG);
+        if let Some(off) = course_off.filter(|o| o.abs() <= HDG_HALF_W) {
+            let x = HDG_X + off;
+            let (top, bar, bot) = (HDG_TOP - 8.5, HDG_TOP - 39.0, HDG_BOT + 4.0);
+            if ls.precision {
+                cv.lines(MAGENTA, 4.0, &[(x, top), (x, bot)]);
+            } else {
+                cv.lines(MAGENTA, 2.7, &[(x - 2.5, top), (x - 2.5, bot), (x + 2.5, top), (x + 2.5, bot)]);
+            }
+            cv.lines(MAGENTA, 3.0, &[(x - 9.2, bar), (x + 9.2, bar)]);
+        }
         cv.mask_use(false);
         cv.lines(WHITE, 2.5, &[(x0, HDG_TOP), (x1, HDG_TOP), (x0, HDG_TOP), (x0, HDG_BOT), (x1, HDG_TOP), (x1, HDG_BOT)]);
+        // Off the scale: "the numerical value appears instead of the symbol on the right (left) side of the
+        // heading/track scale", magenta in a white-edged box over the scale's end (p2326) [size and height
+        // measured roughly].
+        if let Some(off) = course_off.filter(|o| o.abs() > HDG_HALF_W) {
+            let xe = if off > 0.0 { x1 } else { x0 };
+            let (hw, y0, y1) = (32.0, HDG_BOT + 4.0, HDG_BOT + 40.0);
+            cv.rect(BLACK, xe - hw, y0, xe + hw, y1);
+            cv.outline(WHITE, 2.0, &[(xe - hw, y0), (xe - hw, y1), (xe + hw, y1), (xe + hw, y0)]);
+            let c = ls.course.unwrap_or(0.0).rem_euclid(360.0).round() as i32 % 360;
+            cv.text(MAGENTA, 26.5, xe, (y0 + y1) / 2.0 - 26.5 * 0.38, &format!("{c:03}"), Just::Center);
+        }
         // Selected heading (track): a cyan triangle on the scale; off it, the value at that side (p2324)
         // [triangle 19 x 16.5 px measured roughly on p2323; place of the value inferred].
         if let Some(sel) = inp.hdg_target {
