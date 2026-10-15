@@ -88,7 +88,8 @@ def flt_raw(upstream, overlay):
 
 
 def flt_init(upstream, overlay):
-    """Initial L:var values per start state from FBW's flight files (overlay [flt], [flt_switches])."""
+    """Initial L:var values per start state from FBW's flight files (overlay [flt], [flt_switches]),
+    then [flt_defaults] for what no flight file gives."""
     prefix = overlay["bridge"]["prefix"]
     init = {}
     for state, name in overlay.get("flt", {}).items():
@@ -101,6 +102,8 @@ def flt_init(upstream, overlay):
             sec, k = key.split("/", 1)
             if k in flt.get(sec, {}):
                 values[prefix + var] = flt[sec][k]
+        for var, v in overlay.get("flt_defaults", {}).items():
+            values.setdefault(prefix + var, v)
         init[state] = values
     return init
 

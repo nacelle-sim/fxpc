@@ -232,13 +232,20 @@ Final = "final.FLT"
 
 # MSFS switch states in the same files that FBW's bridge copies into systems variables
 # (lib.rs:579-599: GENERAL ENG MASTER ALTERNATOR:n -> OVHD_ELEC_ENG_GEN_n_PB_IS_ON).
-# Not covered by any flight file: APU GENERATOR SWITCH:1/2 -> OVHD_ELEC_APU_GEN_n_PB_IS_ON, which
-# therefore start OFF (MSFS's default for that switch is not known) [open].
 [flt_switches]
 "Engine Parameters.1.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_1_PB_IS_ON"
 "Engine Parameters.2.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_2_PB_IS_ON"
 "Engine Parameters.3.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_3_PB_IS_ON"
 "Engine Parameters.4.0/GeneratorSwitch" = "OVHD_ELEC_ENG_GEN_4_PB_IS_ON"
+
+# Start values for every state where no flight file gives one. APU GENERATOR SWITCH:1/2 ->
+# OVHD_ELEC_APU_GEN_n_PB_IS_ON is in no FBW flight file (MSFS's default for it is not known), so it
+# started OFF. The A380's APU GEN A(B) pb-sw in its normal (unlit) state: "The APU generator is
+# available to supply the electrical network"; OFF is the crew's selection (FCOM DSC-24-20-10, p1770)
+# [sourced]. So they start ON (nacelle-sim, 2026-10-14).
+[flt_defaults]
+"OVHD_ELEC_APU_GEN_1_PB_IS_ON" = 1
+"OVHD_ELEC_APU_GEN_2_PB_IS_ON" = 1
 
 # What the plugin logs to Log.txt while it runs (lines start "FXPC systems: trace"). Sim run 5: BAT 1,
 # BAT 2, ESS and APU clicked, caps moved, lamps stayed dark; the log could not tell whether FBW's buses

@@ -199,8 +199,11 @@ How it maps [measured unless tagged]:
   with FBW stack frames, and stop the systems without taking X-Plane down. NaN outputs (FBW writes NaN
   TR currents with no voltage) read as 0 through the datarefs.
 
-Open: the APU GEN pushbuttons start OFF (MSFS's default for `APU GENERATOR SWITCH` is not in any FBW
-file); MSFS K: events (generator, battery and gear switches) are not mapped yet; FBW's aspects that push
+The APU GEN pushbuttons start ON in every state (`[flt_defaults]`, 2026-10-14): no FBW file gives MSFS's
+`APU GENERATOR SWITCH`, and the FCOM's unlit pb-sw is "available to supply the electrical network", OFF
+being the crew's selection (DSC-24-20-10, p1770) [sourced].
+
+Open: MSFS K: events (generator, battery and gear switches) are not mapped yet; FBW's aspects that push
 values back into MSFS (gear positions, flight controls, fuel, electrical buses) have no X-Plane side yet
 (M6); the dataref names with `:` (`A32NX_EXT_PWR_AVAIL:1`) are untested in X-Plane.
 
