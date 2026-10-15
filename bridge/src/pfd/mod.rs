@@ -18,7 +18,8 @@
 //!   reminders; the LS course pointer with the heading scale.
 //! - -50 also: V/DEV, MDA, amber digits below the MDA on an NPA, landing elevation, metres (METER pb),
 //!   ALT SEL, the baro reference's transition flashing.
-//! Not drawn yet: -130 backup scales, the NPA-without-FLS VOR information;
+//! - -130 backup scales (backup.rs): BUSS from AoA bands given as inputs, GPS altitude.
+//! Not drawn yet: the NPA-without-FLS VOR information;
 //! within the others, for want of data: bank and pitch protection marks (FCDC), tail strike limit and
 //! beta target (PRIMs), TCAS (DSC-34), the TRUE reference.
 //! One file per FCOM section. Geometry and colours are measured from the FCOM's PFD overview figure (DSC-31-20-20-10, p2281,
@@ -61,6 +62,7 @@ const REF_Y: f32 = CY;
 mod altitude;
 mod approach;
 mod attitude;
+mod backup;
 mod fma;
 mod ground;
 mod guidance;
@@ -71,6 +73,7 @@ mod speed;
 mod vs;
 
 pub use approach::{Approach, LsKind, Marker};
+pub use backup::{Buss, BUSS_PX_PER_DEG};
 pub use fma::{FmaBox, FmaCell};
 pub use vs::vs_px;
 
@@ -169,12 +172,27 @@ pub struct PfdInput {
     /// displayed.
     pub meter: bool,
     pub alt_sel_lost: bool,
+    /// All three ADRs off: in flight the backup scales replace speed and altitude (DSC-31-20-20-130). The
+    /// BUSS's AoA and bands (IRs; bench inputs until a source exists) and the GPS altitude (ft, from the
+    /// IRs; X-Plane's elevation in the sim).
+    pub all_adrs_off: bool,
+    pub buss: Option<Buss>,
+    pub gps_alt_ft: Option<f32>,
     /// Altitude in ft with the selected reference (baro-corrected for QNH, pressure altitude for STD)
     /// from this side's ADR, the reference, and the other PFD's altitude when both use the same
     /// reference (CHECK ALT).
     pub altitude: Adr,
     pub baro: Option<Baro>,
     pub other_altitude: Option<f32>,
+}
+
+impl PfdInput {
+    /// "In flight, when all ADRs are off, the following backup scales appear" (p2347). Their data come
+    /// through the IRs (p3184), so with the IRs' attitude only [inferred]; this also keeps an unpowered
+    /// cockpit (LGCIU without power reads "not on ground") out of it.
+    pub fn backup(&self) -> bool {
+        self.all_adrs_off && !self.on_ground && self.attitude.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

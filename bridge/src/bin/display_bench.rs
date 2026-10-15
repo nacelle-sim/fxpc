@@ -26,7 +26,7 @@ use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
 use fxpc_systems::displays::PfdSource;
 use fxpc_systems::draw::{Canvas, Null, Rgba, Svg};
 use fxpc_systems::json::{json_num, json_str};
-use fxpc_systems::pfd::{Adr, Approach, Baro, FdOrders, FmsPhase, FmaBox, FmaCell, Line, LsKind, Marker, Pfd, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, Target,
+use fxpc_systems::pfd::{Adr, Approach, Baro, Buss, FdOrders, FmsPhase, FmaBox, FmaCell, Line, LsKind, Marker, Pfd, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, Target,
                         VsSource, AMBER, CYAN, GREEN, H as PFD_H, MAGENTA, W as PFD_W, WHITE};
 use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
@@ -266,6 +266,14 @@ const PFD_CONTROLS: &[Control] = &[
     Control { default: 1000.0, ..slider("lelev", "Landing elevation (ft)", "Altitude: FMS, AFS CP", -1000.0, 14000.0, 10.0, 0.0) },
     toggle("meter", "METER pb", "Altitude: FMS, AFS CP", false),
     toggle("alt_sel", "ALT SEL (selected altitude not displayable)", "Altitude: FMS, AFS CP", false),
+    toggle("adrs_off", "All ADRs off (backup scales in flight)", "Backup scales", false),
+    Control { default: 6.0, ..slider("aoa", "AoA (deg)", "Backup scales", -2.0, 16.0, 0.1, 3.0) },
+    Control { default: 6.2, ..slider("aoa_t", "AoA target (deg)", "Backup scales", -2.0, 16.0, 0.1, 0.0) },
+    Control { default: 5.2, ..slider("g_fast", "Green band, fast end (deg)", "Backup scales", -2.0, 16.0, 0.1, 0.0) },
+    Control { default: 7.2, ..slider("g_slow", "Green band, slow end (deg)", "Backup scales", -2.0, 16.0, 0.1, 0.0) },
+    Control { default: 3.8, ..slider("a_fast", "Amber, fast end (deg)", "Backup scales", -2.0, 16.0, 0.1, 0.0) },
+    Control { default: 8.6, ..slider("a_slow", "Amber, slow end (deg)", "Backup scales", -2.0, 16.0, 0.1, 0.0) },
+    Control { default: 2210.0, ..slider("gps_alt", "GPS altitude (ft)", "Backup scales", -1000.0, 45000.0, 10.0, 300.0) },
 ];
 
 /// Sample FMAs from the FCOM's mode tables (DSC-22-FG-80-80, p623-634), in their colours.
@@ -421,6 +429,10 @@ impl Screen for PfdScreen {
             landing_elev_ft: v.on("lelev_on").then_some(v.get("lelev")),
             meter: v.on("meter"),
             alt_sel_lost: v.on("alt_sel"),
+            all_adrs_off: v.on("adrs_off"),
+            buss: Some(Buss { aoa: v.get("aoa"), target: v.get("aoa_t"), green: (v.get("g_fast"), v.get("g_slow")),
+                              amber: (v.get("a_fast"), v.get("a_slow")) }),
+            gps_alt_ft: Some(v.get("gps_alt")),
             approach: {
                 let kind = [LsKind::Ils, LsKind::Fls, LsKind::LocFls, LsKind::LocBc][(v.get("ls_kind").round() as usize).min(3)];
                 let info = v.on("ls_info");

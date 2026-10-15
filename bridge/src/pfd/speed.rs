@@ -30,6 +30,16 @@ impl Pfd {
     pub(super) fn airspeed(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
         let t = inp.time;
         let xc = (SPD_X0 + SPD_X1) / 2.0;
+        // The backup speed scale instead, in flight with all ADRs off (backup.rs).
+        if inp.backup() {
+            self.spd_flag.visible(false, t);
+            self.mach_flag.flashes(false, t);
+            self.mach_on = false;
+            if let Some(b) = &inp.buss {
+                self.buss(cv, b);
+            }
+            return;
+        }
         // SPD "appears, instead of the airspeed scale, when no speed information is available".
         let speed = match inp.cas {
             Adr::Normal(v) => Some(v.max(SPD_MIN)),

@@ -201,3 +201,12 @@ x = -304.5
 y = -202.9
 sx = 0.612
 sy = 0.612
+
+# Backup scales (DSC-31-20-20-130, p2348 at 400 dpi): aircraft symbol centre at (986.5, 1575) figure px,
+# 0.612 as p2284 (bridge/src/pfd/backup.rs).
+[[reference]]
+file = "p2348hi-2348.png"
+x = -267.7
+y = -588.2
+sx = 0.612
+sy = 0.612

@@ -43,6 +43,9 @@ const XP_RUD: [&str; 4] = ["sim/aircraft/controls/acf_max_trim_rudd", "sim/aircr
 /// full right" (DataRefs.txt:4112-4116) [sourced].
 const XP_STICK_PITCH: [&str; 2] = ["sim/cockpit2/controls/yoke_pitch_ratio", "sim/cockpit2/controls/yoke_pitch_ratio_copilot"];
 const XP_STICK_ROLL: [&str; 2] = ["sim/cockpit2/controls/yoke_roll_ratio", "sim/cockpit2/controls/yoke_roll_ratio_copilot"];
+/// GPS altitude for the backup altitude scale (MMR/IRs, not ported): X-Plane's "elevation above MSL of
+/// the aircraft" in metres.
+const XP_ELEVATION: &str = "sim/flightmodel/position/elevation";
 /// Engines running while FBW's engines are not ported (X-Plane's, "Engine on and using fuel").
 const XP_ENG_RUNNING: [&str; 4] = ["sim/flightmodel/engine/ENGN_running[0]", "sim/flightmodel/engine/ENGN_running[1]",
                                    "sim/flightmodel/engine/ENGN_running[2]", "sim/flightmodel/engine/ENGN_running[3]"];
@@ -146,6 +149,8 @@ pub struct PfdSource {
     gs_cg: [Option<usize>; 2],
     /// IR 1 flight path angle and drift angle (FPV).
     fpv: [Option<usize>; 2],
+    /// ADR 1-3 computed airspeed (all failed: the ADRs are off, backup scales).
+    adr_cas: [Option<usize>; 3],
     trend: Trend,
 }
 
@@ -169,6 +174,8 @@ impl PfdSource {
                     ix("A32NX_LGCIU_1_LEFT_GEAR_COMPRESSED"), ix("A32NX_LGCIU_1_RIGHT_GEAR_COMPRESSED")],
             gs_cg: [ix("A32NX_ADIRS_IR_1_GROUND_SPEED"), ix("A32NX_AIRFRAME_GW_CG_PERCENT_MAC")],
             fpv: [ix("A32NX_ADIRS_IR_1_FLIGHT_PATH_ANGLE"), ix("A32NX_ADIRS_IR_1_DRIFT_ANGLE")],
+            adr_cas: [ix("A32NX_ADIRS_ADR_1_COMPUTED_AIRSPEED"), ix("A32NX_ADIRS_ADR_2_COMPUTED_AIRSPEED"),
+                      ix("A32NX_ADIRS_ADR_3_COMPUTED_AIRSPEED")],
             trend: Trend::default(),
         }
     }
@@ -246,6 +253,10 @@ impl PfdSource {
             landing_elev_ft: None,
             meter: false,
             alt_sel_lost: false,
+            all_adrs_off: self.adr_cas.iter().all(|&i| adr(core, i) == Adr::Fail),
+            // The BUSS's AoA bands have no source yet; the GPS altitude stands in as X-Plane's elevation.
+            buss: None,
+            gps_alt_ft: sim(core, XP_ELEVATION).map(|m| (m / 0.3048) as f32),
             // "If all three PRIMs are lost, the ADIRS provide the VMO/MMO information" (p2301): FBW's A380
             // PRIMs are not ported, so VMAX is the ADR's VMO/MMO.
             speeds: SpeedBugs { vmax: arinc(core, self.adr[2]), ..Default::default() },

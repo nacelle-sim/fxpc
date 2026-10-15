@@ -39,6 +39,12 @@ pub fn vs_px(fpm: f32) -> f32 {
 impl Pfd {
     /// FCOM DSC-31-20-20-80 (p2319-2322).
     pub(super) fn vertical_speed(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
+        // "When the backup altitude scale is displayed, the vertical speed indication is not available"
+        // (p3186): nothing drawn, as on p2348.
+        if inp.backup() {
+            self.vs_flag.visible(false, inp.time);
+            return;
+        }
         let z = VS_ZERO_Y;
         let (top, bot) = (z + VS_HALF, z - VS_HALF);
         cv.polygon(TAPE, &[(VS_X0, top), (VS_X1_END, top), (VS_X1, z + VS_SLANT), (VS_X1, z - VS_SLANT),

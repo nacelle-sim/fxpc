@@ -86,9 +86,15 @@ impl Pfd {
     pub(super) fn altitude(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
         let t = inp.time;
         let r = ALT_REF_Y;
-        let alt = match inp.altitude {
-            Adr::Normal(a) => Some(a),
-            _ => None,
+        // Backup altitude scale: "based on GPS altitude information" (p3186).
+        let backup = inp.backup();
+        let alt = if backup {
+            inp.gps_alt_ft
+        } else {
+            match inp.altitude {
+                Adr::Normal(a) => Some(a),
+                _ => None,
+            }
         };
         // Barometric reference under the scale (p2281: "QNH" white, setting cyan; p2305: "STD" cyan in
         // a yellow box). hPa only for now [inferred: the inHg choice is the EFIS CP's]. It flashes with QNH
@@ -106,7 +112,10 @@ impl Pfd {
             (Some(Baro::Std), FmsPhase::Approach) => above(inp.transition_level_ft) == Some(false),
             _ => false,
         };
-        let baro = if transition && t.fract() >= 0.5 { None } else { inp.baro };
+        let baro = if backup || transition && t.fract() >= 0.5 { None } else { inp.baro };
+        if backup {
+            cv.text(WHITE, 22.5, 579.0, 370.1, "GPS ALT", Just::Left); // in place of the reference (p2348)
+        }
         match baro {
             Some(Baro::Qnh(hpa)) => {
                 cv.text(WHITE, 22.5, 579.0, 370.1, "QNH", Just::Left);
@@ -221,6 +230,11 @@ impl Pfd {
             let m = (a * 0.3048 / 10.0).round() as i32 * 10;
             cv.text(digits, 26.0, x1 - 30.0, y0 + 5.5, &m.to_string(), Just::Right);
             cv.text(CYAN, 26.0, x1 - 6.0, y0 + 5.5, "M", Just::Right);
+            if backup {
+                // The metres' last two digits dashed too (p2348, p2311).
+                let (xa, xb, yc) = (x1 - 30.0 - 2.0 * 0.6 * 26.0, x1 - 30.0, y0 + 5.5 + 10.0);
+                cv.lines(AMBER, 2.0, &[(xa, yc + 3.0), (xb, yc + 3.0), (xa, yc - 3.0), (xb, yc - 3.0)]);
+            }
         }
 
         // Ground reference: a red ribbon right of the scale from the ground (altitude minus radio
@@ -251,7 +265,10 @@ impl Pfd {
                              (ALT_BOX_X1, r + ALT_BOX), (ALT_BOX_X1, r - ALT_BOX), (ALT_BOX_X0, r - ALT_BOX),
                              (ALT_BOX_X0, r - ALT_BAND), (ALT_X0, r - ALT_BAND)]);
         }
-        let hundreds = (a.abs() / 100.0).floor() as i32;
+        // GPS altitude: the window rests on whole hundreds, its tens being dashed (p2348: 22 with 20/00/80)
+        // [inferred].
+        let aw = if backup { (a / 100.0).round() * 100.0 } else { a };
+        let hundreds = (aw.abs() / 100.0).floor() as i32;
         cv.text(digits, 29.5, 647.2, r - 10.6, &hundreds.to_string(), Just::Right);
         // The drum shows the tens in 20 ft steps, rolling with the altitude (p2281: 40/20/00 at 1320 ft;
         // p2307: 40/60/80 at a negative altitude, the drum turning the other way).
@@ -259,13 +276,20 @@ impl Pfd {
         cv.rect(WHITE, ALT_BOX_X0, r - ALT_BOX + 1.5, ALT_BOX_X1, r + ALT_BOX - 1.5);
         cv.mask_end();
         cv.mask_use(true);
-        let k0 = (a / 20.0).floor() as i32;
+        let k0 = (aw / 20.0).floor() as i32;
         for k in k0 - 2..=k0 + 3 {
             let v = k * 20;
-            let y = r + (v as f32 - a) * ALT_DRUM_PX_PER_FT;
+            let y = r + (v as f32 - aw) * ALT_DRUM_PX_PER_FT;
             cv.text(digits, 23.5, 682.0, y - 23.5 * 0.385, &format!("{:02}", v.abs() % 100), Just::Right);
         }
         cv.mask_use(false);
+        // GPS altitude: "Due to GPS altitude imprecision the 2 last digits are dashed": two amber lines
+        // through the drum's middle row, and "GPS" in white right of the window (p2348) [measured roughly].
+        if backup {
+            cv.lines(AMBER, 2.5, &[(ALT_BOX_X0 + 6.0, r + 3.5), (ALT_BOX_X1 - 2.0, r + 3.5),
+                                   (ALT_BOX_X0 + 6.0, r - 3.5), (ALT_BOX_X1 - 2.0, r - 3.5)]);
+            cv.text(WHITE, 29.0, 693.0, r - 8.0, "GPS", Just::Left);
+        }
         // "The current altitude is negative": NEG in white letters down the window's left (p2307)
         // [place measured roughly].
         if a < 0.0 {
@@ -279,7 +303,7 @@ impl Pfd {
         // by more than 250 ft on QNH or 500 ft on STD. Amber letters down the scale's right side (p2306)
         // [place inferred: above the window].
         let limit = if inp.baro == Some(Baro::Std) { 500.0 } else { 250.0 };
-        let disagree = inp.other_altitude.is_some_and(|o| (o - a).abs() > limit);
+        let disagree = !backup && inp.other_altitude.is_some_and(|o| (o - a).abs() > limit);
         if self.check_alt.visible(disagree, t) {
             for (i, ch) in "CHECKALT".chars().enumerate() {
                 let x = if i < 5 { ALT_X1 + 14.7 } else { ALT_X1 + 31.4 };

@@ -37,6 +37,8 @@ display_refs = [
     "sim/flightmodel/engine/ENGN_running[1]",
     "sim/flightmodel/engine/ENGN_running[2]",
     "sim/flightmodel/engine/ENGN_running[3]",
+    # PFD backup altitude scale: GPS altitude (MMR/IRs not ported), X-Plane's elevation above MSL (m).
+    "sim/flightmodel/position/elevation",
 ]
 
 [bridge]
