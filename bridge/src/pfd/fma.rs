@@ -73,7 +73,22 @@ impl Pfd {
     pub(super) fn fma(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
         let t = inp.time;
         let white_line: Rgba = [0.85, 0.85, 0.85, 1.0];
-        cv.lines(white_line, 2.5, &SEPS.iter().flat_map(|&x| [(x, H - 3.0), (x, H - 101.0)]).collect::<Vec<_>>());
+        // The column 2/3 separator breaks where an annunciation spans both columns: it goes with LAND, FLARE
+        // and ROLL OUT (line 1; columns 2 and 3 show nothing else then), and stops above a line 3 message
+        // [inferred: p2281 has the separators through all three lines, no FCOM figure shows a common mode].
+        let mut gaps: Vec<(f32, f32)> = inp.fma.iter().filter(|c| c.col == 23).map(|c| match c.line {
+            1 => (0.0, H),
+            l => { let y = LINE_Y[(l.clamp(1, 3) - 1) as usize]; (y - 7.0, y + 28.0) }
+        }).collect();
+        gaps.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut seps: Vec<Pt> = SEPS.iter().filter(|&&x| x != SEPS[1]).flat_map(|&x| [(x, H - 3.0), (x, H - 101.0)]).collect();
+        let mut top = H - 3.0;
+        for (lo, hi) in gaps {
+            if hi < top { seps.extend([(SEPS[1], top), (SEPS[1], hi)]); }
+            top = top.min(lo);
+        }
+        if top > H - 101.0 { seps.extend([(SEPS[1], top), (SEPS[1], H - 101.0)]); }
+        cv.lines(white_line, 2.5, &seps);
         // 10 s white box after a change (p623): remember when each place last changed.
         for cell in &inp.fma {
             let key = (cell.col, cell.line);

@@ -64,6 +64,61 @@ fn flap_triangle(cv: &mut dyn Canvas, c: Rgba, (x, y): Pt) {
     cv.polygon(c, &[(x, y - 1.5), (x, y - 12.5), (x + 14.0, y - 12.5)]);
 }
 
+fn rgb(r: u8, g: u8, b: u8) -> Rgba {
+    [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0]
+}
+
+fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 1.0]
+}
+
+/// A linear gradient as bands (Panel Graphics has flat fills only): `top` to `bottom`, or left to right
+/// when `across`.
+fn gradient(cv: &mut dyn Canvas, top: Rgba, bottom: Rgba, (x0, y0, x1, y1): (f32, f32, f32, f32), across: bool) {
+    const N: usize = 8;
+    for i in 0..N {
+        let (a, b) = (i as f32 / N as f32, (i + 1) as f32 / N as f32);
+        let c = mix(top, bottom, (a + b) / 2.0);
+        // each band runs on under the next, so no seam shows between them
+        let b = if i + 1 < N { b + 0.5 / (if across { x1 - x0 } else { y1 - y0 }) } else { b };
+        if across {
+            cv.rect(c, x0 + (x1 - x0) * a, y0, x0 + (x1 - x0) * b, y1);
+        } else {
+            cv.rect(c, x0, y1 - (y1 - y0) * a, x1, y1 - (y1 - y0) * b);
+        }
+    }
+}
+
+/// The pitch trim's bezel as p1987 draws it: a blue-grey frame, a raised plate inside it with a lit top-left
+/// edge and a shadow below and to the right, and the two scales recessed into the plate (the left one dark
+/// grey, lit from the left, with a light lip on its right and bottom; the right one black-rimmed). Colours
+/// sampled from the figure [measured: p1987 at 400 dpi]; insets scaled from it onto p2281's frame and
+/// slots.
+fn trim_bezel(cv: &mut dyn Canvas) {
+    let (l, r, b, t) = (602.5, 667.6, 4.8, 225.1);
+    gradient(cv, rgb(87, 103, 126), rgb(62, 72, 84), (l, b, r, t), false);
+    cv.rect(rgb(30, 38, 45), l, b, r, b + 2.0);
+    cv.rect(rgb(72, 80, 90), r - 1.5, b, r, t);
+    // the plate and its shadow
+    let (pl, pr, pb, pt) = (608.0, 664.5, 11.5, 219.0);
+    cv.rect(rgb(40, 46, 52), pl + 2.0, pb - 3.0, pr + 2.0, pt - 3.0);
+    gradient(cv, rgb(106, 124, 138), rgb(86, 103, 117), (pl, pb, pr, pt), false);
+    cv.rect(rgb(118, 136, 150), pl, pt - 1.5, pr, pt);
+    cv.rect(rgb(130, 148, 164), pl, pb, pl + 2.0, pt);
+    cv.rect(rgb(46, 51, 55), pl, pb, pr, pb + 3.0);
+    // left scale: shadowed top and left inside, light lip right and bottom
+    let (sl, sr, sb, st) = (618.0, 639.7, 20.3, 209.6);
+    gradient(cv, rgb(75, 73, 76), rgb(35, 35, 35), (sl, sb, sr, st), true);
+    cv.rect(rgb(22, 22, 22), sl, st - 3.0, sr, st);
+    cv.rect(rgb(28, 28, 28), sl, sb, sl + 1.5, st);
+    cv.rect(rgb(180, 182, 184), sr - 1.5, sb, sr, st - 3.0);
+    cv.rect(rgb(214, 214, 214), sl, sb, sr, sb + 2.0);
+    // right scale
+    cv.rect(BLACK, 649.0, sb, 661.4, st);
+    cv.rect(rgb(74, 74, 74), 650.5, sb + 1.5, 659.9, st - 1.5);
+    cv.rect(rgb(150, 150, 150), 649.0, sb, 661.4, sb + 1.5);
+}
+
 fn circle(cv: &mut dyn Canvas, c: Rgba, (x, y): Pt, r: f32) {
     let pts: Vec<Pt> = (0..16).map(|i| {
         let a = i as f32 * std::f32::consts::TAU / 16.0;
@@ -226,12 +281,10 @@ impl Pfd {
         // The scale is linear in takeoff CG: the green band 29-43 % (5.8 deg nose up to 0.2 nose down)
         // between y 63.1 and 177.8.
         let y_of = |cg: f32| (63.1 + (cg - 29.0) * 8.19).clamp(20.3, 209.6);
-        cv.rect([90.0 / 255.0, 96.0 / 255.0, 104.0 / 255.0, 1.0], 602.5, 4.8, 667.6, 225.1); // bezel [colour inferred]
-        cv.rect(BLACK, 618.0, 20.3, 639.7, 209.6);
-        cv.rect(BLACK, 649.0, 20.3, 661.4, 209.6);
+        trim_bezel(cv);
         for i in 0..7 {
             let y = 20.3 + 189.3 * (i as f32 + 0.2) / 7.0;
-            cv.rect(WHITE, 650.5, y, 659.9, y + 16.0);
+            cv.rect(rgb(233, 233, 233), 650.5, y, 659.9, y + 16.0);
         }
         cv.outline(GREEN, 2.5, &[(618.0, 63.1), (618.0, 177.8), (639.7, 177.8), (639.7, 63.1)]);
         // GWCG (FQMS): a magenta box with its value, and the +-1.5 deg band around its optimum trim on the

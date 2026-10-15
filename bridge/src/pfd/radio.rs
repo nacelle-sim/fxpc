@@ -1,10 +1,11 @@
 //! Radio altitude, FCOM DSC-31-20-20-70 (p2317-2318).
 use super::*;
 
-/// Readout: B612 Mono 38 centred under the sphere, baseline at y 450.3 (p2281: "980", digits 29.3 px
-/// tall, 24.7 px per digit).
+/// Readout: centred under the sphere, baseline at y 450.3. The figures give digits 29.3-30 px tall (p2281
+/// "980", p2318 "29", p2329 "60": B612 Mono 38), which looked too big in nacelle-sim's review (2026-10-14):
+/// B612 Mono 34, digits 26.4 px.
 const RA_Y: f32 = 450.3;
-const RA_SIZE: f32 = 38.0;
+const RA_SIZE: f32 = 34.0;
 /// Rising ground: a white line under the aircraft symbol, closer as the radio altitude decreases. The
 /// FCOM gives no scale; p2318 shows it 11.5 deg of pitch scale (88 px) below the symbol at 29 ft, so
 /// 3.04 px per ft, and it enters the sphere's bottom at about 65 ft [inferred: linear, aircraft frame].
