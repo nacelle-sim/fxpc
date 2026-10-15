@@ -112,6 +112,30 @@ max = 1.0
 step = 1.0
 toggle = true
 
+# PFD on ground (sidestick order once an engine runs): X-Plane's yoke ratios and engine flags stand in
+# for FBW's flight controls and engines. Every element of ENGN_running takes the value here.
+[[sim]]
+label = "Engines running"
+refs = ["sim/flightmodel/engine/ENGN_running"]
+min = 0.0
+max = 1.0
+step = 1.0
+toggle = true
+
+[[sim]]
+label = "Sidestick pitch, captain (aft +)"
+refs = ["sim/cockpit2/controls/yoke_pitch_ratio"]
+min = -1.0
+max = 1.0
+step = 0.01
+
+[[sim]]
+label = "Sidestick roll, captain (right +)"
+refs = ["sim/cockpit2/controls/yoke_roll_ratio"]
+min = -1.0
+max = 1.0
+step = 0.01
+
 # Buttons: L:var (`lvar`) and dataref (`sim`) values set together.
 [[action]]
 name = "Ground power on"
@@ -158,3 +182,13 @@ x = -503.6
 y = -678.6
 sx = 1.78107
 sy = 1.78107
+
+# On ground indications (DSC-31-20-20-20, p2284; this render is 283 dpi): aircraft symbol centre at
+# (1068, 1456) figure px on the device's (336, 375.7); 0.612 device px per figure px from the sphere's
+# sides and the wings (bridge/src/pfd/ground.rs). Its pitch scale is 11 % larger than p2281's.
+[[reference]]
+file = "p2284hi-2284.png"
+x = -317.6
+y = -515.4
+sx = 0.612
+sy = 0.612

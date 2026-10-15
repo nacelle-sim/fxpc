@@ -27,6 +27,16 @@ display_refs = [
     "sim/aircraft/controls/acf_rudd_rr",
     "sim/aircraft/controls/acf_min_trim_rudd",
     "sim/aircraft/controls/acf_rudd_lr",
+    # PFD on ground (FCOM DSC-31-20-20-20): the sidestick order, from the FCDC on the aircraft, and whether
+    # an engine runs, while FBW's flight controls and engines are not ported. NAME[i] reads one element.
+    "sim/cockpit2/controls/yoke_pitch_ratio",
+    "sim/cockpit2/controls/yoke_pitch_ratio_copilot",
+    "sim/cockpit2/controls/yoke_roll_ratio",
+    "sim/cockpit2/controls/yoke_roll_ratio_copilot",
+    "sim/flightmodel/engine/ENGN_running[0]",
+    "sim/flightmodel/engine/ENGN_running[1]",
+    "sim/flightmodel/engine/ENGN_running[2]",
+    "sim/flightmodel/engine/ENGN_running[3]",
 ]
 
 [bridge]

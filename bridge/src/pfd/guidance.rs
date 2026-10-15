@@ -32,11 +32,15 @@ impl Pfd {
                 let x = CX + (r * attitude::PX_PER_DEG).clamp(-150.0, 150.0);
                 cv.lines(GREEN, 3.4, &[(x, CY - FD_HALF), (x, CY + FD_HALF)]);
             }
-            // Yaw bar: "in RWY, FLARE, and ROLL OUT", a green double bar under the aircraft symbol
-            // (p2329; size and place measured roughly).
+            // Yaw bar: "in RWY, FLARE, and ROLL OUT", a green outlined bar with a pointed top hanging from
+            // the aircraft symbol's centre (p2329 at 600 dpi, scaled by the symbol's wings, 0.452 device px
+            // per figure px: point at the centre, 5.7 px tall, sides 8.8 px apart at the stroke, 72.6 px
+            // long; p2284 agrees on the length, 75 px) [measured]. It moves along the horizon's heading
+            // marks: "The yaw scale has markers every 10 deg" (p2285) [scale inferred].
             if let (true, Some(y)) = (fd.yaw_shown, fd.yaw) {
-                let x = CX + (y * attitude::PX_PER_DEG).clamp(-120.0, 120.0);
-                cv.outline(GREEN, 2.0, &[(x - 3.5, CY - 14.0), (x - 3.5, CY - 46.0), (x + 3.5, CY - 46.0), (x + 3.5, CY - 14.0)]);
+                let x = CX + (y * heading::HDG_PX_PER_DEG).clamp(-120.0, 120.0);
+                let (hw, tip, len) = (4.4, 5.7, 72.6);
+                cv.outline(GREEN, 2.0, &[(x, CY), (x + hw, CY - tip), (x + hw, CY - len), (x - hw, CY - len), (x - hw, CY - tip)]);
             }
         } else {
             self.fd_flag.visible(false, t);

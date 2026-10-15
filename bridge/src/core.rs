@@ -86,7 +86,7 @@ pub struct Config {
     #[serde(default)]
     pub arinc_from_sim: HashMap<String, AvarSource>,
     /// Datarefs the native displays read directly (`Core::sim`), sampled with the A:vars: cockpit inputs
-    /// whose FBW owner is not ported yet, such as the EFIS baro STD selection.
+    /// whose FBW owner is not ported yet, such as the EFIS baro STD selection. `NAME[i]` reads element i.
     #[serde(default)]
     pub display_refs: Vec<String>,
     /// Initial L:var values per start state (full names, prefix included): FBW's flight files
@@ -259,6 +259,14 @@ pub struct Core {
     pub ticks: u64,
 }
 
+/// `NAME[i]` -> (NAME, Some(i)); a plain name -> (name, None).
+pub fn dataref_element(d: &str) -> (&str, Option<usize>) {
+    match d.strip_suffix(']').and_then(|s| s.rsplit_once('[')) {
+        Some((name, i)) if i.parse::<usize>().is_ok() => (name, i.parse().ok()),
+        _ => (d, None),
+    }
+}
+
 impl Core {
     pub fn new(config: &Config, start_state: StartState) -> Self {
         let mut registry = Registry::new(config);
@@ -322,7 +330,10 @@ impl Core {
         let lvars = self.from_sim.iter().map(|(_, s, _)| s);
         let words = self.arinc_from_sim.iter().map(|(_, s)| s);
         let mut v: Vec<_> = avars.chain(lvars).chain(words).filter_map(|s| s.dataref.clone().map(|d| (d, s.index))).collect();
-        v.extend(self.display_refs.iter().map(|d| (d.clone(), None)));
+        v.extend(self.display_refs.iter().map(|d| {
+            let (name, index) = dataref_element(d);
+            (name.to_owned(), index)
+        }));
         v.sort();
         v.dedup();
         v
@@ -355,7 +366,8 @@ impl Core {
             }
         }
         for d in &self.display_refs {
-            if let Some(v) = read(d, None) {
+            let (name, index) = dataref_element(d);
+            if let Some(v) = read(name, index) {
                 self.sim.insert(d.clone(), v);
             }
         }

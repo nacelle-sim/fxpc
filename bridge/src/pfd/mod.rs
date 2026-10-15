@@ -2,26 +2,22 @@
 //! No FlyByWire display code is used: FBW's PFD is built on msfs-sdk (docs/10 row 13, REIMPLEMENT).
 //! Its data comes from FBW's Rust systems (PORTABLE), e.g. the IR's ARINC 429 attitude words.
 //!
-//! Done so far:
-//! - attitude, FCOM DSC-31-20-20-30 (PDF pages 2287-2290). Not drawn yet, for want of data: bank and
-//!   pitch protection marks and the laws they show (FCDC: FBW's flight controls, M6), tail strike pitch
-//!   limit and beta target (PRIMs), sideslip in flight (IR lateral acceleration is used throughout),
-//!   ATT HDG source switching (IR 3);
-//! - airspeed, DSC-31-20-20-40 general indications (p2291-2294): scale, speed reference line, speed
-//!   trend arrow, Mach number, SPD and MACH flags. Not drawn yet, for want of data: speed targets (PRIM,
-//!   FCU backup, FMS), takeoff and characteristic speeds, speed protections and VMAX (PRIM), and the
-//!   SPD LIM flag. The trend comes from the PRIMs on the aircraft; here `displays.rs` derives it from
-//!   the ADR's airspeed [inferred stand-in];
-//! - heading, DSC-31-20-20-90 (p2323-2326): scale, reference line, current track, HDG and CHECK HDG
-//!   flags. Not drawn yet: selected heading/track and the horizon heading bar (PRIM, FCU backup), LS
-//!   course pointer (MMR), TRUE indication (AFS CP TRUE/MAG pb), the horizon line's heading marks;
-//! - vertical speed, DSC-31-20-20-80 (p2319-2322): scale, pointer, digits, amber alerts (with the
-//!   radio altitude), ADR backup box, V/S flag. Not drawn yet: TCAS indications (DSC-34);
-//! - altitude, DSC-31-20-20-50 (p2305-2311): scale, current altitude window with its 20 ft drum, NEG,
-//!   ALT and CHECK ALT flags, barometric reference (QNH/STD), ground reference ribbon. The baro setting
-//!   and STD come from X-Plane's pilot side until the FCU/EFIS panel is ported (nacelle-sim,
-//!   2026-10-13). Not drawn yet: altitude target, alerts, V-DEV, MDA, landing elevation, metric, GPS
-//!   backup, the reference's transition flashing (PRIM, FMS, AFS CP).
+//! Drawn, by FCOM section (one file each; data from FBW's systems where they are ported, otherwise from
+//! X-Plane as noted in `displays.rs`, or bench inputs that stay hidden in the sim until their source exists):
+//! - -20 on ground (ground.rs): sidestick order and maximum deflection, RWY AHEAD; the FD yaw bar is drawn
+//!   with the FD bars;
+//! - -30 attitude (attitude.rs): sphere, pitch and roll scales, sideslip, chevrons, ATT and CHECK ATT;
+//! - -40 airspeed (speed.rs): scale, trend (an ADR-derived stand-in for the PRIMs'), Mach, targets,
+//!   takeoff, characteristic and protection speeds, VMAX (the ADR's VMO/MMO in the sim), DECEL, SPD LIM;
+//! - -50/-60 altitude (altitude.rs): scale, window and drum, target, ground ribbon, NEG, ALT, CHECK ALT,
+//!   QNH/STD (X-Plane's baro setting until the FCU/EFIS panel is ported), altitude alert;
+//! - -70 radio altitude (radio.rs), -80 vertical speed (vs.rs), -90 heading/track with the selected
+//!   heading (heading.rs), -100 FD bars and FPV (guidance.rs), -120 FMA (fma.rs), -140 to -160 the
+//!   lower area (lower.rs).
+//! Not drawn yet: -110 approach guidance (LS scales, deviations, markers, V/DEV), -130 backup scales;
+//! within the others, for want of data: bank and pitch protection marks (FCDC), tail strike limit and
+//! beta target (PRIMs), TCAS (DSC-34), the TRUE reference, MDA, landing elevation, metric altitude,
+//! GPS backup altitude, the baro reference's transition flashing.
 //! One file per FCOM section. Geometry and colours are measured from the FCOM's PFD overview figure (DSC-31-20-20-10, p2281,
 //! rendered at 400 dpi with `pdftoppm`): the DU image is the black area 1150 x 1533 px at (754, 1016)
 //! inside a 21 px bevel, exactly the DU's 3:4, so device px = (figure px - origin) x 0.6679 on both
@@ -62,6 +58,7 @@ const REF_Y: f32 = CY;
 mod altitude;
 mod attitude;
 mod fma;
+mod ground;
 mod guidance;
 mod heading;
 mod lower;
@@ -139,6 +136,17 @@ pub struct PfdInput {
     pub speeds: SpeedBugs,
     pub alt_target: Option<(f32, Target)>,
     pub hdg_target: Option<f32>,
+    /// AP engaged and glideslope captured (PRIMs, not ported: bench inputs until then); both inhibit the
+    /// altitude alert (FCOM p2313-2314).
+    pub ap_engaged: bool,
+    pub gs_captured: bool,
+    /// An engine running: on ground the sidestick order and its maximum deflection then appear (p2284).
+    pub engine_running: bool,
+    /// Sidestick order, both sidesticks combined (FCDC; X-Plane's joystick axes until FBW's flight
+    /// controls are ported): pitch (aft +) and roll (right +), each -1 to 1 of full deflection.
+    pub sidestick: Option<(f32, f32)>,
+    /// OANS runway advisory, "RWY AHEAD" (not ported: bench input).
+    pub rwy_ahead: bool,
     /// Altitude in ft with the selected reference (baro-corrected for QNH, pressure altitude for STD)
     /// from this side's ADR, the reference, and the other PFD's altitude when both use the same
     /// reference (CHECK ALT).
@@ -313,11 +321,13 @@ pub struct Pfd {
     fma_seen: HashMap<(u8, u8), (String, f64)>,
     fd_flag: Flag,
     fpv_flag: Flag,
+    alt_alert: altitude::AltAlert,
 }
 
 impl Pfd {
     pub fn draw(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
         self.attitude(cv, inp);
+        self.on_ground_indications(cv, inp);
         self.airspeed(cv, inp);
         self.heading(cv, inp);
         self.vertical_speed(cv, inp);

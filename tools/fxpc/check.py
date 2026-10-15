@@ -729,7 +729,8 @@ def _config_refs(conf):
         for v in conf.get(sec, {}).values():
             if "ref" in v:
                 yield v["ref"]
-    yield from conf.get("display_refs", [])
+    for d in conf.get("display_refs", []):
+        yield re.sub(r"\[\d+\]$", "", d)       # NAME[i]: one element of an array dataref
 
 def check_systems(out, xplane, xp_drefs):
     """Plugin shape, mapping names, native scenarios. Returns (ok, detail, published names, values)."""

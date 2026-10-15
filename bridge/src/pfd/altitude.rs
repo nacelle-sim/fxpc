@@ -23,6 +23,64 @@ const ALT_BOX: f32 = 33.7;
 /// the tens drum: B612 Mono 23.5 right-aligned at x 682, rows 22.3 px apart per 20 ft.
 const ALT_DRUM_PX_PER_FT: f32 = 22.28 / 20.0;
 
+/// Altitude alert, FCOM DSC-31-20-20-60 (p2313-2315) and the current altitude's entries in -50
+/// (p2306-2307). On the aircraft the ECAM generates it (with the C chord, a sound for M7); FBW's A380 FWS
+/// is not ported (msfs-sdk, docs/10 row 13), so the PFD applies the FCOM's rule itself as a stand-in.
+#[derive(Default)]
+pub(super) struct AltAlert {
+    /// The selected altitude the state below belongs to.
+    target: Option<f32>,
+    /// Within 200 ft of that altitude since it was selected, so leaving it is a deviation [inferred:
+    /// "when the aircraft significantly deviates from the selected altitude", p2313].
+    reached: bool,
+    deviating: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum AltAlertShown {
+    None,
+    /// "The altitude frame pulses in yellow"
+    Pulse,
+    /// "... or flashes in amber"
+    Flash,
+}
+
+impl AltAlert {
+    /// `selected`: the AFS CP's selected altitude; `vs`: vertical speed (ft/min) for whether the difference
+    /// decreases or increases; `inhibit`: AP engaged ("in manual flight"), glideslope captured, gear down
+    /// locked (p2314-2315; its other cases, gear selected down with the slats extended and the AP/FD TCAS
+    /// mode, have no data yet).
+    pub(super) fn update(&mut self, alt: f32, selected: Option<f32>, vs: Option<f32>, inhibit: bool) -> AltAlertShown {
+        // "The altitude frame stops pulsing (flashing), when the flight crew selects a new altitude target."
+        if selected.map(f32::round) != self.target.map(f32::round) {
+            *self = Self { target: selected, ..Self::default() };
+        }
+        let Some(sel) = selected else { return AltAlertShown::None };
+        let diff = (alt - sel).abs();
+        if diff <= 200.0 {
+            self.reached = true;
+            self.deviating = false;
+        }
+        // The difference decreases while the vertical speed points at the selected altitude.
+        let closing = vs.map(|v| v * (sel - alt) > 0.0);
+        // Flashes when the difference "increases" and "is above 200 ft" (p2307); held until back within
+        // 200 ft or a new selection [inferred], so that a level-off away from it keeps flashing.
+        if self.reached && diff > 200.0 && closing == Some(false) {
+            self.deviating = true;
+        }
+        if inhibit {
+            AltAlertShown::None
+        } else if self.deviating {
+            AltAlertShown::Flash
+        } else if closing == Some(true) && diff > 200.0 && diff <= 750.0 {
+            // Pulses when the difference "decreases" and "is between 200 ft and 750 ft" (p2306).
+            AltAlertShown::Pulse
+        } else {
+            AltAlertShown::None
+        }
+    }
+}
+
 impl Pfd {
     /// FCOM DSC-31-20-20-50 (p2305-2311).
     pub(super) fn altitude(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
@@ -105,12 +163,25 @@ impl Pfd {
             }
         }
 
-        // Current altitude window and digits.
+        // Current altitude window and digits. The altitude alert (p2313 figures) pulses the yellow frame or
+        // turns it amber and flashes it. Pulsing: the frame alternates between its normal and double width,
+        // 1 Hz; flashing: 1 Hz, as the flags [both inferred: the FCOM gives no rate or form].
+        let selected = inp.alt_target.filter(|&(_, k)| k == Target::Selected).map(|(v, _)| v);
+        let inhibit = inp.ap_engaged || inp.gs_captured || inp.gear_downlocked;
+        let alert = self.alt_alert.update(a, selected, inp.vs.map(|(v, _)| v), inhibit);
+        let phase = t.fract() < 0.5;
         cv.rect(BLACK, ALT_X0, r - ALT_BAND, ALT_BOX_X0, r + ALT_BAND);
         cv.rect(BLACK, ALT_BOX_X0, r - ALT_BOX, ALT_BOX_X1, r + ALT_BOX);
-        cv.strip(YELLOW, 2.5, &[(ALT_X0, r + ALT_BAND), (ALT_BOX_X0, r + ALT_BAND), (ALT_BOX_X0, r + ALT_BOX),
-                                (ALT_BOX_X1, r + ALT_BOX), (ALT_BOX_X1, r - ALT_BOX), (ALT_BOX_X0, r - ALT_BOX),
-                                (ALT_BOX_X0, r - ALT_BAND), (ALT_X0, r - ALT_BAND)]);
+        let frame = match alert {
+            AltAlertShown::None => Some((YELLOW, 2.5)),
+            AltAlertShown::Pulse => Some((YELLOW, if phase { 5.0 } else { 2.5 })),
+            AltAlertShown::Flash => phase.then_some((AMBER, 2.5)),
+        };
+        if let Some((c, w)) = frame {
+            cv.strip(c, w, &[(ALT_X0, r + ALT_BAND), (ALT_BOX_X0, r + ALT_BAND), (ALT_BOX_X0, r + ALT_BOX),
+                             (ALT_BOX_X1, r + ALT_BOX), (ALT_BOX_X1, r - ALT_BOX), (ALT_BOX_X0, r - ALT_BOX),
+                             (ALT_BOX_X0, r - ALT_BAND), (ALT_X0, r - ALT_BAND)]);
+        }
         let hundreds = (a.abs() / 100.0).floor() as i32;
         cv.text(GREEN, 29.5, 647.2, r - 10.6, &hundreds.to_string(), Just::Right);
         // The drum shows the tens in 20 ft steps, rolling with the altitude (p2281: 40/20/00 at 1320 ft;
@@ -146,5 +217,30 @@ impl Pfd {
                 cv.text(AMBER, 24.5, x, r + 200.3 - 21.5 * i as f32 - 9.4, &ch.to_string(), Just::Center);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AltAlert, AltAlertShown::*};
+
+    /// Climb to FL100 selected, level off, then drift away and come back (FCOM p2306-2307, p2313-2314).
+    #[test]
+    fn alert_follows_the_fcom() {
+        let mut a = AltAlert::default();
+        let sel = Some(10_000.0);
+        assert_eq!(a.update(9_000.0, sel, Some(1500.0), false), None); // 1000 ft away
+        assert_eq!(a.update(9_400.0, sel, Some(1500.0), false), Pulse); // 600 ft, closing
+        assert_eq!(a.update(9_400.0, sel, Some(-500.0), false), None); // 600 ft, moving away before reaching it
+        assert_eq!(a.update(9_850.0, sel, Some(500.0), false), None); // within 200 ft: reached
+        assert_eq!(a.update(10_150.0, sel, Some(300.0), false), None); // 150 ft over
+        assert_eq!(a.update(10_250.0, sel, Some(300.0), false), Flash); // deviating beyond 200 ft
+        assert_eq!(a.update(10_250.0, sel, Some(0.0), false), Flash); // held while level away from it
+        assert_eq!(a.update(10_220.0, sel, Some(-300.0), false), Flash); // returning, still beyond 200 ft
+        assert_eq!(a.update(10_150.0, sel, Some(-300.0), false), None); // back within 200 ft
+        assert_eq!(a.update(10_250.0, sel, Some(300.0), true), None); // inhibited (AP, G/S, gear)
+        // A new selection stops the alert and needs reaching again before a deviation.
+        assert_eq!(a.update(10_300.0, Some(12_000.0), Some(300.0), false), None);
+        assert_eq!(a.update(10_300.0, Some(10_000.0), Some(300.0), false), None);
     }
 }

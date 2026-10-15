@@ -38,8 +38,24 @@ const XP_RUD_TRIM: &str = "sim/flightmodel/controls/rud_trim"; // -1 max left ..
 const XP_RUD: [&str; 4] = ["sim/aircraft/controls/acf_max_trim_rudd", "sim/aircraft/controls/acf_rudd_rr",
                            "sim/aircraft/controls/acf_min_trim_rudd", "sim/aircraft/controls/acf_rudd_lr"];
 
+/// The sidestick order (FCDC) while FBW's flight controls are not ported: X-Plane's cockpit yoke ratios,
+/// captain and F/O; pitch "-1.0 is full down, and 1.0 is full up", roll "-1.0 is full left, and 1.0 is
+/// full right" (DataRefs.txt:4112-4116) [sourced].
+const XP_STICK_PITCH: [&str; 2] = ["sim/cockpit2/controls/yoke_pitch_ratio", "sim/cockpit2/controls/yoke_pitch_ratio_copilot"];
+const XP_STICK_ROLL: [&str; 2] = ["sim/cockpit2/controls/yoke_roll_ratio", "sim/cockpit2/controls/yoke_roll_ratio_copilot"];
+/// Engines running while FBW's engines are not ported (X-Plane's, "Engine on and using fuel").
+const XP_ENG_RUNNING: [&str; 4] = ["sim/flightmodel/engine/ENGN_running[0]", "sim/flightmodel/engine/ENGN_running[1]",
+                                   "sim/flightmodel/engine/ENGN_running[2]", "sim/flightmodel/engine/ENGN_running[3]"];
+
 fn sim(core: &Core, dataref: &str) -> Option<f64> {
     core.sim.get(dataref).copied()
+}
+
+/// "The total combination of the captain's and first officer's sidestick orders" (FCOM p2284): their sum,
+/// limited to full deflection [inferred].
+fn sidestick(core: &Core) -> Option<(f32, f32)> {
+    let sum = |refs: &[&str; 2]| Some((sim(core, refs[0])? + sim(core, refs[1]).unwrap_or(0.0)).clamp(-1.0, 1.0) as f32);
+    Some((sum(&XP_STICK_PITCH)?, sum(&XP_STICK_ROLL)?))
 }
 
 /// Rudder trim in degrees and its maximum, from X-Plane's trim ratio and the .acf's limits (trim as a
@@ -215,6 +231,11 @@ impl PfdSource {
             speed_target: None,
             alt_target: None,
             hdg_target: None,
+            ap_engaged: false,
+            gs_captured: false,
+            engine_running: XP_ENG_RUNNING.iter().any(|d| sim(core, d).is_some_and(|v| v > 0.5)),
+            sidestick: sidestick(core),
+            rwy_ahead: false,
             // "If all three PRIMs are lost, the ADIRS provide the VMO/MMO information" (p2301): FBW's A380
             // PRIMs are not ported, so VMAX is the ADR's VMO/MMO.
             speeds: SpeedBugs { vmax: arinc(core, self.adr[2]), ..Default::default() },
