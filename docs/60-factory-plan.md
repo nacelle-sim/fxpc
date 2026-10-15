@@ -95,7 +95,7 @@ about 270 uses, `docs/archive/01`) wait for the display work.
 | M4 | Systems alive | The Rust core runs in X-Plane and drives the panel's lamps |
 | M5 | Cockpit | All cockpit objects, textures and interactions; first displays |
 | M6 | Flyable | `.acf` tuned; fly-by-wire laws driving surfaces; exterior and cabin |
-| M7 | Release candidate | Sounds, EFB, FMS; licensing review; NOTICE and CREDITS final |
+| M7 | Release candidate | Sounds, EFB, FMS; licensing review; NOTICE and CREDITS final; re-run rehearsal on a newer upstream (§6) |
 
 ## 6. Re-ingesting upstream releases
 
@@ -108,6 +108,13 @@ about 270 uses, `docs/archive/01`) wait for the display work.
   `.acf` tuning) are reviewed against the upstream diff of the code they mirror.
 - The A380X depends on the A32NX tree (`@fmgc/*`), so A32NX changes count as A380X changes
   (`docs/30` §3).
+- **Re-run rehearsal (nacelle-sim, 2026-10-14): at M7, once the build is ready for packaging**, build a
+  newer FBW `main` with no changes to the factory or overlays, as a dry run for the next version. It
+  measures what the factory's re-runnability is worth: how much still converts, and what the drift
+  report flags for hand work. Until then every build uses `0a808f0`/`5f07408`. The drift report
+  (§1 principle 6) is not built yet [measured: no "drift" in `tools/fxpc/*.py`, 2026-10-14]; the
+  rehearsal needs it. The fresh upstream fetch is several GB (`large-files` alone is 5.3 GB), so it
+  waits for nacelle-sim's go-ahead then.
 
 ## 7. Risks
 
