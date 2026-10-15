@@ -16,10 +16,11 @@
 //!   lower area (lower.rs).
 //! - -110 approach guidance (approach.rs): LOC/G/S and FLS scales, flags, LS information, markers, LS
 //!   reminders; the LS course pointer with the heading scale.
-//! Not drawn yet: -130 backup scales, V/DEV, the NPA-without-FLS VOR information;
+//! - -50 also: V/DEV, MDA, amber digits below the MDA on an NPA, landing elevation, metres (METER pb),
+//!   ALT SEL, the baro reference's transition flashing.
+//! Not drawn yet: -130 backup scales, the NPA-without-FLS VOR information;
 //! within the others, for want of data: bank and pitch protection marks (FCDC), tail strike limit and
-//! beta target (PRIMs), TCAS (DSC-34), the TRUE reference, MDA, landing elevation, metric altitude,
-//! GPS backup altitude, the baro reference's transition flashing.
+//! beta target (PRIMs), TCAS (DSC-34), the TRUE reference.
 //! One file per FCOM section. Geometry and colours are measured from the FCOM's PFD overview figure (DSC-31-20-20-10, p2281,
 //! rendered at 400 dpi with `pdftoppm`): the DU image is the black area 1150 x 1533 px at (754, 1016)
 //! inside a 21 px bevel, exactly the DU's 3:4, so device px = (figure px - origin) x 0.6679 on both
@@ -154,6 +155,20 @@ pub struct PfdInput {
     /// Approach guidance: LS scales, LS information, markers, LS course (MMR, DME, FMS, EFIS CP; not
     /// ported: bench inputs).
     pub approach: Approach,
+    /// From the FMS (not ported: bench inputs): flight phase, transition level (ft), V/DEV (the vertical
+    /// profile's altitude minus the aircraft's, ft; given from the T/D or in descent and approach), MDA
+    /// (barometric, ft) and whether a non-precision approach is flown, the destination's landing
+    /// elevation (ft).
+    pub fms_phase: FmsPhase,
+    pub transition_level_ft: Option<f32>,
+    pub vdev_ft: Option<f32>,
+    pub mda_ft: Option<f32>,
+    pub npa: bool,
+    pub landing_elev_ft: Option<f32>,
+    /// AFS CP METER pb (PRIMs; bench input), and ALT SEL: the selected altitude or constraint cannot be
+    /// displayed.
+    pub meter: bool,
+    pub alt_sel_lost: bool,
     /// Altitude in ft with the selected reference (baro-corrected for QNH, pressure altitude for STD)
     /// from this side's ADR, the reference, and the other PFD's altitude when both use the same
     /// reference (CHECK ALT).
@@ -201,6 +216,16 @@ pub struct SpeedBugs {
     pub decel: bool,
     /// SPD LIM: characteristic speeds lost.
     pub spd_lim: bool,
+}
+
+/// FMS flight phase, as far as the PFD needs it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FmsPhase {
+    #[default]
+    Other,
+    Climb,
+    Descent,
+    Approach,
 }
 
 /// Selected targets are cyan, managed ones (FMS) magenta (FCOM p2293-2294, p2307-2308).
@@ -335,6 +360,7 @@ pub struct Pfd {
     /// The LS reminder or flag shown, and its 9 s flashing.
     ls_msg: Flag,
     ls_msg_text: Option<&'static str>,
+    alt_sel_flag: Flag,
 }
 
 impl Pfd {

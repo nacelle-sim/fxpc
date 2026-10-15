@@ -26,7 +26,7 @@ use fxpc_systems::core::{start_state_from_name, Config, Core, PARKED};
 use fxpc_systems::displays::PfdSource;
 use fxpc_systems::draw::{Canvas, Null, Rgba, Svg};
 use fxpc_systems::json::{json_num, json_str};
-use fxpc_systems::pfd::{Adr, Approach, Baro, FdOrders, FmaBox, FmaCell, Line, LsKind, Marker, Pfd, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, Target,
+use fxpc_systems::pfd::{Adr, Approach, Baro, FdOrders, FmsPhase, FmaBox, FmaCell, Line, LsKind, Marker, Pfd, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, Target,
                         VsSource, AMBER, CYAN, GREEN, H as PFD_H, MAGENTA, W as PFD_W, WHITE};
 use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
@@ -254,6 +254,18 @@ const PFD_CONTROLS: &[Control] = &[
     toggle("std", "STD (else QNH)", "Altitude (ADR 1)", false),
     Control { default: 1013.0, ..slider("qnh", "QNH (hPa)", "Altitude (ADR 1)", 940.0, 1060.0, 1.0, 0.0) },
     slider("other_dalt", "Other PFD altitude minus this one (ft)", "Altitude (ADR 1)", -1000.0, 1000.0, 1.0, 0.0),
+    slider("phase", "FMS phase (0 other, 1 climb, 2 descent, 3 approach)", "Altitude: FMS, AFS CP", 0.0, 3.0, 1.0, 0.0),
+    Control { default: 5000.0, ..slider("ta", "Transition altitude (ft; 0: none, 2 500 ft RA)", "Altitude: FMS, AFS CP", 0.0, 18000.0, 100.0, 0.0) },
+    Control { default: 6000.0, ..slider("tl", "Transition level (ft; 0: none, 2 500 ft RA)", "Altitude: FMS, AFS CP", 0.0, 18000.0, 100.0, 0.0) },
+    toggle("vdev_on", "V/DEV (from T/D, descent, approach)", "Altitude: FMS, AFS CP", false),
+    Control { default: 200.0, ..slider("vdev", "V/DEV: profile above the aircraft (ft)", "Altitude: FMS, AFS CP", -800.0, 800.0, 10.0, 600.0) },
+    toggle("mda_on", "MDA entered", "Altitude: FMS, AFS CP", false),
+    Control { default: 1100.0, ..slider("mda", "MDA (ft)", "Altitude: FMS, AFS CP", 0.0, 5000.0, 10.0, 0.0) },
+    toggle("npa", "Non-precision approach", "Altitude: FMS, AFS CP", false),
+    toggle("lelev_on", "Landing elevation (destination)", "Altitude: FMS, AFS CP", false),
+    Control { default: 1000.0, ..slider("lelev", "Landing elevation (ft)", "Altitude: FMS, AFS CP", -1000.0, 14000.0, 10.0, 0.0) },
+    toggle("meter", "METER pb", "Altitude: FMS, AFS CP", false),
+    toggle("alt_sel", "ALT SEL (selected altitude not displayable)", "Altitude: FMS, AFS CP", false),
 ];
 
 /// Sample FMAs from the FCOM's mode tables (DSC-22-FG-80-80, p623-634), in their colours.
@@ -360,7 +372,7 @@ impl Screen for PfdScreen {
             radio_alt_ft: (v.on("ra_ok") && !v.on("ra_fail")).then_some(v.get("ra")),
             ra_failed: v.on("ra_fail"),
             minimum_ft: v.on("min_set").then_some(v.get("minimum")),
-            transition_alt_ft: None,
+            transition_alt_ft: (v.get("ta") > 0.0).then_some(v.get("ta")),
             altitude: if v.on("alt_ok") { Adr::Normal(v.get("alt")) } else { Adr::Fail },
             baro: Some(if v.on("std") { Baro::Std } else { Baro::Qnh(v.get("qnh")) }),
             other_altitude: Some(v.get("alt") + v.get("other_dalt")),
@@ -401,6 +413,14 @@ impl Screen for PfdScreen {
             engine_running: v.on("eng"),
             sidestick: Some((v.get("ss_pitch"), v.get("ss_roll"))),
             rwy_ahead: v.on("rwy_ahead"),
+            fms_phase: [FmsPhase::Other, FmsPhase::Climb, FmsPhase::Descent, FmsPhase::Approach][(v.get("phase").round() as usize).min(3)],
+            transition_level_ft: (v.get("tl") > 0.0).then_some(v.get("tl")),
+            vdev_ft: v.on("vdev_on").then_some(v.get("vdev")),
+            mda_ft: v.on("mda_on").then_some(v.get("mda")),
+            npa: v.on("npa"),
+            landing_elev_ft: v.on("lelev_on").then_some(v.get("lelev")),
+            meter: v.on("meter"),
+            alt_sel_lost: v.on("alt_sel"),
             approach: {
                 let kind = [LsKind::Ils, LsKind::Fls, LsKind::LocFls, LsKind::LocBc][(v.get("ls_kind").round() as usize).min(3)];
                 let info = v.on("ls_info");

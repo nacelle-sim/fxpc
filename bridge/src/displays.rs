@@ -4,7 +4,7 @@
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 
 use crate::core::Core;
-use crate::pfd::{Adr, Approach, Baro, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, VsSource};
+use crate::pfd::{Adr, Approach, Baro, FmsPhase, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, VsSource};
 
 /// An ARINC 429 word from FBW's systems (f64 carrying the f32 value and the sign status), if its
 /// status is normal operation.
@@ -238,6 +238,14 @@ impl PfdSource {
             rwy_ahead: false,
             // MMR, DME and the EFIS CP's LS pb are not ported: no approach guidance in the sim yet.
             approach: Approach::default(),
+            fms_phase: FmsPhase::Other,
+            transition_level_ft: None,
+            vdev_ft: None,
+            mda_ft: None,
+            npa: false,
+            landing_elev_ft: None,
+            meter: false,
+            alt_sel_lost: false,
             // "If all three PRIMs are lost, the ADIRS provide the VMO/MMO information" (p2301): FBW's A380
             // PRIMs are not ported, so VMAX is the ADR's VMO/MMO.
             speeds: SpeedBugs { vmax: arinc(core, self.adr[2]), ..Default::default() },

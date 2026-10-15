@@ -86,9 +86,28 @@ impl Pfd {
     pub(super) fn altitude(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
         let t = inp.time;
         let r = ALT_REF_Y;
+        let alt = match inp.altitude {
+            Adr::Normal(a) => Some(a),
+            _ => None,
+        };
         // Barometric reference under the scale (p2281: "QNH" white, setting cyan; p2305: "STD" cyan in
-        // a yellow box). hPa only for now [inferred: the inHg choice is the EFIS CP's].
-        match inp.baro {
+        // a yellow box). hPa only for now [inferred: the inHg choice is the EFIS CP's]. It flashes with QNH
+        // in the climb phase above the transition altitude, or STD in the approach phase below the
+        // transition level; without them from the FMS, "the default ... is automatically set to 2 500 ft
+        // radio altitude" (p2310). 1 Hz [inferred].
+        let above = |level: Option<f32>| match (level, alt, inp.radio_alt_ft) {
+            (Some(l), Some(a), _) => Some(a > l),
+            (None, _, Some(h)) => Some(h > 2500.0),
+            (None, _, None) => Some(true), // radio altimeters out of range: above 2 500 ft
+            _ => None,
+        };
+        let transition = match (inp.baro, inp.fms_phase) {
+            (Some(Baro::Qnh(_)), FmsPhase::Climb) => above(inp.transition_alt_ft) == Some(true),
+            (Some(Baro::Std), FmsPhase::Approach) => above(inp.transition_level_ft) == Some(false),
+            _ => false,
+        };
+        let baro = if transition && t.fract() >= 0.5 { None } else { inp.baro };
+        match baro {
             Some(Baro::Qnh(hpa)) => {
                 cv.text(WHITE, 22.5, 579.0, 370.1, "QNH", Just::Left);
                 cv.text(CYAN, 22.5, 692.6, 370.1, &format!("{}", hpa.round() as i32), Just::Right);
@@ -102,10 +121,6 @@ impl Pfd {
         }
         // ALT "appears, instead of the altitude scale, when the altitude data, with the reference selected
         // on the AFS CP, is not available". Red (p2305); size [inferred].
-        let alt = match inp.altitude {
-            Adr::Normal(a) => Some(a),
-            _ => None,
-        };
         if self.alt_flag.visible(alt.is_none(), t) {
             cv.text(RED, 30.5, (ALT_X0 + ALT_X1) / 2.0, r - 11.7, "ALT", Just::Center);
         }
@@ -120,6 +135,15 @@ impl Pfd {
         cv.rect(WHITE, ALT_X0 - 14.7, bot, ALT_X1 + 1.0, top);
         cv.mask_end();
         cv.mask_use(true);
+        // Landing elevation: the scale turns ground-coloured from the destination's elevation down (p2309,
+        // p2311 figures), with QNH, "in final approach, or on ground, with a ground speed above 80 kt", and
+        // within 570 ft.
+        let final_or_roll = inp.fms_phase == FmsPhase::Approach || inp.on_ground && inp.ground_speed_kt.is_some_and(|g| g > 80.0);
+        if let (Some(Baro::Qnh(_)), true, Some(elev)) = (inp.baro, final_or_roll, inp.landing_elev_ft) {
+            if (elev - a).abs() < 570.0 {
+                cv.rect(GROUND, ALT_X0, bot, ALT_X1, (r + (elev - a) * ALT_PX_PER_FT).min(top));
+            }
+        }
         let span = ALT_HALF / ALT_PX_PER_FT + 300.0;
         let mut marks = vec![];
         let mut h = ((a - span) / 100.0).ceil() as i32 * 100;
@@ -133,8 +157,31 @@ impl Pfd {
             h += 100;
         }
         cv.lines(WHITE, 2.5, &marks);
+        // V/DEV: "the altitude of the theoretical vertical profile of the FMS", a green dot on the scale's
+        // left edge; beyond 540 ft it "remains at the range limit" (p2309; dot 22 % of the scale's width).
+        if let Some(dev) = inp.vdev_ft {
+            let y = r + dev.clamp(-540.0, 540.0) * ALT_PX_PER_FT;
+            let dot: Vec<Pt> = (0..12).map(|i| {
+                let k = i as f32 * std::f32::consts::TAU / 12.0;
+                (ALT_X0 + 7.0 * k.cos(), y + 7.0 * k.sin())
+            }).collect();
+            cv.polygon(GREEN, &dot);
+        }
         cv.mask_use(false);
         cv.lines(WHITE, 2.5, &[(ALT_X0, top), (ALT_LINE_X1, top), (ALT_X0, bot), (ALT_LINE_X1, bot)]);
+        // MDA (MDH): an amber bar from the marks out past the scale's edge, "when the difference between
+        // the current aircraft altitude and the MDA (MDH) is less than 570 ft" (p2309; size measured
+        // roughly on p2309 and p2311).
+        if let Some(mda) = inp.mda_ft.filter(|&m| (m - a).abs() < 570.0) {
+            let y = r + (mda - a) * ALT_PX_PER_FT;
+            if (y - r).abs() <= ALT_HALF {
+                cv.lines(AMBER, 3.5, &[(ALT_TICK_X0, y), (ALT_X1 + 13.0, y)]);
+            }
+        }
+        // NPA at or below the MDA: the current altitude's digits turn amber (p2307), as its meter readout
+        // (p2311).
+        let below_mda = inp.npa && inp.mda_ft.is_some_and(|m| a <= m);
+        let digits = if below_mda { AMBER } else { GREEN };
 
         // Altitude target (p2307-2308): cyan when selected on the AFS CP, magenta for an FMS constraint;
         // on the scale a bracket with a notch at the scale's left edge (45 px tall), off it the value above
@@ -152,6 +199,28 @@ impl Pfd {
                 let yy = if y > r { top + 4.0 } else { bot - 27.0 };
                 cv.text(c, 28.0, 614.8, yy, &s, Just::Center);
             }
+        }
+
+        // ALT SEL: "Appears, when the following information cannot be displayed": the AFS CP or FCU backup
+        // selected altitude, the FMS constraint. Red (the PDF's text colour), where the target's value goes
+        // above the scale [place inferred]; flashes for 9 s.
+        if self.alt_sel_flag.visible(inp.alt_sel_lost, t) {
+            cv.text(RED, 26.0, 614.8, top + 4.0, "ALT SEL", Just::Center);
+        }
+        // METER pb (p2310-2311): the selected altitude in metres, cyan, left of the target's value above the
+        // scale, and the current altitude in metres, green ("M" cyan) in a yellow box under the barometric
+        // reference; both to 10 m (the figure: 2 500 ft as "760 M") [places and sizes measured roughly].
+        if inp.meter {
+            if let Some((target, _)) = inp.alt_target {
+                let m = (target * 0.3048 / 10.0).round() as i32 * 10;
+                cv.text(CYAN, 24.0, 571.0, top + 4.0, &format!("{m} M"), Just::Right);
+            }
+            let (x0, x1, y0, y1) = (576.0, 697.0, 325.5, 356.8);
+            cv.rect(BLACK, x0, y0, x1, y1);
+            cv.outline(YELLOW, 2.0, &[(x0, y0), (x0, y1), (x1, y1), (x1, y0)]);
+            let m = (a * 0.3048 / 10.0).round() as i32 * 10;
+            cv.text(digits, 26.0, x1 - 30.0, y0 + 5.5, &m.to_string(), Just::Right);
+            cv.text(CYAN, 26.0, x1 - 6.0, y0 + 5.5, "M", Just::Right);
         }
 
         // Ground reference: a red ribbon right of the scale from the ground (altitude minus radio
@@ -183,7 +252,7 @@ impl Pfd {
                              (ALT_BOX_X0, r - ALT_BAND), (ALT_X0, r - ALT_BAND)]);
         }
         let hundreds = (a.abs() / 100.0).floor() as i32;
-        cv.text(GREEN, 29.5, 647.2, r - 10.6, &hundreds.to_string(), Just::Right);
+        cv.text(digits, 29.5, 647.2, r - 10.6, &hundreds.to_string(), Just::Right);
         // The drum shows the tens in 20 ft steps, rolling with the altitude (p2281: 40/20/00 at 1320 ft;
         // p2307: 40/60/80 at a negative altitude, the drum turning the other way).
         cv.mask_begin();
@@ -194,7 +263,7 @@ impl Pfd {
         for k in k0 - 2..=k0 + 3 {
             let v = k * 20;
             let y = r + (v as f32 - a) * ALT_DRUM_PX_PER_FT;
-            cv.text(GREEN, 23.5, 682.0, y - 23.5 * 0.385, &format!("{:02}", v.abs() % 100), Just::Right);
+            cv.text(digits, 23.5, 682.0, y - 23.5 * 0.385, &format!("{:02}", v.abs() % 100), Just::Right);
         }
         cv.mask_use(false);
         // "The current altitude is negative": NEG in white letters down the window's left (p2307)
