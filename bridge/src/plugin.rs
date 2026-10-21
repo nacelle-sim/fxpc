@@ -7,8 +7,9 @@
 //!   the plugin) and steps the systems by the flight-time delta (zero while paused).
 //! - Status: `fxpc/systems/running` (1 while stepping), `fxpc/systems/tick_ms`, `fxpc/systems/start_state`.
 //! - A panic inside FBW's code is caught, logged to Log.txt and stops the systems; X-Plane keeps running.
-//! - Cockpit displays drawn natively (Panel Graphics, `pfd.rs`): the captain PFD is the cockpit device
-//!   `fxpc_pfd_capt`, fed from FBW's IR 1 (IR 2 for CHECK ATT).
+//! - Cockpit displays drawn natively (Panel Graphics): one cockpit device per display unit in
+//!   `cds::units` (the captain PFD, `fxpc_pfd_capt`, fed from FBW's IR 1 and ADR 1), all drawn by
+//!   `display_draw` with the unit's index as refcon.
 //! - Trace (`[trace]` in systems.toml): watched values logged on change, L:var writes from other
 //!   plugins (the glue's commands), and summaries of how many L:vars other plugins read, so one
 //!   Log.txt shows where a cockpit chain breaks (sim run 5: lamps dark, cause not in the log).
@@ -22,9 +23,8 @@ use std::time::{Duration, Instant};
 
 use systems::simulation::StartState;
 
+use crate::cds::{units, Unit};
 use crate::core::{start_state_from_name, Config, Core, TraceConfig};
-use crate::displays::PfdSource;
-use crate::pfd::{Pfd, H as PFD_H, W as PFD_W};
 use crate::pg::*;
 use crate::xplm::*;
 
@@ -43,26 +43,29 @@ struct Plugin {
     displays: Displays,
 }
 
-/// The native displays: devices, font, and the systems variables they read.
+/// The native displays: one cockpit device per display unit, and the font they share.
 struct Displays {
     t0: Instant,
     font: XPLMFontHandle,
-    pfd_dev: XPLMAvionicsID,
-    pfd: Pfd,
-    pfd_frames: u64,
-    pfd_src: PfdSource,
+    devices: Vec<Device>,
+}
+
+/// A display unit and its cockpit device.
+struct Device {
+    unit: Box<dyn Unit>,
+    handle: XPLMAvionicsID,
+    frames: u64,
 }
 
 impl Displays {
     fn new(core: &Core) -> Self {
-        Self {
-            t0: Instant::now(),
-            font: null_mut(),
-            pfd_dev: null_mut(),
-            pfd: Pfd::default(),
-            pfd_frames: 0,
-            pfd_src: PfdSource::new(core),
-        }
+        let devices = units(core).into_iter().map(|unit| Device { unit, handle: null_mut(), frames: 0 }).collect();
+        Self { t0: Instant::now(), font: null_mut(), devices }
+    }
+
+    /// No devices: stands in while `create_displays` holds the real ones.
+    fn none() -> Self {
+        Self { t0: Instant::now(), font: null_mut(), devices: Vec::new() }
     }
 }
 
@@ -429,25 +432,29 @@ fn register(name: &str, writable: bool, refcon: usize, status_ref: bool) -> XPLM
     }
 }
 
-unsafe extern "C" fn pfd_draw(_refcon: *mut c_void) {
-    guard("PFD draw", || {
+/// Draws the display unit whose index is `refcon`.
+unsafe extern "C" fn display_draw(refcon: *mut c_void) {
+    guard("display draw", || {
         STATE.with(|s| {
             let Ok(mut p) = s.try_borrow_mut() else { return };
             let Some(p) = p.as_mut() else { return };
             let d = &mut p.displays;
-            let inp = d.pfd_src.read(&p.core, d.t0.elapsed().as_secs_f64());
-            d.pfd_frames += 1;
-            if d.pfd_frames == 1 || d.pfd_frames == 600 {
-                log(&format!("PFD (fxpc_pfd_capt): frame {}, bound={}, attitude {:?}", d.pfd_frames,
-                             unsafe { XPLMIsAvionicsBound(d.pfd_dev) }, inp.attitude));
-            }
+            let t = d.t0.elapsed().as_secs_f64();
             let mut cv = XplmCanvas { font: d.font };
-            d.pfd.draw(&mut cv, &inp);
+            let Some(dev) = d.devices.get_mut(refcon as usize) else { return };
+            let start = Instant::now();
+            dev.unit.draw(&mut cv, &p.core, t);
+            dev.frames += 1;
+            if dev.frames == 1 || dev.frames == 600 {
+                log(&format!("{} ({}): frame {}, bound={}{}, draw {:.2} ms", dev.unit.name(), dev.unit.id(),
+                             dev.frames, unsafe { XPLMIsAvionicsBound(dev.handle) }, dev.unit.log_detail(),
+                             start.elapsed().as_secs_f64() * 1000.0));
+            }
         })
     })
 }
 
-/// Full brightness for now; DU power from FBW's electrical model comes later.
+/// Full brightness for now; DU power from FBW's electrical model comes later (refcon: the unit's index).
 unsafe extern "C" fn display_brightness(_rheo: c_float, _ambient: c_float, _bus: c_float, _refcon: *mut c_void) -> c_float {
     1.0
 }
@@ -462,22 +469,29 @@ fn create_displays(d: &mut Displays) {
         d.font = XPLMCreateFont(XPLM_CHARSET_ASCII);
         let ok = CString::new(face.to_string_lossy().into_owned()).map(|c| XPLMFontAddFace(d.font, c.as_ptr())).unwrap_or(0);
         if ok == 0 {
-            log(&format!("PFD font not loaded: {}", face.display()));
+            log(&format!("display font not loaded: {}", face.display()));
         }
     }
-    let id = CString::new("fxpc_pfd_capt").unwrap_or_default();
-    let name = CString::new("FXPC captain PFD").unwrap_or_default();
+    for (i, dev) in d.devices.iter_mut().enumerate() {
+        create_device(i, dev);
+    }
+}
+
+fn create_device(index: usize, dev: &mut Device) {
+    let (w, h) = dev.unit.size();
+    let id = CString::new(dev.unit.id()).unwrap_or_default();
+    let name = CString::new(dev.unit.name()).unwrap_or_default();
     let mut params = XPLMCreateAvionics_t {
         structSize: std::mem::size_of::<XPLMCreateAvionics_t>() as c_int,
-        screenWidth: PFD_W as c_int,
-        screenHeight: PFD_H as c_int,
-        bezelWidth: PFD_W as c_int,
-        bezelHeight: PFD_H as c_int,
+        screenWidth: w as c_int,
+        screenHeight: h as c_int,
+        bezelWidth: w as c_int,
+        bezelHeight: h as c_int,
         screenOffsetX: 0,
         screenOffsetY: 0,
         drawOnDemand: 0,
         bezelDrawCallback: None,
-        drawCallback: Some(pfd_draw),
+        drawCallback: Some(display_draw),
         bezelClickCallback: None,
         bezelRightClickCallback: None,
         bezelScrollCallback: None,
@@ -490,19 +504,19 @@ fn create_displays(d: &mut Displays) {
         brightnessCallback: Some(display_brightness),
         deviceID: id.as_ptr(),
         deviceName: name.as_ptr(),
-        refcon: null_mut(),
+        refcon: index as *mut c_void,
         contentType: XPLM_WINDOW_CONTENT_TYPE_PANEL_GRAPHICS,
         windowWithChrome: 0,
         browserLoadFinishedFunc: None,
         browserLoadErrorFunc: None,
     };
-    d.pfd_dev = unsafe { XPLMCreateAvionicsEx(&mut params) };
-    if d.pfd_dev.is_null() {
-        log("PFD device fxpc_pfd_capt not created");
+    dev.handle = unsafe { XPLMCreateAvionicsEx(&mut params) };
+    if dev.handle.is_null() {
+        log(&format!("display device {} not created", dev.unit.id()));
     } else {
         // X-Plane restores a device's popup from Output/preferences/Miscellaneous.prf; keep it closed.
-        unsafe { XPLMSetAvionicsPopupVisible(d.pfd_dev, 0) };
-        log("PFD device fxpc_pfd_capt created (768 x 1024, Panel Graphics)");
+        unsafe { XPLMSetAvionicsPopupVisible(dev.handle, 0) };
+        log(&format!("display device {} created ({w} x {h}, Panel Graphics)", dev.unit.id()));
     }
 }
 
@@ -607,7 +621,7 @@ pub unsafe extern "C" fn XPluginEnable() -> c_int {
         });
         XPLMRegisterFlightLoopCallback(Some(flight_loop), -1.0, null_mut());
         // Devices are created once STATE holds the plugin: X-Plane may call the draw callback at once.
-        let mut d = STATE.with(|s| s.borrow_mut().as_mut().map(|p| std::mem::replace(&mut p.displays, Displays::new(&p.core))));
+        let mut d = STATE.with(|s| s.borrow_mut().as_mut().map(|p| std::mem::replace(&mut p.displays, Displays::none())));
         if let Some(d) = d.as_mut() {
             create_displays(d);
         }
@@ -625,8 +639,10 @@ pub unsafe extern "C" fn XPluginDisable() {
     XPLMUnregisterFlightLoopCallback(Some(flight_loop), null_mut());
     let p = STATE.with(|s| s.borrow_mut().take());
     if let Some(p) = p {
-        if !p.displays.pfd_dev.is_null() {
-            XPLMDestroyAvionics(p.displays.pfd_dev);
+        for dev in &p.displays.devices {
+            if !dev.handle.is_null() {
+                XPLMDestroyAvionics(dev.handle);
+            }
         }
         if !p.displays.font.is_null() {
             XPLMDestroyFont(p.displays.font);

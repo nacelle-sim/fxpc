@@ -1,8 +1,13 @@
 # PFD attitude source (docs/60 §4d): FBW's IR 1 aligns and outputs attitude, so the captain PFD
-# (bridge/src/pfd.rs) draws the sphere instead of the ATT flag. Knob 1 = NAV, align time 1 = instant
+# (bridge/src/pfd/) draws the sphere instead of the ATT flag. Knob 1 = NAV, align time 1 = instant
 # (FBW navigation/adirs.rs: InertialReferenceMode, AlignTime); ADIRU state 2 = aligned (AlignState).
 name = "PFD: IR 1 aligned on ground power gives the captain PFD its attitude"
 start_state = "Apron"
+
+# Minimum counts for the device's own calls in this scenario (tools/fxpc/check.py, plugin-host): with IR 1
+# aligned the captain PFD draws the attitude sphere (a mask), not the ATT flag alone.
+[devices.fxpc_pfd_capt]
+masks = 1
 
 [[step]]
 note = "ground power connected (the systems start stepping during this step)"

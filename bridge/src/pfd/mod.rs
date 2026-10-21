@@ -4,7 +4,7 @@
 //! Its data comes from FBW's Rust systems (PORTABLE), e.g. the IR's ARINC 429 attitude words.
 //!
 //! Drawn, by FCOM section (one file each; data from FBW's systems where they are ported, otherwise from
-//! X-Plane as noted in `displays.rs`, or bench inputs that stay hidden in the sim until their source exists):
+//! X-Plane as noted in `displays/pfd.rs`, or bench inputs that stay hidden in the sim until their source exists):
 //! - -20 on ground (ground.rs): sidestick order and maximum deflection, RWY AHEAD; the FD yaw bar is drawn
 //!   with the FD bars;
 //! - -30 attitude (attitude.rs): sphere, pitch and roll scales, sideslip, chevrons, ATT and CHECK ATT;
@@ -31,24 +31,17 @@
 //! marked [inferred].
 use std::collections::HashMap;
 
-use crate::draw::{Canvas, Just, Pt, Rgba};
+use crate::cds::Flag;
+pub use crate::cds::colour::{AMBER, BLACK, CYAN, GREEN, MAGENTA, RED, WHITE, YELLOW};
+use crate::draw::{Canvas, Just, Pt, Rgba, Shapes};
 
 pub const W: f32 = 768.0;
 pub const H: f32 = 1024.0;
 
-// Colours: bright core of each hue on the p2281 figure [measured].
+// Colours: the CDS palette (cds/colour.rs, measured on p2281), plus the PFD's own shades, bright core
+// of each on the p2281 figure [measured].
 pub const SKY: Rgba = [60.0 / 255.0, 91.0 / 255.0, 148.0 / 255.0, 1.0];
 pub const GROUND: Rgba = [85.0 / 255.0, 53.0 / 255.0, 4.0 / 255.0, 1.0];
-pub const WHITE: Rgba = [1.0, 1.0, 1.0, 1.0];
-pub const YELLOW: Rgba = [252.0 / 255.0, 252.0 / 255.0, 13.0 / 255.0, 1.0];
-pub const AMBER: Rgba = [229.0 / 255.0, 152.0 / 255.0, 27.0 / 255.0, 1.0];
-pub const GREEN: Rgba = [26.0 / 255.0, 236.0 / 255.0, 26.0 / 255.0, 1.0];
-pub const RED: Rgba = [249.0 / 255.0, 0.0, 6.0 / 255.0, 1.0];
-/// Bright core of the baro setting and the altitude target on p2281.
-pub const CYAN: Rgba = [48.0 / 255.0, 212.0 / 255.0, 204.0 / 255.0, 1.0];
-pub const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
-/// Managed targets and constraints (p2281's managed speed target, bright core).
-pub const MAGENTA: Rgba = [230.0 / 255.0, 40.0 / 255.0, 230.0 / 255.0, 1.0];
 /// Airspeed scale background [measured: p2281, uniform 64/64/64].
 pub const TAPE: Rgba = [64.0 / 255.0, 64.0 / 255.0, 64.0 / 255.0, 1.0];
 
@@ -315,35 +308,6 @@ impl Adr {
             Adr::Normal(v) => Some(v),
             _ => None,
         }
-    }
-}
-
-/// A flag that "flashes for 9 s, then remains steady" (FCOM, every PFD flag).
-#[derive(Default)]
-struct Flag {
-    since: Option<f64>,
-}
-
-impl Flag {
-    /// Updates the flag and says whether to draw it this frame. Flash rate 1 Hz [inferred].
-    fn visible(&mut self, on: bool, t: f64) -> bool {
-        if !on {
-            self.since = None;
-            return false;
-        }
-        let t0 = *self.since.get_or_insert(t);
-        let age = t - t0;
-        age >= 9.0 || age.fract() < 0.5
-    }
-
-    /// For flags that flash for 9 s, "then no longer appear" (MACH).
-    fn flashes(&mut self, on: bool, t: f64) -> bool {
-        if !on {
-            self.since = None;
-            return false;
-        }
-        let age = t - *self.since.get_or_insert(t);
-        age < 9.0 && age.fract() < 0.5
     }
 }
 

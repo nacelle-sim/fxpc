@@ -130,7 +130,7 @@ reason = "MSFS collision proxy (ASOBO_tags Collision, no visual role)"
 # Optional: bus (bit mask of the powering buses; default 0 = none, always powered: XLua 2.0.0-b3
 # XPLMDisplay.lua:267), rheostat (zero-based instrument brightness index; default 0), auto_adjust
 # (default 1). Laminar's A330 MCDUs: "8 6 1" [measured]. The first matching entry wins.
-# Captain PFD: drawn natively by the systems plugin (bridge/src/pfd.rs, Panel Graphics, 768 x 1024).
+# Captain PFD: drawn natively by the systems plugin (bridge/src/pfd/, Panel Graphics, 768 x 1024).
 [[screen]]
 material = "SCREEN_DU_PFDL"
 device = "fxpc_pfd_capt"

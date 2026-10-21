@@ -172,6 +172,8 @@ python -m fxpc.shot.rays OBJDIR EYE TARGET   # ray-cast what lies in front of a 
                 # click notes -> out/bench/notes/ (JSON + frame SVG)
 ./fxpc bench render DISPLAY OUT.png [--set K=V | --systems --action NAME --run S --sim REF=V --lvar N=V ...]
                 # one frame (the page's "copy render command" gives the args for what it shows)
+./fxpc bench golden --save NAME | --compare NAME
+                # the frames in bridge/bench/golden.toml -> out/bench/golden/NAME/; compare = byte-identical
 ```
 Pipeline modules: `systems.py` (FBW's Rust systems → `fxpc_systems` plugin; owns 1,889 L:vars,
 docs/60 §9.2) → `behaviour.py` (FBW template expansion) → `templates.py` (one rule per template;
@@ -225,15 +227,20 @@ Measured while building it (2026-10-08; details in the module docstrings):
   (`shot/scripts/click_spots.txt`). X-Plane saves that flag on quit (`_show_hotspots` in
   `Output/preferences/X-Plane.prf`), so a shot script must set it back to 0 before `quit`. Gate `clicks`.
 - **DDS:** X-Plane reads DDS in KTX2's row order (run 6); FBW's BC3 albedos rewrap with no flip.
-- **Native displays (2026-10-13):** drawn in the systems plugin (`bridge/src/pfd.rs` on `draw.rs`'s
-  Canvas; `pg.rs` = Panel Graphics, declared from the XPLM 440 headers in XLua's repo,
+- **Native displays (2026-10-13):** drawn in the systems plugin (`bridge/src/pfd/`, one file per FCOM
+  section, on `draw.rs`'s Canvas and `Shapes`; `pg.rs` = Panel Graphics, declared from the XPLM 440 headers in XLua's repo,
   `xplane-sdk/xlua-master-headers/`). Panel Graphics: convex polygons only; no scissor/stencil setup
   while a rotation is active (clip the sphere with a stencil mask recorded first). The captain PFD
-  (`fxpc_pfd_capt`, 768 x 1024) is clean-room from the FCOM: geometry and colours measured on its
-  figures (`fcom/figs/`, rendered with `pdftoppm`), never from FBW's PFD. FBW's IR needs 28 s of
+  (`fxpc_pfd_capt`, 768 x 1024) is rebuilt from the FCOM: geometry and colours measured on its
+  figures (`fcom/figs/`, rendered with `pdftoppm`); FBW's code is never translated (values only, `docs/10` §2). FBW's IR needs 28 s of
   attitude initialisation after NAV (2 s in its preset quick mode). Shot tests tilt the parked aircraft
   with `override_planepath`; releasing it after a tilt crashes the flight. Systems → display decoding
-  lives in `displays.rs`, shared by the plugin and the bench (`bin/display_bench.rs`). The bench's SVG
+  lives in `displays/` (one file per display, e.g. `PfdCapt`), shared by the plugin and the bench
+  (`bin/display_bench/`). **Device table (2026-10-20):** each display is a `cds::Unit` listed in
+  `cds::units`; the plugin creates one device per unit (refcon = index, one draw callback); shared
+  palette and `Flag` in `cds/`. The gate counts calls per device; a scenario's `[devices.<id>]` sets
+  minimums; a created `fxpc_` device that no `[[screen]]` binds fails. Refactors of shared display code
+  must keep `./fxpc bench golden --compare pre-stage0` identical. The bench's SVG
   matches the sim in geometry and text size (`XPLMFontDrawString` size = SVG em size: a pitch label is
   26 x 18 px in both); only rasterisation and cockpit brightness/glass need the sim (nacelle-sim's runs).
 - **MAT:** glTF's metallicFactor/roughnessFactor are baked in (glass has metallicFactor 0).

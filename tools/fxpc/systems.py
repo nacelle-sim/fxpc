@@ -39,7 +39,7 @@ path = "{bridge}/src/bin/probe.rs"
 
 [[bin]]
 name = "fxpc_display_bench"
-path = "{bridge}/src/bin/display_bench.rs"
+path = "{bridge}/src/bin/display_bench/main.rs"
 
 [features]
 plugin = []
@@ -166,14 +166,25 @@ def build_bench(upstream, out):
 
 
 def build(upstream, out):
-    """Build plugin, probe and display bench; returns paths. Incremental: cargo skips unchanged work."""
+    """Build plugin, probe and display bench, and run our unit tests; returns paths and the test count.
+    Incremental: cargo skips unchanged work."""
     pkg = package(upstream, out)
     _cargo(pkg, "--lib", "--features", "plugin")
     _cargo(pkg, "--bin", "fxpc_systems_probe")
     _cargo(pkg, "--bin", "fxpc_display_bench")
     rel = pkg / "target" / "release"
     return {"plugin": rel / "libfxpc_systems.so", "probe": rel / "fxpc_systems_probe",
-            "bench": rel / "fxpc_display_bench", "pkg": pkg}
+            "bench": rel / "fxpc_display_bench", "pkg": pkg, "tests": unit_tests(pkg)}
+
+
+def unit_tests(pkg):
+    """Our crate's unit tests (display and ECAM logic against the FCOM; FBW's crates are not tested here)."""
+    cmd = ["cargo", "test", "--release", "--lib", "--manifest-path", str(pkg / "Cargo.toml")]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"systems: unit tests failed:\n{(r.stdout + r.stderr)[-4000:]}")
+    m = re.search(r"test result: ok\. (\d+) passed", r.stdout)
+    return int(m.group(1)) if m else 0
 
 
 def probe_vars(paths, out, config):

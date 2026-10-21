@@ -351,7 +351,7 @@ $("#setBtn").onclick = async () => {
 async function pollStatus() {
   if (mode === "systems" && !offline) {
     try {
-      const s = await (await api("/api/status")).json();
+      const s = await (await api("/api/status?d=" + encodeURIComponent(disp.id))).json();
       if (s.running) {
         $("#simtime").textContent = `${s.state} · t ${s.t.toFixed(1)} s · tick ${s.tick_ms.toFixed(2)} ms`;
         const rows = [];
@@ -368,7 +368,7 @@ async function pollStatus() {
 const refName = () => $("#ref").value;
 const refMode = () => store.get("refMode", "overlay");
 function refPreset() {
-  const p = info.refs.find((r) => r.name === refName()) || { x: 0, y: 0, sx: 1, sy: 1 };
+  const p = disp.refs.find((r) => r.name === refName()) || { x: 0, y: 0, sx: 1, sy: 1 };
   return { x: p.x, y: p.y, s: p.sx, sy: p.sy, o: 0.5 };
 }
 function refSettings() { return Object.assign(refPreset(), store.get("ref." + refName(), {})); }
@@ -502,10 +502,19 @@ document.querySelectorAll("#modes button").forEach((b) => b.onclick = () => setM
 $("#zoom").onchange = () => { store.set("zoom", $("#zoom").value); layout(); };
 window.addEventListener("resize", layout);
 
+// Reference figures of the shown display: its placed figures first (bench.toml [display.<id>]).
+function buildRefs() {
+  const refSel = $("#ref"), keep = store.get("refName", "");
+  refSel.innerHTML = "";
+  const none = document.createElement("option"); none.value = ""; none.textContent = "none"; refSel.appendChild(none);
+  for (const r of disp.refs) { const o = document.createElement("option"); o.value = o.textContent = r.name; refSel.appendChild(o); }
+  refSel.value = disp.refs.some((r) => r.name === keep) ? keep : "";
+}
+
 function selectDisplay(id) {
   disp = info.displays.find((d) => d.id === id) || info.displays[0];
   store.set("display", disp.id);
-  buildControls(); layout(); loadNotes();
+  buildControls(); buildRefs(); applyRef(); layout(); loadNotes();
 }
 
 // URL hash presets, e.g. #mode=systems&ref=p2281-2281.png&refmode=overlay&zoom=1 (bookmarkable).
@@ -525,9 +534,6 @@ function applyHash() {
   const sel = $("#display");
   for (const d of info.displays) { const o = document.createElement("option"); o.value = d.id; o.textContent = d.name; sel.appendChild(o); }
   sel.onchange = () => selectDisplay(sel.value);
-  const refSel = $("#ref");
-  for (const r of info.refs) { const o = document.createElement("option"); o.value = o.textContent = r.name; refSel.appendChild(o); }
-  refSel.value = info.refs.some((r) => r.name === store.get("refName", "")) ? store.get("refName", "") : "";
   $("#zoom").value = store.get("zoom", "fit");
   sel.value = store.get("display", info.displays[0].id);
   selectDisplay(sel.value);

@@ -1,0 +1,161 @@
+# Golden renders (`./fxpc bench golden --save NAME | --compare NAME`, tools/fxpc/bench.py): a fixed set
+# of bench frames that must stay byte-identical across refactors of shared display code. Each entry is
+# one `./fxpc bench render DISPLAY OUT.svg ARGS` call; output goes to out/bench/golden/NAME/<name>.svg.
+# Manual frames draw at a fixed time (--time, default 20 s) and systems frames at simulated time, so
+# both are deterministic.
+
+# ---- captain PFD, manual inputs ----------------------------------------------------------------------
+[[golden]]
+name = "pfd_default"
+display = "pfd_capt"
+args = []
+
+[[golden]]
+name = "pfd_flags_failed"
+display = "pfd_capt"
+args = ["--set", "att=0", "--set", "adr=0", "--set", "hdg_ok=0", "--set", "alt_ok=0", "--set", "ra_fail=1",
+        "--set", "vs_ir=0", "--set", "vs_adr=0", "--set", "sf_ok=0", "--set", "other=0", "--set", "lat=0"]
+
+[[golden]]
+name = "pfd_flags_flashing"
+display = "pfd_capt"
+args = ["--set", "att=0", "--set", "adr=0", "--set", "hdg_ok=0", "--time", "1.2"]
+
+[[golden]]
+name = "pfd_attitude_banked"
+display = "pfd_capt"
+args = ["--set", "pitch=12.5", "--set", "roll=-33", "--set", "lat_g=0.12", "--set", "ground=0",
+        "--set", "other_dpitch=6", "--set", "other_dhdg=7"]
+
+[[golden]]
+name = "pfd_chevrons"
+display = "pfd_capt"
+args = ["--set", "pitch=32", "--set", "roll=50", "--set", "ground=0"]
+
+[[golden]]
+name = "pfd_fma_1"
+display = "pfd_capt"
+args = ["--set", "fma=1"]
+[[golden]]
+name = "pfd_fma_2"
+display = "pfd_capt"
+args = ["--set", "fma=2", "--set", "ground=0"]
+[[golden]]
+name = "pfd_fma_3"
+display = "pfd_capt"
+args = ["--set", "fma=3", "--set", "ground=0"]
+[[golden]]
+name = "pfd_fma_4"
+display = "pfd_capt"
+args = ["--set", "fma=4", "--set", "ground=0"]
+[[golden]]
+name = "pfd_fma_5"
+display = "pfd_capt"
+args = ["--set", "fma=5", "--set", "ground=0"]
+[[golden]]
+name = "pfd_fma_6"
+display = "pfd_capt"
+args = ["--set", "fma=6", "--set", "ground=0"]
+[[golden]]
+name = "pfd_fma_7"
+display = "pfd_capt"
+args = ["--set", "fma=7", "--set", "ground=0"]
+[[golden]]
+name = "pfd_fma_8"
+display = "pfd_capt"
+args = ["--set", "fma=8", "--set", "ground=0"]
+
+[[golden]]
+name = "pfd_bugs_1"
+display = "pfd_capt"
+args = ["--set", "bugs=1"]
+[[golden]]
+name = "pfd_bugs_2"
+display = "pfd_capt"
+args = ["--set", "bugs=2", "--set", "ground=0"]
+[[golden]]
+name = "pfd_bugs_3"
+display = "pfd_capt"
+args = ["--set", "bugs=3", "--set", "ground=0", "--set", "cas=250", "--set", "mach=0.62"]
+[[golden]]
+name = "pfd_bugs_4"
+display = "pfd_capt"
+args = ["--set", "bugs=4", "--set", "ground=0"]
+[[golden]]
+name = "pfd_bugs_5"
+display = "pfd_capt"
+args = ["--set", "bugs=5", "--set", "ground=0"]
+[[golden]]
+name = "pfd_bugs_6"
+display = "pfd_capt"
+args = ["--set", "bugs=6", "--set", "ground=0"]
+
+[[golden]]
+name = "pfd_targets_fd_fpv"
+display = "pfd_capt"
+args = ["--set", "ground=0", "--set", "spd_t=1", "--set", "alt_t=1", "--set", "alt_m=1", "--set", "hdg_t=1",
+        "--set", "fd=1", "--set", "fpv=1", "--set", "fd_yaw=0", "--set", "std=1", "--set", "alt=24000",
+        "--set", "alt_tv=26000", "--set", "phase=1", "--set", "ta=0", "--set", "tl=0"]
+
+[[golden]]
+name = "pfd_ils"
+display = "pfd_capt"
+args = ["--set", "ground=0", "--set", "ls_pb=1", "--set", "ls_kind=0", "--set", "ls_marker=1", "--set", "ra_ok=1",
+        "--set", "ra=850", "--set", "min_set=1", "--set", "phase=3"]
+[[golden]]
+name = "pfd_fls"
+display = "pfd_capt"
+args = ["--set", "ground=0", "--set", "ls_pb=1", "--set", "ls_kind=1", "--set", "ls_armed=1"]
+[[golden]]
+name = "pfd_loc_fgs"
+display = "pfd_capt"
+args = ["--set", "ground=0", "--set", "ls_pb=1", "--set", "ls_kind=2", "--set", "ls_latf=1"]
+[[golden]]
+name = "pfd_loc_bc"
+display = "pfd_capt"
+args = ["--set", "ground=0", "--set", "ls_pb=1", "--set", "ls_kind=3", "--set", "ls_bad=1", "--set", "ls_dist=0"]
+
+[[golden]]
+name = "pfd_altitude_fms"
+display = "pfd_capt"
+args = ["--set", "ground=0", "--set", "vdev_on=1", "--set", "mda_on=1", "--set", "npa=1", "--set", "lelev_on=1",
+        "--set", "phase=2", "--set", "alt=1400", "--set", "meter=1", "--set", "alt_sel=1"]
+
+[[golden]]
+name = "pfd_backup_scales"
+display = "pfd_capt"
+args = ["--set", "ground=0", "--set", "adrs_off=1"]
+
+[[golden]]
+name = "pfd_ground_memo"
+display = "pfd_capt"
+args = ["--set", "memo=1", "--set", "eng=1", "--set", "ss_pitch=0.6", "--set", "ss_roll=-0.4", "--set", "rwy_ahead=1",
+        "--set", "fd=1", "--set", "fd_yaw=1", "--set", "ra_ok=1", "--set", "ra=-4"]
+
+# ---- captain PFD, FBW's systems --------------------------------------------------------------------
+[[golden]]
+name = "pfd_sys_cold"
+display = "pfd_capt"
+args = ["--systems", "--state", "Apron", "--run", "2"]
+
+[[golden]]
+name = "pfd_sys_aligned"
+display = "pfd_capt"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--action", "IRs 1-3 NAV (quick align)",
+        "--run", "30"]
+
+[[golden]]
+name = "pfd_sys_ir1_off"
+display = "pfd_capt"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--action", "IRs 1-3 NAV (quick align)",
+        "--run", "30", "--action", "IR 1 OFF", "--run", "3"]
+
+[[golden]]
+name = "pfd_sys_climb"
+display = "pfd_capt"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--action", "IRs 1-3 NAV (quick align)",
+        "--run", "30", "--sim", "sim/flightmodel/failures/onground_any=0", "--sim", "sim/flightmodel2/gear/on_ground=0",
+        "--sim", "sim/flightmodel/position/indicated_airspeed=250", "--sim", "sim/flightmodel/misc/machno=0.55",
+        "--sim", "sim/flightmodel2/position/pressure_altitude=9000", "--sim", "sim/flightmodel/position/vh_ind_fpm=1800",
+        "--sim", "sim/flightmodel/position/theta=8", "--sim", "sim/flightmodel/position/phi=-12",
+        "--sim", "sim/flightmodel/position/y_agl=2500", "--run", "10"]

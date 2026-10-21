@@ -13,7 +13,7 @@
 # vx/vy/vz_acf_axis are in "its own coordinate system" (OpenGL: x right, y up, z aft [inferred]).
 # Every dataref below exists in X-Plane 12.4.4's DataRefs.txt (the gate's `names` check verifies it).
 
-# Read by the native displays (bridge/src/displays.rs, Core::sim): cockpit inputs and surfaces whose FBW
+# Read by the native displays (bridge/src/displays/, Core::sim): cockpit inputs and surfaces whose FBW
 # owner is not ported, X-Plane's own until then: the EFIS baro STD selection (FCU/EFIS panel, nacelle-sim
 # 2026-10-13; see [arinc_from_sim]), speedbrake, pitch and rudder trim (flight controls).
 display_refs = [

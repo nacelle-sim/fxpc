@@ -119,14 +119,6 @@ fn trim_bezel(cv: &mut dyn Canvas) {
     cv.rect(rgb(150, 150, 150), 649.0, sb, 661.4, sb + 1.5);
 }
 
-fn circle(cv: &mut dyn Canvas, c: Rgba, (x, y): Pt, r: f32) {
-    let pts: Vec<Pt> = (0..16).map(|i| {
-        let a = i as f32 * std::f32::consts::TAU / 16.0;
-        (x + r * a.cos(), y + r * a.sin())
-    }).collect();
-    cv.outline(c, 2.0, &pts);
-}
-
 impl Pfd {
     pub(super) fn lower_area(&mut self, cv: &mut dyn Canvas, inp: &PfdInput) {
         let t = inp.time;
@@ -175,7 +167,7 @@ impl Pfd {
         for (i, &d) in SLAT_DOTS.iter().enumerate() {
             let a = SLAT_PATH[i + 1].0;
             let c = if moving && at(st, a) { CYAN } else if at(sf.slat_deg, a) { GREEN } else { WHITE };
-            circle(cv, c, d, 3.5);
+            cv.circle(c, 2.0, d, 3.5, 16);
         }
         for &(a, p) in FLAP_PATH.iter().skip(1) {
             let c = if moving && at(ft, a) { CYAN } else if at(sf.flap_deg, a) { GREEN } else { WHITE };
@@ -259,7 +251,7 @@ impl Pfd {
             let s = format!("{side} {:.1}", deg.abs());
             cv.text(c, 24.5, x0, y0 - 25.0, &s, Just::Left);
             // The degree sign is drawn: X-Plane's font is ASCII only.
-            circle(cv, c, (x0 + 0.65 * 24.5 * s.len() as f32 + 4.0, y0 - 9.0), 2.5);
+            cv.circle(c, 2.0, (x0 + 0.65 * 24.5 * s.len() as f32 + 4.0, y0 - 9.0), 2.5, 16);
         }
     }
 

@@ -48,6 +48,67 @@ pub trait Canvas {
     }
 }
 
+/// Shapes built from the primitives above, so every backend draws the same vertices. A blanket impl
+/// (not default methods) keeps a backend from overriding them. Angles in degrees, counterclockwise from
+/// +X, as `rotate`.
+pub trait Shapes: Canvas {
+    /// Circle outline through `n` points.
+    fn circle(&mut self, c: Rgba, width: f32, centre: Pt, r: f32, n: usize) {
+        self.outline(c, width, &circle_pts(centre, r, n));
+    }
+    /// Filled circle (a convex `n`-gon).
+    fn disc(&mut self, c: Rgba, centre: Pt, r: f32, n: usize) {
+        self.polygon(c, &circle_pts(centre, r, n));
+    }
+    /// Arc outline from `from` to `to` degrees.
+    fn arc(&mut self, c: Rgba, width: f32, centre: Pt, r: f32, from: f32, to: f32) {
+        self.strip(c, width, &arc_pts(centre, r, from, to));
+    }
+    /// Filled ring sector between radii `r0` and `r1`: one convex quad per arc segment.
+    fn ring(&mut self, c: Rgba, centre: Pt, r0: f32, r1: f32, from: f32, to: f32) {
+        let (inner, outer) = (arc_pts(centre, r0, from, to), arc_pts(centre, r1, from, to));
+        for i in 1..inner.len() {
+            self.polygon(c, &[inner[i - 1], outer[i - 1], outer[i], inner[i]]);
+        }
+    }
+    /// Dashed straight line from `a` to `b`, starting with a dash.
+    fn dashed(&mut self, c: Rgba, width: f32, a: Pt, b: Pt, dash: f32, gap: f32) {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let len = dx.hypot(dy);
+        if len <= 0.0 || dash <= 0.0 {
+            return;
+        }
+        let at = |s: f32| (a.0 + dx * s / len, a.1 + dy * s / len);
+        let mut pts = vec![];
+        let mut s = 0.0;
+        while s < len {
+            pts.push(at(s));
+            pts.push(at((s + dash).min(len)));
+            s += dash + gap.max(0.0);
+        }
+        self.lines(c, width, &pts);
+    }
+}
+
+impl<C: Canvas + ?Sized> Shapes for C {}
+
+/// `n` points on a circle, the first on +X.
+pub fn circle_pts((x, y): Pt, r: f32, n: usize) -> Vec<Pt> {
+    (0..n).map(|i| {
+        let a = i as f32 * std::f32::consts::TAU / n as f32;
+        (x + r * a.cos(), y + r * a.sin())
+    }).collect()
+}
+
+/// Points along an arc from `from` to `to` degrees, both ends included, at most 3° apart.
+pub fn arc_pts((x, y): Pt, r: f32, from: f32, to: f32) -> Vec<Pt> {
+    let n = ((to - from).abs() / 3.0).ceil().max(1.0) as usize;
+    (0..=n).map(|i| {
+        let a = (from + (to - from) * i as f32 / n as f32).to_radians();
+        (x + r * a.cos(), y + r * a.sin())
+    }).collect()
+}
+
 /// Draws nothing: steps a display's state (flag timers, latches) between the frames that are kept.
 pub struct Null;
 
@@ -211,5 +272,41 @@ fill=\"{}\" text-anchor=\"{anchor}\">{}</text>", self.font, col(c), esc(s));
             self.body.push_str(&format!("<g clip-path=\"url(#m{})\">", self.masks.len() - 1));
             self.clip_open = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arcs_keep_both_ends_and_short_segments() {
+        let pts = arc_pts((10.0, 20.0), 50.0, 90.0, -45.0);
+        let (first, last) = (pts[0], pts[pts.len() - 1]);
+        assert!((first.0 - 10.0).abs() < 1e-3 && (first.1 - 70.0).abs() < 1e-3);
+        assert!((last.0 - (10.0 + 50.0 * 0.70710677)).abs() < 1e-3 && (last.1 - (20.0 - 50.0 * 0.70710677)).abs() < 1e-3);
+        assert_eq!(pts.len(), 46); // 135 deg in 45 steps of 3 deg
+    }
+
+    #[test]
+    fn dashes_start_with_a_dash_and_stay_on_the_line() {
+        struct Rec(Vec<Pt>);
+        impl Canvas for Rec {
+            fn polygon(&mut self, _: Rgba, _: &[Pt]) {}
+            fn lines(&mut self, _: Rgba, _: f32, pts: &[Pt]) { self.0.extend_from_slice(pts) }
+            fn strip(&mut self, _: Rgba, _: f32, _: &[Pt]) {}
+            fn outline(&mut self, _: Rgba, _: f32, _: &[Pt]) {}
+            fn text(&mut self, _: Rgba, _: f32, _: f32, _: f32, _: &str, _: Just) {}
+            fn push(&mut self) {}
+            fn pop(&mut self) {}
+            fn translate(&mut self, _: f32, _: f32) {}
+            fn rotate(&mut self, _: f32, _: f32, _: f32) {}
+            fn mask_begin(&mut self) {}
+            fn mask_end(&mut self) {}
+            fn mask_use(&mut self, _: bool) {}
+        }
+        let mut r = Rec(vec![]);
+        r.dashed([1.0; 4], 1.0, (0.0, 0.0), (10.0, 0.0), 3.0, 2.0);
+        assert_eq!(r.0, vec![(0.0, 0.0), (3.0, 0.0), (5.0, 0.0), (8.0, 0.0)]); // 3 + 2 + 3, then a 2 px gap
     }
 }

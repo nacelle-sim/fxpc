@@ -13,8 +13,9 @@
  * Cockpit devices (XPLM 440 avionics + Panel Graphics, xplane-sdk/xlua-master-headers): a device the plugin
  * creates is drawn once per frame; the stubs count primitives and check that transform and stencil calls
  * balance, that a mask is recorded with no rotation active, and that the plugin's XPLMCreateAvionics_t
- * has the 440 size. "HOST: device ..." reports it; a device left after disable, no draw, or an unbalanced
- * draw fails the run.
+ * has the 440 size. "HOST: device ..." reports each device's own counts (calls made while it draws); a
+ * device left after disable, no draw, or an unbalanced draw fails the run, as does any Panel Graphics call
+ * made outside a draw.
  *
  * Copyright (C) 2026 FXPC. GPLv3.
  */
@@ -128,15 +129,20 @@ typedef struct {
     void *browserLoadFinished, *browserLoadError; /* XPLM440 */
 } CreateAvionics;
 typedef struct { float x, y; } Vertex;
-typedef struct { int live, w, h, draws, size_ok; char id[65]; void (*draw)(void *); void *ref; } Device;
-static Device devices[8];
+typedef struct {
+    int live, w, h, draws, size_ok, masks; char id[65]; void (*draw)(void *); void *ref;
+    long polys, lines, texts, bad;
+} Device;
+/* Every cockpit display is a device: 8 DUs, plus ISIS, RMPs, FCU, clock, RTPI, BAT, OITs, EFBs. */
+#define MAX_DEVICES 32
+static Device devices[MAX_DEVICES];
 static int ndevices;
-static long pg_polys, pg_lines, pg_texts, pg_bad;
-static int pg_depth, pg_rotated[64], pg_recording, pg_masks;
-static int in_draw;
+static Device *cur;   /* the device being drawn, NULL outside a draw */
+static long pg_bad;   /* calls made outside any draw */
+static int pg_depth, pg_rotated[64], pg_recording;
 
 void *XPLMCreateAvionicsEx(CreateAvionics *p) {
-    if (ndevices >= 8 || !p) return NULL;
+    if (ndevices >= MAX_DEVICES || !p) return NULL;
     Device *d = &devices[ndevices++];
     d->live = 1; d->w = p->screenWidth; d->h = p->screenHeight; d->draw = p->drawCallback; d->ref = p->refcon;
     d->size_ok = p->structSize == (int)sizeof(CreateAvionics);
@@ -148,41 +154,43 @@ int XPLMIsAvionicsBound(void *h) { return h != NULL; }
 void XPLMSetAvionicsPopupVisible(void *h, int v) { (void)h; (void)v; }
 void XPLMGetSystemPath(char *out) { strcpy(out, "./"); }
 
-#define PG_CHECK() do { if (!in_draw) pg_bad++; } while (0)
+#define PG_CHECK() do { if (!cur) pg_bad++; } while (0)
+#define BAD() do { if (cur) cur->bad++; else pg_bad++; } while (0)
+#define COUNT(field) do { if (cur) cur->field++; } while (0)
 unsigned XPLMMakeColor(float r, float g, float b, float a) {
     return ((unsigned)(r * 255) << 24) | ((unsigned)(g * 255) << 16) | ((unsigned)(b * 255) << 8) | (unsigned)(a * 255);
 }
-static void count_line(int n, int min) { PG_CHECK(); if (n < min) pg_bad++; pg_lines++; }
-void XPLMLinesWithWidth(unsigned c, float w, const Vertex *v, int n) { (void)c; (void)w; (void)v; count_line(n, 2); if (n % 2) pg_bad++; }
+static void count_line(int n, int min) { PG_CHECK(); if (n < min) BAD(); COUNT(lines); }
+void XPLMLinesWithWidth(unsigned c, float w, const Vertex *v, int n) { (void)c; (void)w; (void)v; count_line(n, 2); if (n % 2) BAD(); }
 void XPLMLineStripWithWidth(unsigned c, float w, const Vertex *v, int n) { (void)c; (void)w; (void)v; count_line(n, 2); }
 void XPLMLineLoopWithWidth(unsigned c, float w, const Vertex *v, int n) { (void)c; (void)w; (void)v; count_line(n, 2); }
-void XPLMPolygon(unsigned c, const Vertex *v, int n) { (void)c; (void)v; PG_CHECK(); if (n < 3) pg_bad++; pg_polys++; }
+void XPLMPolygon(unsigned c, const Vertex *v, int n) { (void)c; (void)v; PG_CHECK(); if (n < 3) BAD(); COUNT(polys); }
 void *XPLMCreateFont(int charset) { (void)charset; static int font; return &font; }
 void XPLMDestroyFont(void *f) { (void)f; }
 int XPLMFontAddFace(void *f, const char *path) { (void)f; (void)path; return 1; }
 void XPLMFontDrawString(void *f, unsigned c, float size, float x, float y, const char *s, int j) {
-    (void)f; (void)c; (void)size; (void)x; (void)y; (void)j; PG_CHECK(); if (!s) pg_bad++; pg_texts++;
+    (void)f; (void)c; (void)size; (void)x; (void)y; (void)j; PG_CHECK(); if (!s) BAD(); COUNT(texts);
 }
 void XPLMTransformPush(void) { PG_CHECK(); if (pg_depth < 63) pg_rotated[pg_depth + 1] = pg_rotated[pg_depth]; pg_depth++; }
-void XPLMTransformPop(void) { PG_CHECK(); if (--pg_depth < 0) { pg_bad++; pg_depth = 0; } }
-void XPLMTransformTranslate(float dx, float dy) { (void)dx; (void)dy; PG_CHECK(); if (!pg_depth) pg_bad++; }
-void XPLMTransformRotate(float x, float y, float a) { (void)x; (void)y; (void)a; PG_CHECK(); if (!pg_depth) pg_bad++; else pg_rotated[pg_depth] = 1; }
+void XPLMTransformPop(void) { PG_CHECK(); if (--pg_depth < 0) { BAD(); pg_depth = 0; } }
+void XPLMTransformTranslate(float dx, float dy) { (void)dx; (void)dy; PG_CHECK(); if (!pg_depth) BAD(); }
+void XPLMTransformRotate(float x, float y, float a) { (void)x; (void)y; (void)a; PG_CHECK(); if (!pg_depth) BAD(); else pg_rotated[pg_depth] = 1; }
 void XPLMBeginSetupStencilMask(unsigned bits, unsigned mask) {
-    PG_CHECK(); if (pg_recording || pg_rotated[pg_depth] || bits > 255 || mask > 255 || (bits & ~mask)) pg_bad++; pg_recording = 1;
+    PG_CHECK(); if (pg_recording || pg_rotated[pg_depth] || bits > 255 || mask > 255 || (bits & ~mask)) BAD(); pg_recording = 1;
 }
-void XPLMEndSetupStencilMask(void) { PG_CHECK(); if (!pg_recording) pg_bad++; pg_recording = 0; pg_masks++; }
-void XPLMUseStencilMask(unsigned bits, unsigned mask) { PG_CHECK(); if (pg_recording || bits > 255 || mask > 255) pg_bad++; }
-void XPLMClearStencilMask(void) { PG_CHECK(); if (pg_recording) pg_bad++; }
+void XPLMEndSetupStencilMask(void) { PG_CHECK(); if (!pg_recording) BAD(); pg_recording = 0; COUNT(masks); }
+void XPLMUseStencilMask(unsigned bits, unsigned mask) { PG_CHECK(); if (pg_recording || bits > 255 || mask > 255) BAD(); }
+void XPLMClearStencilMask(void) { PG_CHECK(); if (pg_recording) BAD(); }
 
 static void draw_devices(void) {
     for (int i = 0; i < ndevices; i++) {
         Device *d = &devices[i];
         if (!d->live || !d->draw) continue;
         pg_depth = 0; pg_rotated[0] = 0; pg_recording = 0;
-        in_draw = 1;
+        cur = d;
         d->draw(d->ref);
-        in_draw = 0;
-        if (pg_depth != 0 || pg_recording) pg_bad++;
+        if (pg_depth != 0 || pg_recording) BAD();
+        cur = NULL;
         d->draws++;
     }
 }
@@ -263,11 +271,12 @@ int main(int argc, char **argv) {
     for (int i = 0; i < ndevices; i++) {
         Device *d = &devices[i];
         printf("HOST: device %s %dx%d: %d draws, %ld polygons, %ld line calls, %ld texts, %d masks, %ld bad calls, struct size %s, %s\n",
-               d->id, d->w, d->h, d->draws, pg_polys, pg_lines, pg_texts, pg_masks, pg_bad,
+               d->id, d->w, d->h, d->draws, d->polys, d->lines, d->texts, d->masks, d->bad,
                d->size_ok ? "ok" : "MISMATCH", d->live ? "LEFT after disable" : "destroyed");
         dev_left += d->live;
-        ok &= d->draws > 0 && d->size_ok;
+        ok &= d->draws > 0 && d->size_ok && d->bad == 0;
     }
+    if (pg_bad) printf("HOST: %ld Panel Graphics calls outside any device draw\n", pg_bad);
     ok &= dev_left == 0 && pg_bad == 0;
     ok &= left == 0 && !loop_fn && failures == 0;
     printf("HOST_RESULT %s\n", ok ? "PASS" : "FAIL");

@@ -149,7 +149,7 @@ impl Pfd {
         if ap.ls_pb && !ap.lateral_failed {
             let dots: Vec<Pt> = [-2.0, -1.0, 1.0, 2.0].iter().map(|d| (CX + d * DOT, LOC_Y)).collect();
             for (x, y) in dots {
-                cv.outline(WHITE, 1.5, &circle(x, y, DOT_R));
+                cv.circle(WHITE, 1.5, (x, y), DOT_R, 12);
             }
             if let Some(dev) = ap.lateral {
                 // LOC: "Flashes, and continues to flash if" 15-1000 ft, CAT2/CAT3 on the FMA, LOC, LAND or
@@ -186,7 +186,7 @@ impl Pfd {
         }
         if ap.ls_pb && !ap.vertical_failed {
             for d in [-2.0, -1.0, 1.0, 2.0] {
-                cv.outline(WHITE, 1.5, &circle(GS_X, CY + d * DOT, DOT_R));
+                cv.circle(WHITE, 1.5, (GS_X, CY + d * DOT), DOT_R, 12);
             }
             if let Some(dev) = ap.vertical {
                 // G/S: flashes 100-1000 ft, CAT2/CAT3, G/S or LAND engaged, more than one dot off (p2335).
@@ -292,11 +292,4 @@ fn deviation(cv: &mut dyn Canvas, dev: f32, lateral: bool, fls: bool, w: f32) {
             diamond(cv, w, x, y, sz, lateral);
         }
     }
-}
-
-fn circle(x: f32, y: f32, r: f32) -> Vec<Pt> {
-    (0..12).map(|i| {
-        let a = i as f32 * std::f32::consts::TAU / 12.0;
-        (x + r * a.cos(), y + r * a.sin())
-    }).collect()
 }

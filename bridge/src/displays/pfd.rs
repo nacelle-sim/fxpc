@@ -1,34 +1,12 @@
-//! Wiring between FBW's systems and the native displays: which systems variables each display reads
-//! and how they are decoded. No X-Plane dependency, so the plugin (`plugin.rs`) and the display bench
-//! (`bin/display_bench.rs`) feed the displays through the same code.
-use systems::shared::arinc429::{Arinc429Word, SignStatus};
+//! The captain PFD's inputs from FBW's systems (IR 1, ADR 1, RA 1-3, SFCC 1, LGCIU 1) and, while FBW's
+//! flight controls, engines and FCU are not ported, from X-Plane.
+use systems::shared::arinc429::Arinc429Word;
 
+use super::{adr, arinc, raw, sim};
+use crate::cds::Unit;
 use crate::core::Core;
-use crate::pfd::{Adr, Approach, Baro, FmsPhase, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, VsSource};
-
-/// An ARINC 429 word from FBW's systems (f64 carrying the f32 value and the sign status), if its
-/// status is normal operation.
-pub fn arinc(core: &Core, i: Option<usize>) -> Option<f32> {
-    let v = core.registry.lvars.get(i?)?.value;
-    let w = Arinc429Word::<f64>::from(v);
-    w.is_normal_operation().then(|| w.value() as f32)
-}
-
-/// An ADR word as the display treats it (functional test values are shown as normal).
-pub fn adr(core: &Core, i: Option<usize>) -> Adr {
-    let Some(v) = i.and_then(|i| core.registry.lvars.get(i)).map(|l| l.value) else { return Adr::Fail };
-    let w = Arinc429Word::<f64>::from(v);
-    match w.ssm() {
-        SignStatus::NormalOperation | SignStatus::FunctionalTest => Adr::Normal(w.value() as f32),
-        SignStatus::NoComputedData => Adr::NoData,
-        SignStatus::FailureWarning => Adr::Fail,
-    }
-}
-
-/// A plain (non-ARINC) systems variable.
-fn raw(core: &Core, i: Option<usize>) -> Option<f64> {
-    core.registry.lvars.get(i?).map(|l| l.value)
-}
+use crate::draw::Canvas;
+use crate::pfd::{Adr, Approach, Baro, FmsPhase, Pfd, PfdInput, SlatsFlaps, SpeedBugs, Speedbrake, VsSource, H, W};
 
 /// X-Plane datarefs the lower area reads while FBW's flight controls (THS, rudder trim, spoilers) are
 /// not ported: X-Plane's flight model moves those surfaces (overlays/systems.toml `display_refs`).
@@ -49,10 +27,6 @@ const XP_ELEVATION: &str = "sim/flightmodel/position/elevation";
 /// Engines running while FBW's engines are not ported (X-Plane's, "Engine on and using fuel").
 const XP_ENG_RUNNING: [&str; 4] = ["sim/flightmodel/engine/ENGN_running[0]", "sim/flightmodel/engine/ENGN_running[1]",
                                    "sim/flightmodel/engine/ENGN_running[2]", "sim/flightmodel/engine/ENGN_running[3]"];
-
-fn sim(core: &Core, dataref: &str) -> Option<f64> {
-    core.sim.get(dataref).copied()
-}
 
 /// "The total combination of the captain's and first officer's sidestick orders" (FCOM p2284): their sum,
 /// limited to full deflection [inferred].
@@ -266,5 +240,38 @@ impl PfdSource {
                 if baro == Some(Baro::Std) { arinc(core, self.alt[5]) } else { arinc(core, self.alt[4]) }
             }).flatten(),
         }
+    }
+}
+
+/// The captain PFD as a cockpit device: `fxpc_pfd_capt` on `SCREEN_DU_PFDL` (overlays/models.toml).
+pub struct PfdCapt {
+    src: PfdSource,
+    pfd: Pfd,
+    attitude: Option<(f32, f32)>,
+}
+
+impl PfdCapt {
+    pub fn new(core: &Core) -> Self {
+        Self { src: PfdSource::new(core), pfd: Pfd::default(), attitude: None }
+    }
+}
+
+impl Unit for PfdCapt {
+    fn id(&self) -> &'static str {
+        "fxpc_pfd_capt"
+    }
+    fn name(&self) -> &'static str {
+        "FXPC captain PFD"
+    }
+    fn size(&self) -> (f32, f32) {
+        (W, H)
+    }
+    fn draw(&mut self, cv: &mut dyn Canvas, core: &Core, t: f64) {
+        let inp = self.src.read(core, t);
+        self.attitude = inp.attitude;
+        self.pfd.draw(cv, &inp);
+    }
+    fn log_detail(&self) -> String {
+        format!(", attitude {:?}", self.attitude)
     }
 }

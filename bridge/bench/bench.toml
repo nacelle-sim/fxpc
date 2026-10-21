@@ -1,35 +1,10 @@
-# Display bench presets (`./fxpc bench`, bridge/src/bin/display_bench.rs), for systems mode: FBW's
+# Display bench presets (`./fxpc bench`, bridge/src/bin/display_bench/), for systems mode: FBW's
 # A380 systems run without X-Plane, fed by stand-in datarefs (the parked aircraft in core.rs, PARKED,
 # plus the sliders below) through the same A:var mapping the plugin uses (overlays/systems.toml).
 # Compiled into the bench; edit, then rerun `./fxpc bench`.
 
 # Start state for a fresh systems run (core.rs start_state_from_name). Apron = parked, cold.
 start_state = "Apron"
-
-# Shown in the status table. `arinc` entries are ARINC 429 words: value and sign status (SSM) decoded.
-watch = [
-    "A32NX_ELEC_DC_1_BUS_IS_POWERED",
-    "A32NX_ELEC_AC_1_BUS_IS_POWERED",
-    "A32NX_ADIRS_ADIRU_1_STATE",
-    "A32NX_ADIRS_ADIRU_2_STATE",
-]
-arinc = [
-    "A32NX_ADIRS_IR_1_PITCH",
-    "A32NX_ADIRS_IR_1_ROLL",
-    "A32NX_ADIRS_IR_1_BODY_LATERAL_ACC",
-    "A32NX_ADIRS_IR_1_HEADING",
-    "A32NX_ADIRS_IR_1_TRACK",
-    "A32NX_ADIRS_ADR_1_COMPUTED_AIRSPEED",
-    "A32NX_ADIRS_ADR_1_MACH",
-    "A32NX_ADIRS_ADR_1_BARO_CORRECTED_ALTITUDE_1",
-    "A32NX_ADIRS_ADR_1_ALTITUDE",
-    "A32NX_FCU_LEFT_EIS_BARO_HPA",
-    "A32NX_ADIRS_ADR_1_BAROMETRIC_VERTICAL_SPEED",
-    "A32NX_ADIRS_IR_1_VERTICAL_SPEED",
-    "A32NX_RA_1_RADIO_ALTITUDE",
-    "A32NX_ADIRS_IR_2_PITCH",
-    "A32NX_ADIRS_IR_2_ROLL",
-]
 
 # Sliders over stand-in datarefs. `refs` all take the slider value (e.g. true and magnetic heading).
 [[sim]]
@@ -165,18 +140,46 @@ lvar = { A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB = 0 }
 name = "IRs 1-3 OFF"
 lvar = { A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB = 0, A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB = 0, A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB = 0 }
 
-# Reference figures (fcom/figs/, local only, never committed): where each lands on the device, in
+# ---- per display (`[display.<id>]`, the bench's display id) ---------------------------------------
+# `watch` and `arinc`: the status table while the display is shown (`arinc` entries are ARINC 429 words:
+# value and sign status, SSM, decoded). `[[display.<id>.reference]]`: reference figures, see below.
+[display.pfd_capt]
+watch = [
+    "A32NX_ELEC_DC_1_BUS_IS_POWERED",
+    "A32NX_ELEC_AC_1_BUS_IS_POWERED",
+    "A32NX_ADIRS_ADIRU_1_STATE",
+    "A32NX_ADIRS_ADIRU_2_STATE",
+]
+arinc = [
+    "A32NX_ADIRS_IR_1_PITCH",
+    "A32NX_ADIRS_IR_1_ROLL",
+    "A32NX_ADIRS_IR_1_BODY_LATERAL_ACC",
+    "A32NX_ADIRS_IR_1_HEADING",
+    "A32NX_ADIRS_IR_1_TRACK",
+    "A32NX_ADIRS_ADR_1_COMPUTED_AIRSPEED",
+    "A32NX_ADIRS_ADR_1_MACH",
+    "A32NX_ADIRS_ADR_1_BARO_CORRECTED_ALTITUDE_1",
+    "A32NX_ADIRS_ADR_1_ALTITUDE",
+    "A32NX_FCU_LEFT_EIS_BARO_HPA",
+    "A32NX_ADIRS_ADR_1_BAROMETRIC_VERTICAL_SPEED",
+    "A32NX_ADIRS_IR_1_VERTICAL_SPEED",
+    "A32NX_RA_1_RADIO_ALTITUDE",
+    "A32NX_ADIRS_IR_2_PITCH",
+    "A32NX_ADIRS_IR_2_ROLL",
+]
+
+# Reference figures (fcom/figs/, local only, never committed): where each lands on the display, in
 # device px (x, y: the figure's top-left corner, Y down) and device px per figure px (sx, sy). The FCOM
 # overview figure (DSC-31-20-20-10, p2281) shows the DU image as the black area 1150 x 1533 px at
 # (754, 1016) in the 400 dpi render, inside a 21 px bevel; that is exactly the DU's 3:4, so one scale.
-[[reference]]
+[[display.pfd_capt.reference]]
 file = "p2281hi-2281.png"
 x = -503.6
 y = -678.6
 sx = 0.6679
 sy = 0.6679
 
-[[reference]]
+[[display.pfd_capt.reference]]
 file = "p2281-2281.png"      # the same page at 150 dpi
 x = -503.6
 y = -678.6
@@ -186,7 +189,7 @@ sy = 1.78107
 # On ground indications (DSC-31-20-20-20, p2284 at 400 dpi; the page is A5): aircraft symbol centre at
 # (1068, 1456) figure px on the device's (336, 375.7); 0.612 device px per figure px from the sphere's
 # sides and the wings (bridge/src/pfd/ground.rs). Its pitch scale is 11 % larger than p2281's.
-[[reference]]
+[[display.pfd_capt.reference]]
 file = "p2284hi-2284.png"
 x = -317.6
 y = -515.4
@@ -195,7 +198,7 @@ sy = 0.612
 
 # ILS approach (DSC-31-20-20-110, p2334 at 400 dpi): aircraft symbol centre at (1046.5, 945.5) figure px,
 # 0.612 as p2284 (bridge/src/pfd/approach.rs). Below the sphere the figure runs about 5 px low.
-[[reference]]
+[[display.pfd_capt.reference]]
 file = "p2334hi-2334.png"
 x = -304.5
 y = -202.9
@@ -204,7 +207,7 @@ sy = 0.612
 
 # Backup scales (DSC-31-20-20-130, p2348 at 400 dpi): aircraft symbol centre at (986.5, 1575) figure px,
 # 0.612 as p2284 (bridge/src/pfd/backup.rs).
-[[reference]]
+[[display.pfd_capt.reference]]
 file = "p2348hi-2348.png"
 x = -267.7
 y = -588.2

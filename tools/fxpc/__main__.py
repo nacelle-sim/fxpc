@@ -292,8 +292,8 @@ def cmd_systems(args):
     mapped = sum(1 for a in d["avars"] if a["ref"])
     print(f"systems: FBW a380_systems built natively ({time.time() - t0:.0f} s): {len(d['lvars'])} L:vars "
           f"({written} written by the systems), {len(d['avars'])} A:vars ({mapped} from datarefs), "
-          f"flight-file initial values for {len(init)} start states; {n} PORTABLE crate files compiled "
-          f"-> {args.out}/work/systems_vars.json")
+          f"flight-file initial values for {len(init)} start states; {n} PORTABLE crate files compiled; "
+          f"{paths['tests']} unit tests passed -> {args.out}/work/systems_vars.json")
 
 
 def cmd_assemble(args):
@@ -372,7 +372,8 @@ def main(argv=None):
             sp.add_argument("--port", type=int, default=8380)
             sp.add_argument("--open", action="store_true", help="open the page in the default browser")
             sp.add_argument("render", nargs=argparse.REMAINDER,
-                            help="render DISPLAY OUT.svg|OUT.png [ARGS]: one frame instead of the live page")
+                            help="render DISPLAY OUT.svg|OUT.png [ARGS]: one frame instead of the live page; "
+                                 "golden --save|--compare NAME: the frames in bridge/bench/golden.toml")
     args = ap.parse_args(argv)
     rc = {"build": cmd_build, "ingest": cmd_ingest, "classify": cmd_classify, "models": cmd_models,
             "preview": cmd_preview, "assemble": cmd_assemble, "check": cmd_check, "systems": cmd_systems,

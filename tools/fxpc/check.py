@@ -807,9 +807,10 @@ def check_plugin_host(out, xplane):
     declare = []
     for r in refs + ["sim/time/paused", "sim/time/total_flight_time_sec", "sim/flightmodel/engine/ENGN_running"]:
         declare += ["simt", r, str(types.get(r, 2)), "0"]
-    passed, problems, outputs = [], [], {}
+    passed, problems, outputs, device_mins = [], [], {}, {}
     for sc in sorted(SCENARIOS.glob("*.toml")):
         data = tomllib.loads(sc.read_text())
+        device_mins[sc.stem] = data.get("devices", {})
         script = list(declare)
         for k, v in data.get("sim", {}).items():
             script += ["sim", k, repr(float(v))]
@@ -853,9 +854,10 @@ def check_plugin_host(out, xplane):
         passed.append("late-weather")
     summary = [l for l in text.splitlines() if l.startswith("HOST:") and "frames" in l]
     # Native displays (docs/60 §4d): every device the screens object binds that the plugin owns
-    # (fxpc_*, not the XLua display test's fxpc_test_*) is created and drawn in every scenario; in the
-    # PFD scenario, where IR 1 is aligned, the captain PFD draws the attitude sphere (a mask), not the
-    # ATT flag alone.
+    # (fxpc_*, not the XLua display test's fxpc_test_*) is created and drawn in every scenario, and every
+    # fxpc_ device the plugin creates is bound to a screen. A scenario's `[devices.<id>]` table gives
+    # minimum counts for that device's own calls in it (draws, polygons, lines, texts, masks), e.g. the
+    # captain PFD's attitude sphere (a mask) once IR 1 is aligned.
     screens = out / "FXPC_A380X/objects/A380_COCKPIT_SCREENS.obj"
     bound = sorted({m for m in re.findall(r"ATTR_cockpit_device\s+(\S+)", screens.read_text() if screens.exists() else "")
                     if m.startswith("fxpc_") and not m.startswith("fxpc_test_")})
@@ -863,15 +865,27 @@ def check_plugin_host(out, xplane):
     for name, out_text in outputs.items():
         for m in re.finditer(r"HOST: device (\S+) (\d+)x(\d+): (\d+) draws, (\d+) polygons, (\d+) line calls, "
                              r"(\d+) texts, (\d+) masks", out_text):
-            drawn.setdefault(m.group(1), {})[name] = (int(m.group(4)), int(m.group(5)), int(m.group(8)))
+            drawn.setdefault(m.group(1), {})[name] = dict(zip(("draws", "polygons", "lines", "texts", "masks"),
+                                                              map(int, m.group(4, 5, 6, 7, 8))))
     for dev in bound:
         runs = drawn.get(dev, {})
-        if len(runs) < len(outputs) or any(d == 0 for d, _, _ in runs.values()):
+        if len(runs) < len(outputs) or any(r["draws"] == 0 for r in runs.values()):
             problems.append(f"device {dev}: created and drawn in {len(runs)} of {len(outputs)} runs")
-        elif dev == "fxpc_pfd_capt" and runs.get("pfd_attitude", (0, 0, 0))[2] == 0:
-            problems.append("fxpc_pfd_capt: no attitude sphere drawn with IR 1 aligned (pfd_attitude)")
-    devs = "; ".join(f"{d}: {sum(v[0] for v in drawn.get(d, {}).values())} draws, "
-                     f"{drawn.get(d, {}).get('pfd_attitude', (0, 0, 0))[1]} polygons with IR 1 aligned" for d in bound)
+    unbound = sorted(d for d in drawn if d.startswith("fxpc_") and not d.startswith("fxpc_test_") and d not in bound)
+    if unbound:
+        problems.append(f"devices created but bound to no screen (overlays/models.toml [[screen]]): {unbound}")
+    for sc, mins in device_mins.items():
+        for dev, need in mins.items():
+            got = drawn.get(dev, {}).get(sc, {})
+            short = [f"{k} {got.get(k, 0)} < {v}" for k, v in need.items() if got.get(k, 0) < v]
+            if short:
+                problems.append(f"{dev} in {sc}: {', '.join(short)}")
+    def scene(d):   # the scenario that sets minimums for the device, else the one with the most polygons
+        runs = drawn.get(d, {})
+        named = [sc for sc, mins in device_mins.items() if d in mins and sc in runs]
+        return named[0] if named else max(runs, key=lambda sc: runs[sc]["polygons"], default=None)
+    devs = "; ".join(f"{d}: {sum(v['draws'] for v in drawn.get(d, {}).values())} draws, "
+                     f"{drawn.get(d, {}).get(scene(d), {}).get('polygons', 0)} polygons in {scene(d)}" for d in bound)
     return not problems, ("; ".join(problems) if problems else
                           f"scenarios through the real plugin: {', '.join(passed)}; "
                           + (summary[-1][6:] if summary else "") + (f"; devices {devs}" if devs else ""))
