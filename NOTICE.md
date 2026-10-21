@@ -21,6 +21,9 @@ converted from upstream commit `0a808f087932b8c46a022b9d98d35f04151a12a4` (aircr
 
 Converted from Microsoft Flight Simulator formats to X-Plane 12 formats: glTF models to OBJ8, MSFS
 behaviour XML to X-Plane animations and manipulators, and MSFS bridges to X-Plane plugin interfaces.
+FlyByWire's A380X FADEC thrust limits and idle N1 (`fadec_a380x/src/Fadec/ThrustLimits_A380X.hpp`,
+`Table1502_A380X.hpp`, parts of `EngineControl_A380X.cpp`; `fadec_common/src/Fadec.cpp`,
+`EngineRatios.hpp`) were translated from C++ to Rust (`bridge/src/engines/limits.rs`, 2026-10-20).
 Parts that may not be converted were rebuilt or replaced; see `docs/10-licensing-audit.md`. A dated
 list of changes will be kept in the release notes (GPLv3 §5(a); CC BY-NC 4.0 "indicate if changes
 were made").

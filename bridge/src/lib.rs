@@ -6,6 +6,7 @@ pub mod cds;
 pub mod core;
 pub mod displays;
 pub mod draw;
+pub mod engines;
 pub mod json;
 pub mod pfd;
 #[cfg(feature = "plugin")]

@@ -95,7 +95,7 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 - Fedora Linux 44 (KDE Plasma). nacelle-sim's shell is **fish 4.6.0**; Claude's Bash tool runs **bash**.
 - X-Plane **12.4.4-b4** (beta, installed 2026-10-06) at `/mnt/data/X-Plane 12/`. `Log.txt` is written
   at launch, so it can lag the installed version.
-- agy **1.3.5** at `~/.local/bin/agy` (was 1.3.3). Its version can change between sessions, so check
+- agy **1.4.3** at `~/.local/bin/agy` (updated itself from 1.3.5 on 2026-10-20). Its version can change between sessions, so check
   `agy --version`. `agy models` lists the models. **Every run passes `--model gemini-3.8-flash-high`
   (Gemini 3); never `gemini-4-argon-*`**, which nacelle-sim found significantly worse at usage
   (2026-10-20).
