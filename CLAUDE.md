@@ -14,6 +14,9 @@ do not make it public without a new decision).
 planning) is closed: nacelle-sim accepted the licensing audit (`docs/10`) and the factory plan (`docs/60`) on
 2026-10-08. The factory lives in `tools/fxpc/` and is run with `./fxpc` (see "Factory" below).
 Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.
+**Display order (nacelle-sim, 2026-10-20):** PFD (done) → EWD → SD → ND → F/O → 7-segment (FCU,
+clock, RTPI, BAT, ISIS, RMPs) → OIS → EFB; MFDs wait for the FMS. All on the pinned upstream. Whether
+newer upstream "streams" convert is tested at M7.
 **Sim testing:** nacelle-sim tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by
 `./fxpc check`) passes. Claude owns that gate and says when it is green. Since 2026-10-11 Claude may
 also run X-Plane itself (`./fxpc shot`, below) and verifies visual fixes with its own screenshots
@@ -33,8 +36,12 @@ display testing.** nacelle-sim also reviews displays on the bench and leaves cli
   Simulator".
 - Every upstream component gets one class in `docs/10-licensing-audit.md`:
   - **PORTABLE**: may be converted, with attribution and license obligations noted.
-  - **REIMPLEMENT**: clean room. Document behaviour from public or real-aircraft sources, or observed
-    sim behaviour. Never read restricted source and rewrite it in another language.
+  - **REIMPLEMENT**: rebuilt from public or real-aircraft sources (the FCOM for displays), or observed
+    sim behaviour. Never translate the code. **Since 2026-10-20 (nacelle-sim), FBW's code may be read
+    as a reference and its values used** (limits, thresholds, timings, texts, formula constants).
+    Source order: FCOM → FBW values → [inferred]. The FCOM wins on a conflict, and both citations are
+    noted. Cite FBW values by path:line. Microsoft's code stays closed (msfs-avionics-mirror,
+    EXCLUDED rows 10–11). See `docs/10` §2.
   - **EXCLUDED**: cannot be used at all.
 - The audit is accepted (2026-10-08) and is encoded as data in `overlays/classes.toml`; the factory
   converts only PORTABLE files. Still commit **no** upstream code or assets, and no factory output
@@ -88,8 +95,10 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 - Fedora Linux 44 (KDE Plasma). nacelle-sim's shell is **fish 4.6.0**; Claude's Bash tool runs **bash**.
 - X-Plane **12.4.4-b4** (beta, installed 2026-10-06) at `/mnt/data/X-Plane 12/`. `Log.txt` is written
   at launch, so it can lag the installed version.
-- agy **1.3.3** at `~/.local/bin/agy` (was 1.3.1). Its version can change between sessions, so check
-  `agy --version`. `agy models` lists the models; briefs default to `gemini-3.8-flash-high` (1.3.3 dropped `gemini-3.1-pro-high`).
+- agy **1.3.5** at `~/.local/bin/agy` (was 1.3.3). Its version can change between sessions, so check
+  `agy --version`. `agy models` lists the models. **Every run passes `--model gemini-3.8-flash-high`
+  (Gemini 3); never `gemini-4-argon-*`**, which nacelle-sim found significantly worse at usage
+  (2026-10-20).
 - `gh` is logged in as `nacelle-sim` (active; owns the repo since 2026-10-13) and `Yosh145`. Python 3.14 with Pillow and numpy, and ImageMagick, are installed.
   Blender is not installed; whether to use it is under evaluation (`docs/50`).
 - `toolchain/` (gitignored): XLua 2.0.0-b3 (beta, for `./fxpc variant display`), KTX-Software 4.4.2 (`toolchain/ktx-4.4.2/bin`, needs

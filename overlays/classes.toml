@@ -2,6 +2,8 @@
 # Accepted by nacelle-sim 2026-10-08. Change docs/10 first, then this file; a change here is a re-run.
 #
 # Classes: PORTABLE | REIMPLEMENT | EXCLUDED | NOT_NEEDED   (docs/10 §2)
+# The factory converts only PORTABLE files. REIMPLEMENT (amended 2026-10-20): never translated, but its
+# values may be read and used by hand-written code, compared with the FCOM (docs/10 §2).
 # Paths are repo-relative; large-files paths start with "large-files/". Globs are fnmatch-style
 # ("*" crosses "/"). Path rules: first match wins. Content rules (code files only) then override
 # a PORTABLE/split result, strictest first. Anything that matches no rule is UNCLASSIFIED and is

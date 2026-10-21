@@ -49,7 +49,7 @@ pinned FlyByWire commit into an X-Plane aircraft folder, with every rule and map
 | Cockpit geometry and textures | ✅ Converted; materials mapped to X-Plane PBR (albedo, normal, gloss); screens, lamps and glass render correctly |
 | Cockpit behaviour (switches, knobs, levers, lamps) | 🟡 **1,814 of 2,101** behaviour uses converted (167 n/a); pushbuttons click, move and light; the rest are reported, not hidden |
 | Systems | 🟡 FBW's Rust systems run inside an XPLM plugin (`bridge/`): electrical model powers the panels and lamps; ADIRS feeds the PFD |
-| Displays | 🟡 **Native, clean-room, on X-Plane's Panel Graphics.** Captain PFD attitude section live in the sim; speed, altitude, heading and FMA next, then ND, EWD, SD |
+| Displays | 🟡 **Native, on X-Plane's Panel Graphics, rebuilt from the A380 FCOM** (FBW's values as the cross-check). Captain PFD complete on the bench; next the upper and lower ECAM (EWD, SD), then ND, F/O side, 7-segment displays, OIS, EFB |
 | EFB | 🟡 Web page on the cockpit EFB screen proven; AviTab-based EFB with A380 apps (weight and balance, fuel, ground services) planned |
 | Exterior animation | 🟡 Doors, surfaces, spoilers and reversers move; flaps partly (the flap panel does not yet follow its fairings) |
 | Flight model | 🟡 Flies on an A330-based test shell; a real A380 `.acf` and FBW's fly-by-wire laws come next |
@@ -97,7 +97,8 @@ from FlyByWire's own systems: here, the attitude from its IR 1, after alignment.
 ```
 
 - **Licensing is gate zero.** Every upstream file gets one class: **PORTABLE** (may be converted),
-  **REIMPLEMENT** (clean room, from real-aircraft or observed sim behaviour) or **EXCLUDED**
+  **REIMPLEMENT** (rebuilt from real-aircraft sources or observed sim behaviour, never translated;
+  FBW's values may be used) or **EXCLUDED**
   (not used at all). The audit lives in `docs/10-licensing-audit.md`; the factory converts only
   PORTABLE files.
 - **Convert semantically.** FlyByWire's templates wrap Microsoft/Asobo SDK internals that are not in

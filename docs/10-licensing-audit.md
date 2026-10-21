@@ -1,6 +1,7 @@
 # 10 — Licensing audit
 
-Status: **accepted by nacelle-sim 2026-10-08** (draft 1 of 2026-10-07). Encoded as rules in `overlays/classes.toml`. Built from accepted briefs 001, 002 and 005 (`orchestration/reports/`),
+Status: **accepted by nacelle-sim 2026-10-08** (draft 1 of 2026-10-07); **REIMPLEMENT amended by
+nacelle-sim 2026-10-20** (§2). Encoded as rules in `overlays/classes.toml`. Built from accepted briefs 001, 002 and 005 (`orchestration/reports/`),
 FBW's one reply, and the conservative defaults recorded in `docs/sources.md`. Brief 005 covers
 the A32NX flight management code used by the A380X.
 
@@ -25,8 +26,18 @@ Tags: **[measured]** from files (path:line) or commands; **[sourced]** from cite
 
 - **PORTABLE**: may be converted or translated. Our derived work carries the same license and its
   obligations (section 4).
-- **REIMPLEMENT**: may not be translated. Rebuild clean-room from public or real-aircraft sources,
-  or observed sim behaviour. Read the original only as metadata (paths, imports, names).
+- **REIMPLEMENT**: may not be translated. Rebuild from public or real-aircraft sources (for the
+  displays, the A380 FCOM), or observed sim behaviour; our code is written fresh, in the source's
+  own structure. **Amended 2026-10-20 (nacelle-sim):** FBW's A380X rests on real-world A380 data
+  and FBW is not a registered Airbus product, so FBW's REIMPLEMENT code may be **read as a
+  reference and its values used**: limits, thresholds, timings, scale ranges, message and memo
+  texts, colour-change points, formula constants. Order of sources: the FCOM (and its figures, for
+  geometry and colours), then FBW's values to cross-check and fill gaps, then [inferred]. When they
+  disagree, the FCOM wins and both citations are noted. Every FBW value is cited by path:line.
+  Unchanged: Microsoft's own code stays closed: `helpful-repos/msfs-avionics-mirror`
+  (`LICENSE:4-6`, the restriction FBW's team pointed to), plus the msfs-sdk and Working Title files
+  copied into FBW's tree (EXCLUDED rows 10–11). The factory still converts only PORTABLE files. Displays built this way are "independent implementations from the FCOM, using
+  FBW's values", not strict clean-room. (Until 2026-10-20: "read the original only as metadata".)
 - **EXCLUDED**: not used at all; replaced or omitted.
 - **NOT NEEDED**: allowed, but MSFS-specific, so the X-Plane build replaces it with new code.
 
@@ -46,7 +57,7 @@ Tags: **[measured]** from files (path:line) or commands; **[sourced]** from cite
 | 10 | **Microsoft-copyright files** (6): `ArincEventBus.ts`, `ArincConsumer.ts`, `Arinc429ConsumerSubject.ts`, `ArincEventBusSubscriber.ts`, `ObjectUtils.ts`, `navdata/…/Msfs/Msfs.ts` | `fbw-common/src/systems/shared/src/`, `…/navdata/client/backends/Msfs/` | Tagged `SPDX: MIT`, but copied from msfs-sdk, whose license adds the MSFS-only clause | **EXCLUDED** | Used by 26 A380X files and 18 shared files (review 002). The A380X files that depend on them need replacements. |
 | 11 | **Working Title files** (4): `FsTypes.ts`, `navdata.d.ts` (fbw-common); `wtsdk.ts`, `utils/LzUtf8.js` (A32NX fmgc) | `fbw-common/src/systems/navdata/…/Msfs/`, `fbw-common/src/typings/…`, `fbw-a32nx/src/systems/fmgc/src/` | "Working Title, FlyByWire Simulations" (2020–2021). The fbw-common pair are tagged `SPDX: MIT`; the fmgc pair carry full MIT License text. **None contains the MSFS-only clause** (checked by Claude). | **EXCLUDED (default; may be relaxable)** | Plain MIT from 2020–2021 may genuinely be MIT, which would make them PORTABLE with the MIT notice [unverified]. Small impact: `wtsdk.ts` has 6 importers in fmgc; `LzUtf8.js` has none. |
 | 12 | `@microsoft/msfs-sdk` itself (2.3.3) | npm, `package.json:143` | §1 addendum. Note: the npm package (2.3.3) and the mirror's own `src/sdk/package.json` declare plain `MIT`, and the npm tarball ships no LICENSE file (report 003b §6). | **EXCLUDED** | Kept excluded despite the npm metadata: FBW pointed to the MSFS-only clause, and the mirror's LICENSE covers the source and derivative works. Open question 7. |
-| 13 | FBW instruments built on msfs-sdk (FSComponent): Clock, EWD, FCU, MFD, ND, OIT, PFD, RMP, SDv2, popup, plus `MsfsAvionicsCommon` and the msfs-sdk-importing parts of `fbw-common` (ND, OANC, Clock, …) | `fbw-a380x/src/systems/instruments/src/…` (213 files import msfs-sdk across these 10) | GPLv3 for FBW's code, but built on an MSFS-only framework | **REIMPLEMENT** (default) | FBW did not answer whether this is a derivative work. Displays get rebuilt from real-aircraft references; FBW's code is read as metadata only. |
+| 13 | FBW instruments built on msfs-sdk (FSComponent): Clock, EWD, FCU, MFD, ND, OIT, PFD, RMP, SDv2, popup, plus `MsfsAvionicsCommon` and the msfs-sdk-importing parts of `fbw-common` (ND, OANC, Clock, …) | `fbw-a380x/src/systems/instruments/src/…` (213 files import msfs-sdk across these 10) | GPLv3 for FBW's code, but built on an MSFS-only framework | **REIMPLEMENT** (default) | FBW did not answer whether this is a derivative work. Displays get rebuilt from real-aircraft references; FBW's code is never translated. Since 2026-10-20 it may be read for values (§2 amendment). |
 | 14 | FBW React instruments: BAT, ISISlegacy, RTPI, SD (no msfs-sdk imports); EFB and OITlegacy (1 and 2 files import it) | same tree | GPLv3 | **PORTABLE, except files that import msfs-sdk or use rows 10–11** | They still call MSFS runtime APIs (`SimVar`, `Coherent`, …), which need X-Plane replacements. Per-file check needed before porting [inferred]. |
 | 15 | Other TypeScript systems: `systems-host`, `extras-host`, `shared`, `datalink`, `navdata`, `oans`, … | `fbw-a380x/src/systems/`, `fbw-common/src/systems/` | GPLv3 | **Split per file** | Files importing msfs-sdk → REIMPLEMENT; files using rows 10–11 → need replacements; the rest → PORTABLE. Counts in report 002 Q2. |
 | 16 | A32NX flight management (`@fmgc/*`), used by 46 A380X files; simbridge client (no A380X imports) | `fbw-a32nx/src/systems/fmgc/`, `simbridge-client/` (244 source files) | GPLv3: 203 files tagged; 204 name FlyByWire. **93 files are co-copyrighted by Synaptic Simulations and FlyByWire, all GPL-3.0.** (report 005) | **Split per file** | Files without msfs-sdk imports → PORTABLE; credit Synaptic Simulations as well as FBW. The 57 files importing `@microsoft/*` → REIMPLEMENT (default). The 2 Working Title files → row 11. |

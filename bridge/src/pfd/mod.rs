@@ -1,5 +1,6 @@
-//! A380 primary flight display, rebuilt clean-room from the A380 FCOM (DSC-31-20-20, "EFIS - PFD").
-//! No FlyByWire display code is used: FBW's PFD is built on msfs-sdk (docs/10 row 13, REIMPLEMENT).
+//! A380 primary flight display, rebuilt from the A380 FCOM (DSC-31-20-20, "EFIS - PFD").
+//! No FlyByWire display code is translated: FBW's PFD is built on msfs-sdk (docs/10 row 13, REIMPLEMENT;
+//! since 2026-10-20 its values may be used, compared with the FCOM, docs/10 §2).
 //! Its data comes from FBW's Rust systems (PORTABLE), e.g. the IR's ARINC 429 attitude words.
 //!
 //! Drawn, by FCOM section (one file each; data from FBW's systems where they are ported, otherwise from

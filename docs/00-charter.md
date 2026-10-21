@@ -83,4 +83,13 @@ Plus: every brief behind these docs is accepted in `orchestration/LEDGER.md`.
 | 2026-10-13 | PFD altitude: FBW's ADR takes its baro setting from X-Plane's pilot-side setting until the FCU/EFIS panel is ported | `docs/60` §4d |
 | 2026-10-13 | Display elements with no ported data source yet (targets, FMA, V speeds, protections) are drawn now, driven by bench inputs, and hidden in the sim until their data exists | `docs/60` §4d |
 | 2026-10-13 | PFD speed trend: keep the stand-in derived from the ADR airspeed until PRIM data exists | `docs/60` §4d |
-| 2026-10-13 | Finish the captain PFD (then the F/O copy) before starting another display | `docs/60` §4d |
+| 2026-10-13 | Finish the captain PFD (then the F/O copy) before starting another display (*the F/O part is superseded 2026-10-20*) | `docs/60` §4d |
+| 2026-10-20 | Display order: PFD → EWD → SD → ND → F/O translation → 7-segment displays (FCU, clock, RTPI, BAT, ISIS, RMPs) → OIS → EFB; MFDs with the FMS (M7) | `CLAUDE.md`, `docs/60` §4d |
+| 2026-10-20 | Every display, ND and OIS included, is ported on the pinned upstream; whether newer upstream streams convert is tested at validation/release (M7) | `docs/60` §6 |
+| 2026-10-20 | Finalization fixes to the displays come from nacelle-sim's in-sim flying | `docs/60` §4d |
+| 2026-10-20 | **REIMPLEMENT amended:** FBW's code may be read and its values used (FCOM first; FCOM wins on a conflict); the code is never translated; Microsoft's code stays closed | `docs/10` §2, `CLAUDE.md` |
+| 2026-10-20 | SD pages rebuilt from the FCOM (FBW's SD trees as the wiring and values reference) | `docs/60` §4d |
+| 2026-10-20 | Engine indications follow the FCOM's Engine Alliance GP7270 (N1/N2), not FBW's Trent 972 | `docs/60` §4d |
+| 2026-10-20 | ECAM: alerts, procedures, memos, checklists and STATUS drawn from bench inputs (hidden in the sim); a minimal ECAM core gives flight phases, SD page selection and the T.O/LDG memos; sensed alerts are a later FWS stream | `docs/60` §4d |
+| 2026-10-20 | EWD THR: "the most realistic A380 option": FBW's PORTABLE thrust limits (`ThrustLimits_A380X.hpp`) ported, THR from N1 against the TOGA limit | `docs/60` §4d |
+| 2026-10-20 | agy always runs on Gemini 3 (`gemini-3.8-flash-high`), never `gemini-4-argon-*` | `CLAUDE.md` |
