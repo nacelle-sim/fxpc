@@ -29,6 +29,7 @@ use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use systems::simulation::StartState;
 
+mod ewd;
 mod pfd;
 
 const PAGE: &str = include_str!("../../../bench/index.html");
@@ -172,7 +173,7 @@ trait Screen {
 
 /// Every display on the bench, the first one shown by default.
 fn screens() -> Vec<Box<dyn Screen>> {
-    vec![Box::new(pfd::PfdScreen::default())]
+    vec![Box::new(pfd::PfdScreen::default()), Box::new(ewd::EwdScreen::default())]
 }
 
 // ---- systems run -----------------------------------------------------------------------------------

@@ -3,13 +3,13 @@
 //! dependency, so the plugin (`plugin.rs`) and the display bench (`bin/display_bench/`) drive the same
 //! units.
 use crate::core::Core;
-use crate::displays::PfdCapt;
+use crate::displays::{EwdUnit, PfdCapt};
 use crate::draw::Canvas;
 
 pub mod colour;
 mod flag;
 
-pub use flag::Flag;
+pub use flag::{Flag, Pulse};
 
 /// One display unit's content: a cockpit device the plugin creates, drawn each frame from the systems.
 /// `overlays/models.toml [[screen]]` binds its id to an FBW screen; the gate (`plugin-host`) fails on a
@@ -31,5 +31,5 @@ pub trait Unit {
 
 /// Every display unit, in the order the plugin creates them.
 pub fn units(core: &Core) -> Vec<Box<dyn Unit>> {
-    vec![Box::new(PfdCapt::new(core))]
+    vec![Box::new(PfdCapt::new(core)), Box::new(EwdUnit::new(core))]
 }

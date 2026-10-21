@@ -7,8 +7,10 @@ use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use crate::core::Core;
 use crate::pfd::Adr;
 
+mod ewd;
 mod pfd;
 
+pub use ewd::{EwdSource, EwdUnit};
 pub use pfd::{PfdCapt, PfdSource};
 
 /// An ARINC 429 word from FBW's systems (f64 carrying the f32 value and the sign status), if its

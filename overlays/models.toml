@@ -134,6 +134,10 @@ reason = "MSFS collision proxy (ASOBO_tags Collision, no visual role)"
 [[screen]]
 material = "SCREEN_DU_PFDL"
 device = "fxpc_pfd_capt"
+# Upper ECAM (EWD): drawn natively by the systems plugin (bridge/src/ewd/, 768 x 1024).
+[[screen]]
+material = "SCREEN_DU_EWD"
+device = "fxpc_ewd"
 [[screen]]
 material = "SCREEN_DU_*"
 [[screen]]
