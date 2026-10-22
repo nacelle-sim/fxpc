@@ -39,6 +39,23 @@ display_refs = [
     "sim/flightmodel/engine/ENGN_running[3]",
     # PFD backup altitude scale: GPS altitude (MMR/IRs not ported), X-Plane's elevation above MSL (m).
     "sim/flightmodel/position/elevation",
+    # EWD engine area (bridge/src/displays/ewd.rs) while FBW's FADEC (C++) is not ported: the test shell's
+    # two engines (FBW's engines 1-2 read element 0, 3-4 element 1). DataRefs.txt lines: N1 1506, EGT 5502,
+    # starter 5492, lever 4275 (-1..0 reverse, 0..1 forward), reverser travel 5486, inlet heat 4506, wing
+    # hot bleed 4529.
+    "sim/flightmodel/engine/ENGN_N1_[0]",
+    "sim/flightmodel/engine/ENGN_N1_[1]",
+    "sim/flightmodel2/engines/EGT_deg_cel[0]",
+    "sim/flightmodel2/engines/EGT_deg_cel[1]",
+    "sim/flightmodel2/engines/starter_is_running[0]",
+    "sim/flightmodel2/engines/starter_is_running[1]",
+    "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio[0]",
+    "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio[1]",
+    "sim/flightmodel2/engines/thrust_reverser_deploy_ratio[0]",
+    "sim/flightmodel2/engines/thrust_reverser_deploy_ratio[1]",
+    "sim/cockpit2/ice/ice_inlet_heat_on_per_engine[0]",
+    "sim/cockpit2/ice/ice_inlet_heat_on_per_engine[1]",
+    "sim/cockpit2/ice/ice_surface_hot_bleed_air_on",
 ]
 
 [bridge]

@@ -111,6 +111,60 @@ min = -1.0
 max = 1.0
 step = 0.01
 
+# EWD engine area while FBW's FADEC is not ported (bridge/src/displays/ewd.rs): X-Plane's engine values,
+# every element alike. THR needs ADR 1 air data (ground power, IRs NAV).
+[[sim]]
+label = "Engine N1 (%)"
+refs = ["sim/flightmodel/engine/ENGN_N1_"]
+min = 0.0
+max = 120.0
+step = 0.1
+
+[[sim]]
+label = "Engine EGT (deg C)"
+refs = ["sim/flightmodel2/engines/EGT_deg_cel"]
+min = -50.0
+max = 1100.0
+step = 1.0
+
+[[sim]]
+label = "Thrust levers (-1 full reverse, 0 idle, 1 TOGA)"
+refs = ["sim/cockpit2/engine/actuators/throttle_jet_rev_ratio"]
+min = -1.0
+max = 1.0
+step = 0.01
+
+[[sim]]
+label = "Reversers deployed (ratio)"
+refs = ["sim/flightmodel2/engines/thrust_reverser_deploy_ratio"]
+min = 0.0
+max = 1.0
+step = 0.01
+
+[[sim]]
+label = "Starters running"
+refs = ["sim/flightmodel2/engines/starter_is_running"]
+min = 0.0
+max = 1.0
+step = 1.0
+toggle = true
+
+[[sim]]
+label = "Engine anti-ice (NAI)"
+refs = ["sim/cockpit2/ice/ice_inlet_heat_on_per_engine"]
+min = 0.0
+max = 1.0
+step = 1.0
+toggle = true
+
+[[sim]]
+label = "Wing anti-ice (WAI)"
+refs = ["sim/cockpit2/ice/ice_surface_hot_bleed_air_on"]
+min = 0.0
+max = 1.0
+step = 1.0
+toggle = true
+
 # Buttons: L:var (`lvar`) and dataref (`sim`) values set together.
 [[action]]
 name = "Ground power on"
@@ -213,3 +267,61 @@ x = -267.7
 y = -588.2
 sx = 0.612
 sy = 0.612
+
+[display.ewd]
+watch = [
+    "A32NX_ELEC_DC_1_BUS_IS_POWERED",
+    "A32NX_ADIRS_ADIRU_1_STATE",
+    "A32NX_COND_PACK_1_FLOW_VALVE_1_IS_OPEN",
+    "A32NX_LGCIU_1_LEFT_GEAR_COMPRESSED",
+]
+arinc = [
+    "A32NX_ADIRS_ADR_1_ALTITUDE",
+    "A32NX_ADIRS_ADR_1_STATIC_AIR_TEMPERATURE",
+    "A32NX_ADIRS_ADR_1_CORRECTED_AVERAGE_STATIC_PRESSURE",
+    "A32NX_ADIRS_ADR_1_MACH",
+]
+
+# The EWD overview (DSC-31-40-10, p2599 at 400 dpi): the DU image is 1124 x 1497 px at (731, 626), the
+# DU's 3:4, so one scale (bridge/src/ewd/mod.rs).
+[[display.ewd.reference]]
+file = "p2599hi-2599.png"
+x = -499.7
+y = -427.9
+sx = 0.6836
+sy = 0.6836
+
+# Section figures (DSC-70-90, 400 dpi), each on one gauge: figure gauge centre and radius fitted to the
+# white arc, scaled to the device gauge (THR radius 65.5, EGT 69.5 device px; THR centre y 130.4, EGT
+# centre y 345.0 from the top).
+# Forward thrust (p4119, top figure): centre (1297.9, 1105.6), radius 149.2, on engine 1.
+[[display.ewd.reference]]
+file = "p4119hi-4119.png"
+x = -482.2
+y = -354.6
+sx = 0.4387
+sy = 0.4387
+
+# Reverse thrust (p4122): centre (974.2, 797.8), radius 149.4, on engine 2 (inner engines only, p4121).
+[[display.ewd.reference]]
+file = "p4122hi-4122.png"
+x = -169.5
+y = -219.6
+sx = 0.4387
+sy = 0.4387
+
+# EGT (p4124, first picture): centre (357.0, 878.8), radius 158.0, on engine 1's EGT gauge.
+[[display.ewd.reference]]
+file = "p4124hi-4124.png"
+x = -62.8
+y = -41.6
+sx = 0.4399
+sy = 0.4399
+
+# Degraded N1 (p4126, first picture): centre (345.6, 831.0), radius 148.9, on engine 1.
+[[display.ewd.reference]]
+file = "p4126hi-4126.png"
+x = -64.8
+y = -235.2
+sx = 0.4399
+sy = 0.4399

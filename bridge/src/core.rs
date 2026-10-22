@@ -135,6 +135,14 @@ pub const PARKED: &[(&str, f64)] = &[
     ("sim/flightmodel/position/latitude", 47.0),
     ("sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", 29.92),
     ("sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot", 29.92),
+    // Engines cold, levers at idle, reversers stowed, anti-ice off (the EWD's display_refs).
+    ("sim/flightmodel/engine/ENGN_N1_", 0.0),
+    ("sim/flightmodel2/engines/EGT_deg_cel", 15.0),
+    ("sim/flightmodel2/engines/starter_is_running", 0.0),
+    ("sim/cockpit2/engine/actuators/throttle_jet_rev_ratio", 0.0),
+    ("sim/flightmodel2/engines/thrust_reverser_deploy_ratio", 0.0),
+    ("sim/cockpit2/ice/ice_inlet_heat_on_per_engine", 0.0),
+    ("sim/cockpit2/ice/ice_surface_hot_bleed_air_on", 0.0),
 ];
 
 pub fn start_state_from_name(name: &str) -> Option<StartState> {

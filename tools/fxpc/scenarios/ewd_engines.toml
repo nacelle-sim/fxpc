@@ -1,0 +1,29 @@
+# EWD engine area (docs/60 §4d, bridge/src/ewd/): with ADR 1 air data, FBW's FADEC thrust limits give the
+# EWD its THR scale, so the four THR gauges draw their gray sectors (polygons) next to N1 and EGT. The
+# engine values are X-Plane's (display_refs), every element alike here. Knob 1 = NAV, align time 1 =
+# instant (FBW navigation/adirs.rs); the ADR sends failure words until 18 s after it is switched on
+# (adirs.rs:1090, INITIALISATION_DURATION).
+name = "EWD: ADR 1 air data and running engines give the THR gauges their scale and gray sectors"
+start_state = "Apron"
+
+# Minimum counts for the device's own calls in this scenario (tools/fxpc/check.py, plugin-host): four gray
+# sectors (each a fan of convex slices) and the engines' values, not four amber XX.
+[devices.fxpc_ewd]
+polygons = 8
+texts = 20
+
+[[step]]
+note = "ground power connected (the systems start stepping during this step)"
+sim = { "sim/cockpit2/electrical/GPU_generator_on" = 1 }
+run_s = 1.0
+
+[[step]]
+note = "EXT PWR 1 pushed, IRs 1-3 to NAV with instant alignment; ADR 1 valid after its 18 s initialisation"
+set = { "A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON" = 1, "A32NX_CONFIG_ADIRS_IR_ALIGN_TIME" = 1, "A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB" = 1, "A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB" = 1, "A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB" = 1 }
+run_s = 20.0
+expect = { "A32NX_ELEC_DC_1_BUS_IS_POWERED" = 1, "A32NX_ADIRS_ADIRU_1_STATE" = 2 }
+
+[[step]]
+note = "engines running at 80 % N1, 620 deg C EGT, levers half forward"
+sim = { "sim/flightmodel/engine/ENGN_running" = 1, "sim/flightmodel/engine/ENGN_N1_" = 80, "sim/flightmodel2/engines/EGT_deg_cel" = 620, "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio" = 0.5 }
+run_s = 2.0
