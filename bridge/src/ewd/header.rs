@@ -17,16 +17,22 @@ const PCT_X: f32 = 438.2;
 const PULSE_S: f64 = 10.0;
 
 impl Ewd {
-    /// The labels between engines 2 and 3, and the N1 separators (p2599) [measured].
-    pub(super) fn labels(&mut self, cv: &mut dyn Canvas) {
+    /// The labels between engines 2 and 3, and the N1 separators (p2599) [measured]; a separator next to
+    /// a degraded engine's N1 gauge is not drawn (FBW: `EWD.tsx:331-371`, review 016a).
+    pub(super) fn labels(&mut self, cv: &mut dyn Canvas, inp: &EwdInput) {
         cv.text(WHITE, 25.0, MID_X, 895.0, "THR", Just::Center);
         cv.text(CYAN, 18.0, MID_X, 877.0, "%", Just::Center);
         cv.text(WHITE, 25.0, MID_X, 797.0, "N1", Just::Center);
         cv.text(CYAN, 18.0, MID_X, 776.6, "%", Just::Center);
         cv.text(WHITE, 25.0, MID_X, 703.5, "EGT", Just::Center);
         cv.text(CYAN, 18.0, MID_X, 682.0, "°C", Just::Center);
-        for (x0, x1) in [(167.5, 193.0), (330.0, 355.5), (415.0, 439.5), (577.6, 601.6)] {
-            cv.lines(BOX, 2.5, &[(x0, 790.0), (x1, 790.0)]);
+        let degraded = |i: usize| inp.engines[i].degraded;
+        let seps = [((167.5, 193.0), degraded(0) || degraded(1)), ((330.0, 355.5), degraded(1)),
+                    ((415.0, 439.5), degraded(2)), ((577.6, 601.6), degraded(2) || degraded(3))];
+        for ((x0, x1), hidden) in seps {
+            if !hidden {
+                cv.lines(BOX, 2.5, &[(x0, 790.0), (x1, 790.0)]);
+            }
         }
     }
 
@@ -35,7 +41,10 @@ impl Ewd {
         if inp.alpha_floor {
             cv.text(AMBER, MODE_SIZE, 18.0, HEAD_Y, "A. FLOOR", Just::Left);
         }
-        if let Some((mode, limit)) = inp.rating {
+        // With the reversers selected the rating and the bleed supply are not shown (FBW: `EWD.tsx:169-173`;
+        // the FCOM lists no reverse rating, p4116-4117).
+        let rating = inp.rating.filter(|_| !inp.reversers_selected);
+        if let Some((mode, limit)) = rating {
             cv.text(CYAN, MODE_SIZE, MODE_X, HEAD_Y, &mode.label(), Just::Left);
             tenths(cv, GREEN, LIMIT_SIZE, 0.83, LIMIT_X, HEAD_Y, limit);
             cv.text(CYAN, PCT_SIZE, PCT_X, HEAD_Y, "%", Just::Left);
@@ -46,14 +55,14 @@ impl Ewd {
         // Bleed supply, right of the header (p4114) [inferred position].
         let b = inp.bleed;
         let parts: Vec<&str> = [(b.packs, "PACKS"), (b.nai, "NAI"), (b.wai, "WAI")].iter().filter(|p| p.0).map(|p| p.1).collect();
-        if !parts.is_empty() {
+        if !parts.is_empty() && !inp.reversers_selected {
             cv.text(GREEN, PCT_SIZE, 750.0, HEAD_Y, &parts.join("/"), Just::Right);
         }
         // IDLE: "in flight, at least three engines are at idle" (p4118), under the header between
         // engines 2 and 3 (p4114) [inferred position].
         let idle = !inp.on_ground && inp.engines.iter().filter(|e| e.at_idle).count() >= 3;
-        if self.idle.shown(idle, t, PULSE_S) {
-            cv.text(GREEN, MODE_SIZE * 0.8, MID_X, 948.0, "IDLE", Just::Center);
+        if let Some(k) = self.idle.level(idle, t, PULSE_S) {
+            cv.text(dim(GREEN, k), MODE_SIZE * 0.8, MID_X, 948.0, "IDLE", Just::Center);
         }
         for i in 0..4 {
             self.avail(cv, inp, i);
@@ -72,14 +81,12 @@ impl Ewd {
             self.engines[i].avail_since = None;
             return;
         }
-        if in_flight && age < PULSE_S && !pulse_on(inp.time) {
-            return;
-        }
+        let c = dim(GREEN, if in_flight { pulse_level(age, PULSE_S) } else { 1.0 });
         // Across the THR gauge, boxed (p4114) [inferred: box from the figure].
         let (x, y) = (THR_X[i] + 2.0, THR_Y + 8.0);
         cv.rect(crate::cds::colour::BLACK, x - 38.0, y - 6.0, x + 38.0, y + 24.0);
-        cv.outline(GREEN, 2.0, &[(x - 38.0, y - 6.0), (x - 38.0, y + 24.0), (x + 38.0, y + 24.0), (x + 38.0, y - 6.0)]);
-        cv.text(GREEN, 24.0, x, y, "AVAIL", Just::Center);
+        cv.outline(c, 2.0, &[(x - 38.0, y - 6.0), (x - 38.0, y + 24.0), (x + 38.0, y + 24.0), (x + 38.0, y - 6.0)]);
+        cv.text(c, 24.0, x, y, "AVAIL", Just::Center);
     }
 
     /// The attention getting box: white during a start or crank until AVAIL, amber as soon as an amber
@@ -87,7 +94,8 @@ impl Ewd {
     /// EGT gauge (p4115) [measured, approximately].
     fn attention(&mut self, cv: &mut dyn Canvas, inp: &EwdInput, i: usize) {
         let e = &inp.engines[i];
-        let amber = e.thr.is_none() || e.n1.is_none() || e.egt.is_none()
+        // In DEGRADED mode THR is unavailable by design: the N1 gauge stands in for it (p4125).
+        let amber = (e.thr.is_none() && !e.degraded) || e.n1.is_none() || e.egt.is_none()
             || e.n1.is_some_and(|n| n > thrust::N1_RED)
             || e.egt.is_some_and(|t| self.egt_colour(inp, i, t) != GREEN);
         let white = e.starting;
@@ -97,9 +105,4 @@ impl Ewd {
         cv.strip(c, 2.5, &[(x0, top - 36.0), (x0, top), (x1, top), (x1, top - 36.0)]);
         cv.strip(c, 2.5, &[(x0, bottom + 55.0), (x0, bottom), (x1, bottom), (x1, bottom + 55.0)]);
     }
-}
-
-/// On half of each second, for pulsing indications [inferred: 1 Hz, as the PFD's flags].
-fn pulse_on(t: f64) -> bool {
-    t.fract() < 0.5
 }

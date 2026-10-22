@@ -13,3 +13,8 @@ pub const CYAN: Rgba = [48.0 / 255.0, 212.0 / 255.0, 204.0 / 255.0, 1.0];
 pub const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
 /// Managed targets and constraints (p2281's managed speed target, bright core).
 pub const MAGENTA: Rgba = [230.0 / 255.0, 40.0 / 255.0, 230.0 / 255.0, 1.0];
+
+/// A colour at a fraction of its brightness (a pulsing indication's dim phase).
+pub fn dim(c: Rgba, k: f32) -> Rgba {
+    [c[0] * k, c[1] * k, c[2] * k, c[3]]
+}

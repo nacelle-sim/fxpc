@@ -135,6 +135,8 @@ pub const PARKED: &[(&str, f64)] = &[
     ("sim/flightmodel/position/latitude", 47.0),
     ("sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", 29.92),
     ("sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot", 29.92),
+    ("sim/flightmodel2/position/pressure_altitude", 0.0),
+    ("sim/flightmodel/misc/machno", 0.0),
     // Engines cold, levers at idle, reversers stowed, anti-ice off (the EWD's display_refs).
     ("sim/flightmodel/engine/ENGN_N1_", 0.0),
     ("sim/flightmodel2/engines/EGT_deg_cel", 15.0),

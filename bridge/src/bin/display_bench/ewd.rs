@@ -3,7 +3,7 @@ use fxpc_systems::cds::Unit;
 use fxpc_systems::core::Core;
 use fxpc_systems::displays::EwdUnit;
 use fxpc_systems::draw::{Canvas, Null};
-use fxpc_systems::ewd::{Bleed, Engine, Ewd, EwdInput, Rating, H, W};
+use fxpc_systems::ewd::{Bleed, Engine, Ewd, EwdInput, Rating, Reverser, H, W};
 
 use super::{slider, toggle, Control, Screen, Values};
 
@@ -12,6 +12,7 @@ const G_THR: &str = "THR gauge";
 const G_EGT: &str = "EGT";
 const G_HEAD: &str = "Rating, bleed, flight";
 const G_START: &str = "Start, AVAIL, failures";
+const G_REV: &str = "Reverse (engines 2 and 3), degraded mode";
 
 const EWD_CONTROLS: &[Control] = &[
     Control { default: 62.6, ..slider("thr", "THR (%)", G_ENG, 0.0, 100.0, 0.1, 30.0) },
@@ -41,11 +42,21 @@ const EWD_CONTROLS: &[Control] = &[
     slider("start_eng", "Engine in start sequence (0 none, 1-4)", G_START, 0.0, 4.0, 1.0, 0.0),
     slider("avail_eng", "Engine just started: AVAIL (0 none, 1-4)", G_START, 0.0, 4.0, 1.0, 0.0),
     slider("xx_eng", "Engine with no data (0 none, 1-4)", G_START, 0.0, 4.0, 1.0, 0.0),
+    slider("n1_over", "N1 exceedance memory (highest N1 above 111 %; 0 none)", G_START, 0.0, 120.0, 0.1, 0.0),
+    toggle("rev_sel", "Reversers selected (lever in the reverse range)", G_REV, false),
+    Control { default: 1.0, ..slider("rev_state", "Reverser (0 stowed, 1 in transit, 2 deployed)", G_REV, 0.0, 2.0, 1.0, 0.0) },
+    Control { default: 60.0, ..slider("rev_thr", "Reverse thrust (% of max)", G_REV, 0.0, 100.0, 0.1, 30.0) },
+    Control { default: 100.0, ..slider("rev_lever", "Reverser lever (% of max)", G_REV, 0.0, 100.0, 1.0, 0.0) },
+    toggle("degraded", "DEGRADED mode (N1 replaces THR)", G_REV, false),
+    Control { default: 96.8, ..slider("n1_max", "N1 MAX (%, degraded)", G_REV, 20.0, 111.0, 0.1, 0.0) },
+    Control { default: 88.0, ..slider("lever_n1", "Thrust lever (N1 %, degraded)", G_REV, 20.0, 111.0, 0.1, 0.0) },
 ];
 
 #[derive(Default)]
 pub struct EwdScreen {
     manual: Ewd,
+    /// The exceedance input the manual display's memory was built with; a new value starts it afresh.
+    n1_over: f32,
     /// The plugin's own display unit, fed by the systems run.
     unit: Option<EwdUnit>,
 }
@@ -94,6 +105,14 @@ impl Screen for EwdScreen {
                 running: v.on("running"),
                 at_idle: v.on("idle"),
                 lever_above_idle: v.get("lever_thr") > v.get("idle_thr") + 1.0 && !v.on("idle"),
+                reverser: (i == 1 || i == 2).then(|| {
+                    let state = n("rev_state");
+                    Reverser { selected: v.on("rev_sel"), unlocked: state >= 1, deployed: state == 2,
+                               at_reverse_idle: v.on("running"), thr: v.get("rev_thr"), lever: v.get("rev_lever") }
+                }),
+                degraded: v.on("degraded"),
+                n1_max: Some(v.get("n1_max")),
+                lever_n1: Some(v.get("lever_n1")),
             }
         });
         let inp = EwdInput {
@@ -105,8 +124,22 @@ impl Screen for EwdScreen {
             bleed: Bleed { packs: v.on("packs"), nai: v.on("nai"), wai: v.on("wai") },
             on_ground: v.on("ground"),
             takeoff: v.on("takeoff"),
-            reversers_selected: false,
+            reversers_selected: v.on("rev_sel"),
         };
+        // The N1 exceedance memory and the reverse gray sector's 1 s follow earlier frames: draw one
+        // 2 s before with the exceedance, unseen.
+        if v.get("n1_over") != self.n1_over {
+            self.manual = Ewd::default();
+            self.n1_over = v.get("n1_over");
+        }
+        let mut before = inp.clone();
+        before.time = t - 2.0;
+        if v.get("n1_over") > 111.0 {
+            for e in before.engines.iter_mut() {
+                e.n1 = Some(v.get("n1_over"));
+            }
+        }
+        self.manual.draw(&mut Null, &before);
         // AVAIL follows the end of a start: show the chosen engine 1 s after its start sequence ended.
         let k = n("avail_eng");
         if (1..=4).contains(&k) {

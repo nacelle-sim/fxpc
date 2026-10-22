@@ -9,7 +9,7 @@ use crate::draw::Canvas;
 pub mod colour;
 mod flag;
 
-pub use flag::{Flag, Pulse};
+pub use flag::{pulse_level, Flag, Pulse};
 
 /// One display unit's content: a cockpit device the plugin creates, drawn each frame from the systems.
 /// `overlays/models.toml [[screen]]` binds its id to an FBW screen; the gate (`plugin-host`) fails on a

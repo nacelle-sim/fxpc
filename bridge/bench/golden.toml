@@ -159,3 +159,73 @@ args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--actio
         "--sim", "sim/flightmodel2/position/pressure_altitude=9000", "--sim", "sim/flightmodel/position/vh_ind_fpm=1800",
         "--sim", "sim/flightmodel/position/theta=8", "--sim", "sim/flightmodel/position/phi=-12",
         "--sim", "sim/flightmodel/position/y_agl=2500", "--run", "10"]
+
+# ---- EWD, manual inputs (bridge/src/ewd/) ---------------------------------------------------------------
+[[golden]]
+name = "ewd_default"
+display = "ewd"
+args = []
+
+[[golden]]
+name = "ewd_takeoff_athr"
+display = "ewd"
+args = ["--set", "rating=1", "--set", "limit_thr=100", "--set", "thr=92", "--set", "n1=93.8", "--set", "athr=1",
+        "--set", "cmd_thr=98", "--set", "ground=1", "--set", "takeoff=1", "--set", "packs=1", "--set", "nai=1"]
+
+[[golden]]
+name = "ewd_flex"
+display = "ewd"
+args = ["--set", "rating=6", "--set", "flex=59", "--set", "limit_thr=88.4"]
+
+[[golden]]
+name = "ewd_start_avail_xx"
+display = "ewd"
+args = ["--set", "start_eng=1", "--set", "avail_eng=2", "--set", "xx_eng=4", "--set", "ground=1"]
+
+[[golden]]
+name = "ewd_exceedances"
+display = "ewd"
+args = ["--set", "n1=113.8", "--set", "n1_over=113.8", "--set", "egt=1010", "--set", "spread=1"]
+
+[[golden]]
+name = "ewd_idle_pulse_dim"
+display = "ewd"
+args = ["--set", "idle=1", "--set", "ground=0", "--set", "thr=4.2", "--set", "n1=22", "--set", "egt=420",
+        "--time", "0.2"]
+
+[[golden]]
+name = "ewd_reverse_ground"
+display = "ewd"
+args = ["--set", "rev_sel=1", "--set", "rev_state=2", "--set", "ground=1", "--set", "rev_thr=60", "--set", "rev_lever=100"]
+
+[[golden]]
+name = "ewd_reverse_unlocked_flight"
+display = "ewd"
+args = ["--set", "rev_sel=0", "--set", "rev_state=1", "--set", "ground=0", "--set", "rev_thr=0", "--time", "0.2"]
+
+[[golden]]
+name = "ewd_degraded"
+display = "ewd"
+args = ["--set", "degraded=1", "--set", "n1=84.7", "--set", "n1_over=113", "--set", "rating=0"]
+
+# ---- EWD, FBW's systems ---------------------------------------------------------------------------------
+[[golden]]
+name = "ewd_sys_cold"
+display = "ewd"
+args = ["--systems", "--state", "Apron", "--run", "2"]
+
+[[golden]]
+name = "ewd_sys_engines_running"
+display = "ewd"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--action", "IRs 1-3 NAV (quick align)",
+        "--run", "20", "--sim", "sim/flightmodel/engine/ENGN_running=1", "--sim", "sim/flightmodel/engine/ENGN_N1_=80",
+        "--sim", "sim/flightmodel2/engines/EGT_deg_cel=620", "--sim", "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio=0.5",
+        "--run", "2"]
+
+[[golden]]
+name = "ewd_sys_reverse"
+display = "ewd"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--run", "2",
+        "--sim", "sim/flightmodel/engine/ENGN_running=1", "--sim", "sim/flightmodel/engine/ENGN_N1_=60",
+        "--sim", "sim/flightmodel2/engines/EGT_deg_cel=550", "--sim", "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio=-1",
+        "--sim", "sim/flightmodel2/engines/thrust_reverser_deploy_ratio=1", "--run", "3"]

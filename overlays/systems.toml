@@ -56,6 +56,12 @@ display_refs = [
     "sim/cockpit2/ice/ice_inlet_heat_on_per_engine[0]",
     "sim/cockpit2/ice/ice_inlet_heat_on_per_engine[1]",
     "sim/cockpit2/ice/ice_surface_hot_bleed_air_on",
+    # The FADEC's engine air data sensors, used when no ADR has valid data (FCOM p4069): pressure altitude
+    # 5638, ambient temperature 3782 and pressure 3766, Mach 1650.
+    "sim/flightmodel2/position/pressure_altitude",
+    "sim/weather/aircraft/temperature_ambient_deg_c",
+    "sim/weather/aircraft/barometer_current_pas",
+    "sim/flightmodel/misc/machno",
 ]
 
 [bridge]

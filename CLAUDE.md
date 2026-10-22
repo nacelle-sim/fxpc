@@ -240,7 +240,8 @@ Measured while building it (2026-10-08; details in the module docstrings):
   `cds::units`; the plugin creates one device per unit (refcon = index, one draw callback); shared
   palette and `Flag` in `cds/`. The gate counts calls per device; a scenario's `[devices.<id>]` sets
   minimums; a created `fxpc_` device that no `[[screen]]` binds fails. Refactors of shared display code
-  must keep `./fxpc bench golden --compare pre-stage0` identical. The bench's SVG
+  must keep `./fxpc bench golden --compare stage1-ewd` identical (PFD and EWD frames; `pre-stage0` holds
+  the PFD alone; frames added later report as NEW). The bench's SVG
   matches the sim in geometry and text size (`XPLMFontDrawString` size = SVG em size: a pitch label is
   26 x 18 px in both); only rasterisation and cockpit brightness/glass need the sim (nacelle-sim's runs).
 - **MAT:** glTF's metallicFactor/roughnessFactor are baked in (glass has metallicFactor 0).

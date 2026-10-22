@@ -12,12 +12,12 @@ pub(super) fn thr_angle(thr: f32) -> f32 {
 pub(super) const N1_RED: f32 = 111.0;
 
 /// Digit sizes from the p2599 digit heights over B612's 0.759 em cap height [measured].
-const THR_DIGITS: f32 = 28.0;
+pub(super) const THR_DIGITS: f32 = 28.0;
 const N1_DIGITS: f32 = 27.0;
 const SCALE_LABELS: f32 = 19.0;
 /// The THR value box (p2599, engine 1: x 80.0 to 174.3, y 840.1 to 875.0) relative to the gauge centre.
-const BOX_X: (f32, f32) = (-7.5, 86.5);
-const BOX_Y: (f32, f32) = (840.0, 875.0);
+pub(super) const BOX_X: (f32, f32) = (-7.5, 86.5);
+pub(super) const BOX_Y: (f32, f32) = (840.0, 875.0);
 /// N1 digits' baseline (p2599: 783.4).
 const N1_Y: f32 = 783.4;
 
@@ -25,27 +25,11 @@ impl Ewd {
     pub(super) fn thr_gauge(&mut self, cv: &mut dyn Canvas, inp: &EwdInput, i: usize) {
         let e = &inp.engines[i];
         let c = (THR_X[i], THR_Y);
-        // Gray sector: idle to TOGA, as a fan of convex slices (Panel Graphics draws convex polygons).
+        // Gray sector: idle to TOGA.
         if let Some((lo, hi)) = e.sector {
-            let (a0, a1) = (thr_angle(hi), thr_angle(lo));
-            let n = ((a1 - a0) / 60.0).ceil().max(1.0) as usize;
-            for k in 0..n {
-                let (s0, s1) = (a0 + (a1 - a0) * k as f32 / n as f32, a0 + (a1 - a0) * (k + 1) as f32 / n as f32);
-                let mut pts = vec![c];
-                pts.extend(crate::draw::arc_pts(c, THR_R - 1.0, s0, s1));
-                cv.polygon(SECTOR, &pts);
-            }
+            sector(cv, c, THR_R - 1.0, thr_angle(hi), thr_angle(lo));
         }
-        // Scale: white arc, inward ticks at 0, 2.5, 5, 7.5 and 10, labels 0, 5, 10 (p4119) [measured].
-        cv.arc(WHITE, 2.5, c, THR_R, 0.0, 221.0);
-        for k in 0..5 {
-            let a = thr_angle(25.0 * k as f32);
-            let len = if k % 2 == 0 { 9.0 } else { 7.0 };
-            cv.lines(WHITE, 2.5, &[polar(c, THR_R, a), polar(c, THR_R - len, a)]);
-        }
-        cv.text(WHITE, SCALE_LABELS, c.0 - 33.0, c.1 - 36.0, "0", Just::Center);
-        cv.text(WHITE, SCALE_LABELS, c.0 - 13.0, c.1 + 48.0, "5", Just::Center);
-        cv.text(WHITE, SCALE_LABELS, c.0 + 47.0, c.1 - 8.5, "10", Just::Center);
+        thr_scale(cv, c);
         // Thrust lever position: blue circle just outside the scale (p2599: 74.6 px from the centre).
         if let Some(l) = e.lever_thr {
             cv.circle(LEVER, 2.0, polar(c, 74.6, thr_angle(l)), 5.2, 12);
@@ -83,5 +67,35 @@ impl Ewd {
             }
             None => unavailable(cv, N1_DIGITS, x, N1_Y),
         }
+        // After an exceedance, a red cross right of the value until an engine restart on ground (p4121)
+        // [measured on the p4121 figure: about one digit right of the tenths, raised].
+        if self.engines[i].n1_over.is_some() {
+            let (cx, cy, a) = (x + 12.0, N1_Y + 12.0, 6.0);
+            cv.lines(RED, 2.0, &[(cx - a, cy), (cx + a, cy), (cx, cy - a), (cx, cy + a)]);
+        }
+    }
+}
+
+/// The THR scale: white arc, inward ticks at 0, 2.5, 5, 7.5 and 10, labels 0, 5, 10 (p4119) [measured].
+pub(super) fn thr_scale(cv: &mut dyn Canvas, c: Pt) {
+    cv.arc(WHITE, 2.5, c, THR_R, 0.0, 221.0);
+    for k in 0..5 {
+        let a = thr_angle(25.0 * k as f32);
+        let len = if k % 2 == 0 { 9.0 } else { 7.0 };
+        cv.lines(WHITE, 2.5, &[polar(c, THR_R, a), polar(c, THR_R - len, a)]);
+    }
+    cv.text(WHITE, SCALE_LABELS, c.0 - 33.0, c.1 - 36.0, "0", Just::Center);
+    cv.text(WHITE, SCALE_LABELS, c.0 - 13.0, c.1 + 48.0, "5", Just::Center);
+    cv.text(WHITE, SCALE_LABELS, c.0 + 47.0, c.1 - 8.5, "10", Just::Center);
+}
+
+/// A gray sector between two angles, as a fan of convex slices (Panel Graphics draws convex polygons).
+pub(super) fn sector(cv: &mut dyn Canvas, c: Pt, r: f32, a0: f32, a1: f32) {
+    let n = ((a1 - a0).abs() / 60.0).ceil().max(1.0) as usize;
+    for k in 0..n {
+        let (s0, s1) = (a0 + (a1 - a0) * k as f32 / n as f32, a0 + (a1 - a0) * (k + 1) as f32 / n as f32);
+        let mut pts = vec![c];
+        pts.extend(crate::draw::arc_pts(c, r, s0, s1));
+        cv.polygon(SECTOR, &pts);
     }
 }

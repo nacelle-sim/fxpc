@@ -49,12 +49,16 @@ def golden(exe, common, out, argv):
     if mode == "--save":
         print(f"bench golden: {len(frames)} frames saved -> {dst}")
         return 0
-    differ = [f["name"] for f in frames
-              if not (base / name / f"{f['name']}.svg").exists()
-              or not filecmp.cmp(base / name / f"{f['name']}.svg", dst / f"{f['name']}.svg", shallow=False)]
+    # Frames added to golden.toml after NAME was saved are new, not different.
+    new = [f["name"] for f in frames if not (base / name / f"{f['name']}.svg").exists()]
+    differ = [f["name"] for f in frames if f["name"] not in new
+              and not filecmp.cmp(base / name / f"{f['name']}.svg", dst / f"{f['name']}.svg", shallow=False)]
+    for n in new:
+        print(f"  NEW      {n}  (not in {name})")
     for n in differ:
         print(f"  DIFFERS  {n}  ({base / name / n}.svg vs {dst / n}.svg)")
-    print(f"bench golden: {len(frames) - len(differ)} of {len(frames)} frames identical to {name}")
+    old = len(frames) - len(new)
+    print(f"bench golden: {old - len(differ)} of {old} frames identical to {name}" + (f"; {len(new)} new" if new else ""))
     return 1 if differ else 0
 
 
