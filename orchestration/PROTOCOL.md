@@ -96,7 +96,10 @@ explicitly), follow the rule and note the conflict in the report.
    function bodies or other implementation code.
 8. **Clean-room hygiene.** For code whose license class is not yet decided, report metadata only:
    paths, counts, sizes, import lines, symbol names. Never describe how the code works inside. In
-   `helpful-repos/msfs-avionics-mirror/`, read only the files its brief allows.
+   `helpful-repos/msfs-avionics-mirror/`, read only the files its brief allows. **FBW's REIMPLEMENT
+   code (nacelle-sim, 2026-10-20, `docs/10` §2):** a brief may ask for its *values* (limits,
+   thresholds, timings, texts, formula constants), each cited by path:line and compared with the
+   FCOM. Never paste or paraphrase its code structure (rule 7 still applies).
 9. **Big trees.** Never open binary assets (`.bin`, `.ktx2`, `.dds`, `.png`, `.jpg`, `.PCK`, `.bnk`,
    `.wem`, `.wav`, `.ttf`, `.otf`, …); list them by name and size, or aggregate them by directory and
    extension. Prefer `rg`, `grep -r`, `du` and `wc` to reading files one by one.
@@ -191,14 +194,15 @@ orchestration/run.sh NNN-slug [model]
 What it runs, from `/mnt/data/fxpc` (works in bash and fish):
 
 ```
-agy -p "Read orchestration/PROTOCOL.md, section 'Rules for agy', and orchestration/tasks/NNN-slug.md, then carry out the task exactly. Hard limits for this headless run: create the report file first and update it after each question. Run one simple command at a time, using only rg, grep, wc, sort, uniq, head, tail, cat, sed -n, ls, du, stat, file, cut, tr, basename, dirname, diff, echo, printf (pipes between these are fine). sed only as sed -n '<range>p' (no s/// edits; use rg -r, cut or tr instead). For rg without file names use -I, never -h (-h prints help). Never use xargs, find, git, awk, python, for/while loops, \$(...) substitution, heredocs, > or >> redirection, or scripts: any of these is denied and ends the run immediately." --model gemini-3.1-pro-high --output-format json --print-timeout 30m > orchestration/logs/NNN-slug.json 2> orchestration/logs/NNN-slug.stderr.txt
+agy -p "Read orchestration/PROTOCOL.md, section 'Rules for agy', and orchestration/tasks/NNN-slug.md, then carry out the task exactly. Hard limits for this headless run: create the report file first and update it after each question. Run one simple command at a time, using only rg, grep, wc, sort, uniq, head, tail, cat, sed -n, ls, du, stat, file, cut, tr, basename, dirname, diff, echo, printf (pipes between these are fine). sed only as sed -n '<range>p' (no s/// edits; use rg -r, cut or tr instead). For rg without file names use -I, never -h (-h prints help). Never use xargs, find, git, awk, python, for/while loops, \$(...) substitution, heredocs, > or >> redirection, or scripts: any of these is denied and ends the run immediately." --model gemini-3.8-flash-high --output-format json --print-timeout 30m > orchestration/logs/NNN-slug.json 2> orchestration/logs/NNN-slug.stderr.txt
 ```
 
 (`\$` stops the shell from expanding `$(...)` inside the double quotes; this works in both bash and fish.)
 
 - No terminal output is expected. The run is over when the command returns.
-- `--model`: each brief suggests one; nacelle-sim may override (`agy models` lists them). `agy -p "/usage"`
-  shows the remaining quota.
+- `--model`: always `gemini-3.8-flash-high` (Gemini 3). Never `gemini-4-argon-*`: nacelle-sim found
+  it significantly worse at usage (2026-10-20). nacelle-sim may override; `agy models` lists them.
+  `agy -p "/usage"` shows the remaining quota.
 - No `--add-dir`: briefs keep agy inside `/mnt/data/fxpc`. Claude supplies facts from elsewhere
   (e.g. the X-Plane install) in the brief.
 
@@ -233,8 +237,8 @@ Fallbacks nacelle-sim can choose instead: run `agy -i` interactively and approve
 
 ## FCOM briefs (2026-10-12)
 
-nacelle-sim's A380 FCOM (`fcom/A380_FCOM.pdf`, Airbus/Qatar Airways copyright) is the clean-room source for
-the displays. Everything about it lives in the gitignored `fcom/`, so no FCOM text reaches git:
+nacelle-sim's A380 FCOM (`fcom/A380_FCOM.pdf`, Airbus/Qatar Airways copyright) is the primary source for
+the displays (FBW's values are the cross-check, `docs/10` §2). Everything about it lives in the gitignored `fcom/`, so no FCOM text reaches git:
 
 ```
 fcom/
