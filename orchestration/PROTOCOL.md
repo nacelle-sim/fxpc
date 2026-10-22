@@ -246,6 +246,8 @@ fcom/
   text/pNNNN.txt    one file per PDF page (pdftotext -layout, split at form feeds); pNNNN = PDF page NNNN
   tasks/ reports/ reviews/ logs/   same roles as in orchestration/
   tools/fcom_index.py  (Claude) builds index/pages.tsv and index/sections.tsv from footer IDs and header titles
+  kal/text/ kal/index/  the second FCOM (Korean Air, 2011; `Airbus A380 FCOM.pdf`), same layout; index it
+                        with FCOM_ROOT=fcom/kal. Its pages are cited as `fcom/kal/text/pNNNN.txt:line`
 ```
 
 - Run with `ORCH=fcom orchestration/run.sh NNN-slug`. Ids continue the orchestration numbering, and

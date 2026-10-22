@@ -108,7 +108,11 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 - Cockpit display font replacement: **B612** (OFL 1.1, `docs/10` §3).
 - **A380 FCOM** (Qatar Airways fleet, 2017, 6,860 pages, has a text layer): `fcom/A380_FCOM.pdf`, gitignored. It is the
   clean-room reference for the displays. Never commit, ship or quote it at length; cite it by section and page.
-  Bulk reading goes to agy.
+  Bulk reading goes to agy. **Second FCOM** (Korean Air fleet, Airbus, revision 03 NOV 11, 7,156 pages, GP7200;
+  nacelle-sim, 2026-10-22): `fcom/Airbus A380 FCOM.pdf`, text `fcom/kal/text/`, index `fcom/kal/index/`
+  (`FCOM_ROOT=fcom/kal python3 -I fcom/tools/fcom_index.py`). Same rules. Qatar (2017) stays primary;
+  KAL is for cross-checks and alternative figures. Its page numbers differ (DSC-70-90: KAL p4089, Qatar p4107):
+  cite KAL pages as `KAL p4106`.
 - Upstream clone: `/mnt/data/fxpc/fbw-aircraft` (depth 1, with submodules), main `0a808f0`,
   large-files `5f07408`. `fbw-a380x/src/base` is 100 MB; `large-files/fbw-a380x/src/base` is 5.3 GB.
 - `helpful-repos/` (gitignored): msfs2blend, msfs-avionics-mirror, XPlane2Blender.
