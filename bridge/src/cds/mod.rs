@@ -3,7 +3,7 @@
 //! dependency, so the plugin (`plugin.rs`) and the display bench (`bin/display_bench/`) drive the same
 //! units.
 use crate::core::Core;
-use crate::displays::{EwdUnit, PfdCapt};
+use crate::displays::{EwdUnit, PfdCapt, SdUnit};
 use crate::draw::Canvas;
 
 pub mod colour;
@@ -31,5 +31,5 @@ pub trait Unit {
 
 /// Every display unit, in the order the plugin creates them.
 pub fn units(core: &Core) -> Vec<Box<dyn Unit>> {
-    vec![Box::new(PfdCapt::new(core)), Box::new(EwdUnit::new(core))]
+    vec![Box::new(PfdCapt::new(core)), Box::new(EwdUnit::new(core)), Box::new(SdUnit::new(core))]
 }

@@ -2,7 +2,7 @@
 //! flight controls, engines and FCU are not ported, from X-Plane.
 use systems::shared::arinc429::Arinc429Word;
 
-use super::{adr, arinc, raw, sim};
+use super::{adr, arinc, raw, sim, STD_REFS};
 use crate::cds::Unit;
 use crate::core::Core;
 use crate::draw::Canvas;
@@ -44,11 +44,6 @@ fn rudder_trim(core: &Core) -> Option<(f32, f32)> {
     let deg = if r >= 0.0 { r * right } else { r * left };
     Some((deg as f32, right.max(left) as f32))
 }
-
-/// EFIS STD selections (captain, F/O): X-Plane's until FBW's FCU/EFIS panel is ported (overlays/
-/// systems.toml `display_refs`, nacelle-sim 2026-10-13).
-const STD_REFS: [&str; 2] = ["sim/cockpit2/gauges/actuators/barometer_setting_is_std_pilot",
-                             "sim/cockpit2/gauges/actuators/barometer_setting_is_std_copilot"];
 
 /// A side's barometric reference: STD from the EFIS selection, else QNH with the FCU's setting word.
 fn efis_baro(core: &Core, std_ref: &str, setting: Option<usize>) -> Option<Baro> {

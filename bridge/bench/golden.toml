@@ -274,3 +274,61 @@ args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--actio
         "--sim", "sim/flightmodel/position/y_agl=450",
         "--sim", "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position=0",
         "--sim", "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Position=1", "--run", "3"]
+
+# ---- SD frame and permanent data, manual inputs (defaults: the p2592 figure) ---------------------------
+[[golden]]
+name = "sd_cruise_default"
+display = "sd"
+args = []
+
+[[golden]]
+name = "sd_perm_failed"
+display = "sd"
+args = ["--set", "air_xx=1", "--set", "utc_xx=1", "--set", "fqms=2", "--set", "gload_shown=1", "--set", "gload_xx=1"]
+
+[[golden]]
+name = "sd_perm_no_zfw"
+display = "sd"
+args = ["--set", "page=-1", "--set", "fqms=1", "--set", "std=0", "--set", "gload_shown=1", "--set", "gload=0.5",
+        "--set", "clock=1"]
+
+# ---- SD, FBW's systems: page by flight phase (DOOR, phase 1), ADR temperatures, FQMS without a ZFW ------
+[[golden]]
+name = "sd_sys_door"
+display = "sd"
+args = ["--systems", "--state", "Apron", "--sim", "sim/cockpit2/gauges/actuators/barometer_setting_is_std_pilot=1",
+        "--action", "Ground power on", "--action", "IRs 1-3 NAV (quick align)", "--run", "40"]
+
+# ---- SD ENG page (Trent 900), manual inputs (defaults: BRIEF p294's Trent values) ----------------------
+[[golden]]
+name = "sd_eng_default"
+display = "sd"
+args = ["--set", "page=0"]
+
+[[golden]]
+name = "sd_eng_start"
+display = "sd"
+args = ["--set", "page=0", "--set", "start_all=1", "--set", "start_eng=4"]
+
+# Advisories pulse (drawn at their dim phase): oil quantity, oil temperature, vibration, nacelle temperature.
+[[golden]]
+name = "sd_eng_advisories"
+display = "sd"
+args = ["--set", "page=0", "--set", "oil_qty=2.5", "--set", "oil_temp=170", "--set", "vib1=5.5", "--set", "nac=320"]
+
+# Amber oil temperature, red oil pressure, an engine without data, an amber box, a start with both igniters
+# and a starter pressure above 60 PSI for 15 s, the start valve closed.
+[[golden]]
+name = "sd_eng_alerts"
+display = "sd"
+args = ["--set", "page=0", "--set", "oil_temp=180", "--set", "oil_press=20", "--set", "xx_eng=1", "--set", "alert_eng=3",
+        "--set", "start_eng=2", "--set", "ign=3", "--set", "start_press=70", "--set", "valve=0"]
+
+# ---- SD, FBW's systems: an engine start selects ENG; FBW's pneumatics open the start valves ------------
+[[golden]]
+name = "sd_sys_eng_start"
+display = "sd"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--action", "IRs 1-3 NAV (quick align)",
+        "--run", "30", "--sim", "sim/flightmodel2/engines/starter_is_running=1", "--sim", "sim/flightmodel/engine/ENGN_N2_=25",
+        "--sim", "sim/cockpit2/engine/indicators/igniter_sparking=1", "--sim", "sim/flightmodel/engine/ENGN_oil_temp_c=20",
+        "--sim", "sim/flightmodel/engine/ENGN_FF_=0.1", "--run", "5"]

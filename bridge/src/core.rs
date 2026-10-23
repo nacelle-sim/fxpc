@@ -14,6 +14,7 @@ use std::time::Duration;
 use a380_systems::A380;
 
 use crate::ecam::Ecam;
+use crate::engines::oil::EngineOil;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use serde::Deserialize;
 use systems::simulation::{
@@ -147,6 +148,15 @@ pub const PARKED: &[(&str, f64)] = &[
     ("sim/flightmodel2/engines/thrust_reverser_deploy_ratio", 0.0),
     ("sim/cockpit2/ice/ice_inlet_heat_on_per_engine", 0.0),
     ("sim/cockpit2/ice/ice_surface_hot_bleed_air_on", 0.0),
+    // ENG SD page: high-pressure spool, thrust, fuel flow, oil temperature and igniters of a cold engine.
+    ("sim/flightmodel/engine/ENGN_N2_", 0.0),
+    ("sim/flightmodel/engine/POINT_thrust", 0.0),
+    ("sim/flightmodel/engine/ENGN_FF_", 0.0),
+    ("sim/flightmodel/engine/ENGN_oil_temp_c", 15.0),
+    ("sim/cockpit2/engine/indicators/igniter_sparking", 0.0),
+    // SD: no page selected on the ECP (the flight files' -1), the clock at the p2592 figure's 13:28:00.
+    ("fxpc/lvar/A32NX_ECAM_SD_CURRENT_PAGE_INDEX", -1.0),
+    ("sim/time/zulu_time_sec", 48_480.0),
 ];
 
 pub fn start_state_from_name(name: &str) -> Option<StartState> {
@@ -271,6 +281,8 @@ pub struct Core {
     pub ticks: u64,
     /// The ECAM core, stepped after FBW's systems.
     pub ecam: Ecam,
+    /// FBW's FADEC oil model (C++ not ported), stepped after the ECAM.
+    pub oil: EngineOil,
 }
 
 /// `NAME[i]` -> (NAME, Some(i)); a plain name -> (name, None).
@@ -336,6 +348,7 @@ impl Core {
             sim_time: 0.0,
             ticks: 0,
             ecam,
+            oil: EngineOil::default(),
         }
     }
 
@@ -397,6 +410,7 @@ impl Core {
         self.sim_time += delta.as_secs_f64();
         self.simulation.tick(delta, self.sim_time, &mut self.registry);
         self.ecam.step(delta.as_secs_f64(), &mut self.registry, &self.sim);
+        self.oil.step(delta.as_secs_f64(), &self.sim);
         self.ticks += 1;
     }
 }

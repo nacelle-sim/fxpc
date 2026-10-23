@@ -9,9 +9,16 @@ use crate::pfd::Adr;
 
 mod ewd;
 mod pfd;
+mod sd;
 
 pub use ewd::{EwdSource, EwdUnit};
 pub use pfd::{PfdCapt, PfdSource};
+pub use sd::{SdSource, SdUnit};
+
+/// EFIS STD selections (captain, F/O): X-Plane's until FBW's FCU/EFIS panel is ported (overlays/
+/// systems.toml `display_refs`, nacelle-sim 2026-10-13).
+pub(crate) const STD_REFS: [&str; 2] = ["sim/cockpit2/gauges/actuators/barometer_setting_is_std_pilot",
+                                        "sim/cockpit2/gauges/actuators/barometer_setting_is_std_copilot"];
 
 /// An ARINC 429 word from FBW's systems (f64 carrying the f32 value and the sign status), if its
 /// status is normal operation.

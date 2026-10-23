@@ -31,6 +31,7 @@ use systems::simulation::StartState;
 
 mod ewd;
 mod pfd;
+mod sd;
 
 const PAGE: &str = include_str!("../../../bench/index.html");
 const PRESETS: &str = include_str!("../../../bench/bench.toml");
@@ -173,7 +174,7 @@ trait Screen {
 
 /// Every display on the bench, the first one shown by default.
 fn screens() -> Vec<Box<dyn Screen>> {
-    vec![Box::new(pfd::PfdScreen::default()), Box::new(ewd::EwdScreen::default())]
+    vec![Box::new(pfd::PfdScreen::default()), Box::new(ewd::EwdScreen::default()), Box::new(sd::SdScreen::default())]
 }
 
 // ---- systems run -----------------------------------------------------------------------------------

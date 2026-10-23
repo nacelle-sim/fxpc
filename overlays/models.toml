@@ -138,6 +138,10 @@ device = "fxpc_pfd_capt"
 [[screen]]
 material = "SCREEN_DU_EWD"
 device = "fxpc_ewd"
+# Lower ECAM (SD): drawn natively by the systems plugin (bridge/src/sd/, 768 x 1024).
+[[screen]]
+material = "SCREEN_DU_SD"
+device = "fxpc_sd"
 [[screen]]
 material = "SCREEN_DU_*"
 [[screen]]

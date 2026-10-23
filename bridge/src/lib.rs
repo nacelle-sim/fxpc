@@ -11,6 +11,7 @@ pub mod engines;
 pub mod ewd;
 pub mod json;
 pub mod pfd;
+pub mod sd;
 #[cfg(feature = "plugin")]
 mod plugin;
 #[cfg(feature = "plugin")]

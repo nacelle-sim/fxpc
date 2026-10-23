@@ -10,14 +10,12 @@ use crate::cds::Unit;
 use crate::core::Core;
 use crate::draw::Canvas;
 use crate::engines::limits::{thrust_limits, Conditions, ThrustLimits};
-use crate::engines::{thr_percent, tla, TLA_CLB, TLA_FLX_MCT, TLA_REV, TLA_TOGA, XP_ENGINE, XP_LEVER, XP_N1};
+use crate::engines::{thr_percent, tla, TLA_CLB, TLA_FLX_MCT, TLA_REV, TLA_TOGA, XP_ENGINE, XP_LEVER, XP_N1, XP_RUNNING, XP_STARTER};
 use crate::ewd::{memo_lines, Bleed, Engine, Ewd, EwdInput, Rating, Reverser, EGT_LIMIT, H, W};
 
 
 /// X-Plane datarefs (overlays/systems.toml `display_refs`, element per X-Plane engine).
 const XP_EGT: [&str; 2] = ["sim/flightmodel2/engines/EGT_deg_cel[0]", "sim/flightmodel2/engines/EGT_deg_cel[1]"];
-const XP_RUNNING: [&str; 2] = ["sim/flightmodel/engine/ENGN_running[0]", "sim/flightmodel/engine/ENGN_running[1]"];
-const XP_STARTER: [&str; 2] = ["sim/flightmodel2/engines/starter_is_running[0]", "sim/flightmodel2/engines/starter_is_running[1]"];
 /// Nacelle and wing anti-ice switches (DataRefs.txt:4506, 4529): FBW's A380 anti-ice is not in its Rust
 /// systems.
 const XP_NAI: [&str; 2] = ["sim/cockpit2/ice/ice_inlet_heat_on_per_engine[0]", "sim/cockpit2/ice/ice_inlet_heat_on_per_engine[1]"];

@@ -1,13 +1,14 @@
-//! A minimal ECAM core (nacelle-sim, 2026-10-20: decision 3): the 12 flight phases (`phase.rs`) and the
-//! T.O and LDG memos (`memo.rs`), written fresh from the FCOM (DSC-31-40-10) with FBW's values where the
-//! FCOM gives none (review 016b). It runs inside `Core`, so the plugin, the bench and the probe step it
-//! alike, after FBW's systems. Sensed alerts, the other memos, limitations and checklists are a later FWS
-//! stream; SD page selection joins it with the lower ECAM.
+//! A minimal ECAM core (nacelle-sim, 2026-10-20: decision 3): the 12 flight phases (`phase.rs`), the
+//! T.O and LDG memos (`memo.rs`) and the SD page (`sd_page.rs`), written fresh from the FCOM (DSC-31-40-10,
+//! -30) with FBW's values where the FCOM gives none (review 016b). It runs inside `Core`, so the plugin, the
+//! bench and the probe step it alike, after FBW's systems. Sensed alerts, the other memos, limitations and
+//! checklists are a later FWS stream.
 //!
 //! Outputs, as L:vars (the plugin publishes them as `fxpc/lvar/NAME`):
 //! - `FXPC_ECAM_FLIGHT_PHASE`: 1 to 12, 0 while unpowered. FBW's `A32NX_FWC_FLIGHT_PHASE` is not written: FBW's systems
 //!   decode it as the A320's phases;
-//! - `FXPC_ECAM_MEMO`: 0 none, 1 T.O, 2 LDG; `FXPC_ECAM_MEMO_ITEMS`: bit n set when item n is done.
+//! - `FXPC_ECAM_MEMO`: 0 none, 1 T.O, 2 LDG; `FXPC_ECAM_MEMO_ITEMS`: bit n set when item n is done;
+//! - `FXPC_ECAM_SD_PAGE`: the SD page in FBW's numbering (`sd::Page::code`), -1 for none.
 use std::collections::HashMap;
 
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
@@ -18,12 +19,16 @@ use crate::engines::{tla, XP_ENGINE, XP_LEVER, XP_N1};
 
 pub mod memo;
 pub mod phase;
+pub mod sd_page;
 
 pub use memo::{Memo, MemoInputs};
 use memo::Memos;
 use phase::{FlightPhases, PhaseInputs};
+use sd_page::{SdPageInputs, SdPages};
 
-const OUT: [&str; 3] = ["FXPC_ECAM_FLIGHT_PHASE", "FXPC_ECAM_MEMO", "FXPC_ECAM_MEMO_ITEMS"];
+use crate::sd::Page;
+
+const OUT: [&str; 4] = ["FXPC_ECAM_FLIGHT_PHASE", "FXPC_ECAM_MEMO", "FXPC_ECAM_MEMO_ITEMS", "FXPC_ECAM_SD_PAGE"];
 
 /// Cockpit switches as the generated XLua glue publishes them (overlays/systems.toml `display_refs`):
 /// the seat belts and no smoking signs (0 ON, 1 AUTO, 2 OFF [inferred: FBW's runway flight file sets 0
@@ -33,6 +38,16 @@ pub const NO_SMOKING: &str = "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Posit
 pub const CABIN_READY: &str = "fxpc/lvar/A32NX_CABIN_READY";
 /// "Speed Brake, -0.5 = armed, 0 = off, 1 = max deployment" (DataRefs.txt:1064).
 const SPEEDBRAKE: &str = "sim/flightmodel/controls/sbrkrqst";
+/// The SD page selected on the ECP: the generated glue's L:var from the ECP keys (behaviour `ecam-cp.xml`;
+/// -1 none, else FBW's page numbers).
+pub const SD_PAGE_SELECTED: &str = "fxpc/lvar/A32NX_ECAM_SD_CURRENT_PAGE_INDEX";
+/// Engines in their start sequence (DataRefs.txt:5492; the test shell's two engines).
+const STARTERS: [&str; 2] = ["sim/flightmodel2/engines/starter_is_running[0]", "sim/flightmodel2/engines/starter_is_running[1]"];
+/// Sidestick and rudder deflection ratios, captain and first officer (DataRefs.txt:4112-4117): FBW's
+/// flight controls are not ported.
+const SIDESTICKS: [&str; 4] = ["sim/cockpit2/controls/yoke_pitch_ratio", "sim/cockpit2/controls/yoke_roll_ratio",
+                               "sim/cockpit2/controls/yoke_pitch_ratio_copilot", "sim/cockpit2/controls/yoke_roll_ratio_copilot"];
+const RUDDERS: [&str; 2] = ["sim/cockpit2/controls/yoke_heading_ratio", "sim/cockpit2/controls/yoke_heading_ratio_copilot"];
 
 /// Engine running: N1 above 15 % (`FwsFlightPhases.ts:183-188`).
 const N1_RUNNING: f64 = 15.0;
@@ -50,10 +65,12 @@ const POWER_UP_S: f64 = 1.0;
 pub struct Ecam {
     phases: FlightPhases,
     memos: Memos,
+    sd_pages: SdPages,
     pub phase: u8,
     pub memo: Option<Memo>,
     pub items: MemoInputs,
-    out: [usize; 3],
+    pub sd_page: Option<Page>,
+    out: [usize; 4],
     /// LGCIU 1 nose, left, right gear compressed; downlocked.
     compressed: [Option<usize>; 3],
     downlocked: [Option<usize>; 3],
@@ -61,6 +78,8 @@ pub struct Ecam {
     ra: [Option<usize>; 3],
     autobrake: Option<usize>,
     flaps_lever: Option<usize>,
+    /// APU MASTER sw ON and APU AVAIL.
+    apu: [Option<usize>; 2],
     power: Option<usize>,
     powered_for: f64,
 }
@@ -74,9 +93,11 @@ impl Ecam {
         Self {
             phases: FlightPhases::default(),
             memos: Memos::default(),
+            sd_pages: SdPages::default(),
             phase: 0,
             memo: None,
             items: MemoInputs::default(),
+            sd_page: None,
             out,
             compressed: gear("COMPRESSED"),
             downlocked: gear("DOWNLOCKED"),
@@ -84,6 +105,7 @@ impl Ecam {
             ra: [1, 2, 3].map(|k| ix(&format!("A32NX_RA_{k}_RADIO_ALTITUDE"))),
             autobrake: ix("A32NX_AUTOBRAKES_ARMED_MODE"),
             flaps_lever: ix("A32NX_FLAPS_HANDLE_INDEX"),
+            apu: [ix("A32NX_OVHD_APU_MASTER_SW_PB_IS_ON"), ix("A32NX_OVHD_APU_START_PB_IS_AVAILABLE")],
             power: ix(POWER),
             powered_for: 0.0,
         }
@@ -95,10 +117,12 @@ impl Ecam {
         if self.powered_for < POWER_UP_S {
             self.phases = FlightPhases::default();
             self.memos = Memos::default();
+            self.sd_pages = SdPages::default();
             self.phase = 0;
             self.memo = None;
-            for i in self.out {
-                registry.lvars[i].value = 0.0;
+            self.sd_page = None;
+            for (i, v) in self.out.into_iter().zip([0.0, 0.0, 0.0, -1.0]) {
+                registry.lvars[i].value = v;
             }
             return;
         }
@@ -142,7 +166,20 @@ impl Ecam {
             Some(Memo::To) => 1.0,
             Some(Memo::Ldg) => 2.0,
         };
-        for (i, v) in self.out.into_iter().zip([f64::from(self.phase), memo, f64::from(done)]) {
+        let on = |d: &str| sim.get(d).is_some_and(|&v| v > 0.5);
+        let ratio = |ds: &[&str]| ds.iter().filter_map(|d| sim.get(*d)).fold(0.0f64, |m, v| m.max(v.abs()));
+        self.sd_page = self.sd_pages.step(dt, &SdPageInputs {
+            phase: self.phase,
+            manual: sim.get(SD_PAGE_SELECTED).and_then(|&v| Page::from_code(v)),
+            apu_master_on: raw(self.apu[0]).is_some_and(|v| v > 0.5),
+            apu_avail: raw(self.apu[1]).is_some_and(|v| v > 0.5),
+            engine_starting: STARTERS.iter().any(|d| on(d)),
+            sidestick: ratio(&SIDESTICKS),
+            rudder: ratio(&RUDDERS),
+            gear_down: self.items.gear_down,
+        });
+        let sd_page = self.sd_page.map_or(-1.0, |p| f64::from(p.code()));
+        for (i, v) in self.out.into_iter().zip([f64::from(self.phase), memo, f64::from(done), sd_page]) {
             registry.lvars[i].value = v;
         }
     }

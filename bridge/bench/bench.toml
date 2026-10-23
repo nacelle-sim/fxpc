@@ -165,6 +165,52 @@ max = 1.0
 step = 1.0
 toggle = true
 
+# SD page selection (bridge/src/ecam/sd_page.rs): the ECP page keys' L:var as the XLua glue sets it.
+# ENG SD page while FBW's FADEC is not ported (bridge/src/displays/sd.rs), every element alike: X-Plane's
+# high-pressure spool (FBW's N3), thrust (oil quantity), fuel flow, oil temperature and igniters.
+[[sim]]
+label = "Engine N2 (%, X-Plane's high-pressure spool = the Trent's N3)"
+refs = ["sim/flightmodel/engine/ENGN_N2_"]
+min = 0.0
+max = 120.0
+step = 0.1
+
+[[sim]]
+label = "Engine thrust (N)"
+refs = ["sim/flightmodel/engine/POINT_thrust"]
+min = 0.0
+max = 350000.0
+step = 1000.0
+
+[[sim]]
+label = "Engine fuel flow (kg/s)"
+refs = ["sim/flightmodel/engine/ENGN_FF_"]
+min = 0.0
+max = 5.0
+step = 0.01
+
+[[sim]]
+label = "Engine oil temperature (deg C)"
+refs = ["sim/flightmodel/engine/ENGN_oil_temp_c"]
+min = -40.0
+max = 200.0
+step = 1.0
+
+[[sim]]
+label = "Igniters sparking"
+refs = ["sim/cockpit2/engine/indicators/igniter_sparking"]
+min = 0.0
+max = 1.0
+step = 1.0
+toggle = true
+
+[[sim]]
+label = "ECP page selected (-1 none, 0 ENG, 1 APU, ... 12 C/B; FBW's numbers)"
+refs = ["fxpc/lvar/A32NX_ECAM_SD_CURRENT_PAGE_INDEX"]
+min = -1.0
+max = 12.0
+step = 1.0
+
 # Buttons: L:var (`lvar`) and dataref (`sim`) values set together.
 [[action]]
 name = "Ground power on"
@@ -341,3 +387,44 @@ x = -64.8
 y = -235.2
 sx = 0.4399
 sy = 0.4399
+
+[display.sd]
+watch = [
+    "FXPC_ECAM_FLIGHT_PHASE",
+    "FXPC_ECAM_SD_PAGE",
+    "A32NX_LGCIU_1_LEFT_GEAR_COMPRESSED",
+]
+arinc = [
+    "A32NX_ADIRS_ADR_1_TOTAL_AIR_TEMPERATURE",
+    "A32NX_ADIRS_ADR_1_STATIC_AIR_TEMPERATURE",
+    "A32NX_ADIRS_IR_1_BODY_NORMAL_ACC",
+    "A32NX_FQMS_GROSS_WEIGHT",
+    "A32NX_FQMS_TOTAL_FUEL_ON_BOARD",
+]
+
+# The SD overview (DSC-31-40-10, p2592 at 400 dpi): the DU image is 1 094 x 1 459 px at (735, 627), the
+# DU's 3:4, so one scale (bridge/src/sd/mod.rs).
+[[display.sd.reference]]
+file = "p2592hi-2592.png"
+x = -516.0
+y = -440.2
+sx = 0.7020
+sy = 0.7020
+
+# ENG page (DSC-70-90-60, p4128 at 400 dpi, the GP7200 page): the DU image is 1 126 px wide at (478, 668),
+# 0.68206 device px per figure px (bridge/src/sd/eng.rs).
+[[display.sd.reference]]
+file = "p4128hi-4128.png"
+x = -326.0
+y = -455.6
+sx = 0.68206
+sy = 0.68206
+
+# BRIEF slide 294 (fcom/brief/pages/p294.png, copied to fcom/figs/brief-p294.png), the Trent page at left:
+# 550 x 475 px at (244, 431), 1.39636 device px per pixel; BRIEF runs about 2 px high against QTR (sd/eng.rs).
+[[display.sd.reference]]
+file = "brief-p294.png"
+x = -340.7
+y = -601.8
+sx = 1.39636
+sy = 1.39636

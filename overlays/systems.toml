@@ -67,6 +67,24 @@ display_refs = [
     "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position",
     "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Position",
     "fxpc/lvar/A32NX_CABIN_READY",
+    # SD page selection (bridge/src/ecam/sd_page.rs): the ECP page keys' L:var from the glue, the rudder
+    # ratios (DataRefs.txt:4114, 4117) for the F/CTL check page. SD permanent data: zulu time (3587).
+    "fxpc/lvar/A32NX_ECAM_SD_CURRENT_PAGE_INDEX",
+    "sim/cockpit2/controls/yoke_heading_ratio",
+    "sim/cockpit2/controls/yoke_heading_ratio_copilot",
+    "sim/time/zulu_time_sec",
+    # ENG SD page (bridge/src/displays/sd.rs, engines/oil.rs) while FBW's FADEC is not ported: high-pressure
+    # spool 1488, thrust (POINT_thrust), fuel flow 1501 (kg/s), oil temperature 1509, igniters sparking 4349.
+    "sim/flightmodel/engine/ENGN_N2_[0]",
+    "sim/flightmodel/engine/ENGN_N2_[1]",
+    "sim/flightmodel/engine/POINT_thrust[0]",
+    "sim/flightmodel/engine/POINT_thrust[1]",
+    "sim/flightmodel/engine/ENGN_FF_[0]",
+    "sim/flightmodel/engine/ENGN_FF_[1]",
+    "sim/flightmodel/engine/ENGN_oil_temp_c[0]",
+    "sim/flightmodel/engine/ENGN_oil_temp_c[1]",
+    "sim/cockpit2/engine/indicators/igniter_sparking[0]",
+    "sim/cockpit2/engine/indicators/igniter_sparking[1]",
 ]
 
 [bridge]
@@ -249,6 +267,13 @@ ready_ref = "sim/weather/aircraft/barometer_current_pas"
 # flap handle; FBW's flap system then moves the flaps with hydraulic power [handle ratio x 4: inferred,
 # X-Plane's detents depend on the .acf].
 "FLAPS_HANDLE_INDEX" = { ref = "sim/cockpit2/controls/flap_handle_request_ratio", scale = 4.0, round = true }
+# FBW's FADEC (C++, not ported) writes the engine state (0 off, 1 on, 2 starting, ...); of the Rust systems
+# only the pneumatics read it, to open the start valve while it is 2 (a380_systems/src/pneumatic.rs:443-447).
+# X-Plane's starter stands in: 2 while it runs, else 0 [inferred stand-in; "on" is read by nothing].
+"ENGINE_STATE:1" = { ref = "sim/flightmodel2/engines/starter_is_running", index = 0, scale = 2.0 }
+"ENGINE_STATE:2" = { ref = "sim/flightmodel2/engines/starter_is_running", index = 0, scale = 2.0 }
+"ENGINE_STATE:3" = { ref = "sim/flightmodel2/engines/starter_is_running", index = 1, scale = 2.0 }
+"ENGINE_STATE:4" = { ref = "sim/flightmodel2/engines/starter_is_running", index = 1, scale = 2.0 }
 
 [arinc_from_sim]
 # FBW's FCU (not ported) writes the captain's and F/O's baro settings as ARINC 429 words in hPa; the ADRs

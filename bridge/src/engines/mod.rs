@@ -1,13 +1,30 @@
 //! Engine values the displays need while FBW's FADEC (C++) is not ported: its thrust limits and idle N1
-//! (`limits.rs`, translated from FBW's PORTABLE FADEC), and THR from N1.
+//! (`limits.rs`) and its oil quantity and pressure (`oil.rs`), translated from FBW's PORTABLE FADEC, and THR
+//! from N1.
 
 pub mod limits;
+pub mod oil;
 
 /// X-Plane engine read by each of FBW's four engines (the A330 test shell has two; FBW's engines 1-2
 /// read X-Plane's engine 0, 3-4 its engine 1, as the A:var mapping in overlays/systems.toml does).
 pub const XP_ENGINE: [usize; 4] = [0, 0, 1, 1];
 /// N1 per X-Plane engine (overlays/systems.toml `display_refs`; DataRefs.txt:1506).
 pub const XP_N1: [&str; 2] = ["sim/flightmodel/engine/ENGN_N1_[0]", "sim/flightmodel/engine/ENGN_N1_[1]"];
+/// X-Plane's high-pressure spool, the Trent's N3 (FBW: "as the sim does not have N3, we use N2",
+/// `EngineControl_A380X.cpp:78`; DataRefs.txt:1488).
+pub const XP_N2: [&str; 2] = ["sim/flightmodel/engine/ENGN_N2_[0]", "sim/flightmodel/engine/ENGN_N2_[1]"];
+/// Engine running (overlays/systems.toml `display_refs`).
+pub const XP_RUNNING: [&str; 2] = ["sim/flightmodel/engine/ENGN_running[0]", "sim/flightmodel/engine/ENGN_running[1]"];
+/// Engine in its start sequence (DataRefs.txt:5492).
+pub const XP_STARTER: [&str; 2] = ["sim/flightmodel2/engines/starter_is_running[0]",
+                                   "sim/flightmodel2/engines/starter_is_running[1]"];
+/// Thrust (N, DataRefs.txt:1535), fuel flow (kg/s, 1501), oil temperature (deg C, 1509), igniters
+/// sparking (4349).
+pub const XP_THRUST: [&str; 2] = ["sim/flightmodel/engine/POINT_thrust[0]", "sim/flightmodel/engine/POINT_thrust[1]"];
+pub const XP_FF: [&str; 2] = ["sim/flightmodel/engine/ENGN_FF_[0]", "sim/flightmodel/engine/ENGN_FF_[1]"];
+pub const XP_OIL_TEMP: [&str; 2] = ["sim/flightmodel/engine/ENGN_oil_temp_c[0]", "sim/flightmodel/engine/ENGN_oil_temp_c[1]"];
+pub const XP_IGNITER: [&str; 2] = ["sim/cockpit2/engine/indicators/igniter_sparking[0]",
+                                   "sim/cockpit2/engine/indicators/igniter_sparking[1]"];
 /// "-1 = full reverse, 0 = idle, 1 = max" (DataRefs.txt:4275).
 pub const XP_LEVER: [&str; 2] = ["sim/cockpit2/engine/actuators/throttle_jet_rev_ratio[0]",
                                  "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio[1]"];

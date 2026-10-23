@@ -15,7 +15,8 @@ planning) is closed: nacelle-sim accepted the licensing audit (`docs/10`) and th
 2026-10-08. The factory lives in `tools/fxpc/` and is run with `./fxpc` (see "Factory" below).
 Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.
 **Display order (nacelle-sim, 2026-10-20):** PFD (done) → EWD (done 2026-10-22, with the ECAM core:
-flight phases, T.O/LDG memos) → SD → ND → F/O → 7-segment (FCU,
+flight phases, T.O/LDG memos) → SD (frame, permanent data, page selection and the Trent ENG page done
+2026-10-23; the other pages next) → ND → F/O → 7-segment (FCU,
 clock, RTPI, BAT, ISIS, RMPs) → OIS → EFB; MFDs wait for the FMS. All on the pinned upstream. Whether
 newer upstream "streams" convert is tested at M7.
 **Sim testing:** nacelle-sim tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by
@@ -253,8 +254,8 @@ Measured while building it (2026-10-08; details in the module docstrings):
   `cds::units`; the plugin creates one device per unit (refcon = index, one draw callback); shared
   palette and `Flag` in `cds/`. The gate counts calls per device; a scenario's `[devices.<id>]` sets
   minimums; a created `fxpc_` device that no `[[screen]]` binds fails. Refactors of shared display code
-  must keep `./fxpc bench golden --compare stage1-ewd` identical (PFD and EWD frames; `pre-stage0` holds
-  the PFD alone; frames added later report as NEW). The bench's SVG
+  must keep `./fxpc bench golden --compare stage2-sd` identical (PFD, EWD and SD frames; `stage1-ewd` holds
+  PFD and EWD, `pre-stage0` the PFD alone; frames added later report as NEW). The bench's SVG
   matches the sim in geometry and text size (`XPLMFontDrawString` size = SVG em size: a pitch label is
   26 x 18 px in both); only rasterisation and cockpit brightness/glass need the sim (nacelle-sim's runs).
 - **MAT:** glTF's metallicFactor/roughnessFactor are baked in (glass has metallicFactor 0).

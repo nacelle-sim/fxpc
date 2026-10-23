@@ -1,0 +1,29 @@
+# SD ENG page during an engine start (docs/60 §4d, bridge/src/sd/eng.rs): X-Plane's starter feeds FBW's engine
+# state (overlays/systems.toml `lvar_from_sim`), so FBW's pneumatics open the four start valves; the ECAM core
+# selects the ENG page (an engine starts, p2675), which shows the start parameters in place of the nacelle
+# temperatures. The engine values are X-Plane's (display_refs), every element alike here.
+name = "SD: an engine start selects the ENG page and opens FBW's start valves"
+start_state = "Apron"
+
+# Minimum counts for the device's own calls in this scenario (tools/fxpc/check.py, plugin-host): four N3 start
+# boxes and the four columns' values, labels and permanent data.
+[devices.fxpc_sd]
+polygons = 4
+texts = 80
+
+[[step]]
+note = "ground power connected (the systems start stepping during this step)"
+sim = { "sim/cockpit2/electrical/GPU_generator_on" = 1 }
+run_s = 1.0
+
+[[step]]
+note = "EXT PWR 1 pushed, IRs 1-3 to NAV with instant alignment"
+set = { "A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON" = 1, "A32NX_CONFIG_ADIRS_IR_ALIGN_TIME" = 1, "A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB" = 1, "A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB" = 1, "A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB" = 1 }
+run_s = 20.0
+expect = { "A32NX_ELEC_DC_1_BUS_IS_POWERED" = 1, "FXPC_ECAM_FLIGHT_PHASE" = 1 }
+
+[[step]]
+note = "starters running, high-pressure spool at 25 %, igniters sparking: start valves open, ENG page (0)"
+sim = { "sim/flightmodel2/engines/starter_is_running" = 1, "sim/flightmodel/engine/ENGN_N2_" = 25, "sim/cockpit2/engine/indicators/igniter_sparking" = 1 }
+run_s = 3.0
+expect = { "A32NX_PNEU_ENG_1_STARTER_VALVE_OPEN" = 1, "A32NX_PNEU_ENG_4_STARTER_VALVE_OPEN" = 1, "FXPC_ECAM_SD_PAGE" = 0 }
