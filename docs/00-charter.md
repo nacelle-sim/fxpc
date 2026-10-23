@@ -89,7 +89,10 @@ Plus: every brief behind these docs is accepted in `orchestration/LEDGER.md`.
 | 2026-10-20 | Finalization fixes to the displays come from nacelle-sim's in-sim flying | `docs/60` §4d |
 | 2026-10-20 | **REIMPLEMENT amended:** FBW's code may be read and its values used (FCOM first; FCOM wins on a conflict); the code is never translated; Microsoft's code stays closed | `docs/10` §2, `CLAUDE.md` |
 | 2026-10-20 | SD pages rebuilt from the FCOM (FBW's SD trees as the wiring and values reference) | `docs/60` §4d |
-| 2026-10-20 | Engine indications follow the FCOM's Engine Alliance GP7270 (N1/N2), not FBW's Trent 972 | `docs/60` §4d |
+| 2026-10-20 | Engine indications follow the FCOM's Engine Alliance GP7270 (N1/N2), not FBW's Trent 972 (*superseded 2026-10-22: Trent 900*) | `docs/60` §4d |
 | 2026-10-20 | ECAM: alerts, procedures, memos, checklists and STATUS drawn from bench inputs (hidden in the sim); a minimal ECAM core gives flight phases, SD page selection and the T.O/LDG memos; sensed alerts are a later FWS stream | `docs/60` §4d |
 | 2026-10-20 | EWD THR: "the most realistic A380 option": FBW's PORTABLE thrust limits (`ThrustLimits_A380X.hpp`) ported, THR from N1 against the TOGA limit | `docs/60` §4d |
 | 2026-10-20 | agy always runs on Gemini 3 (`gemini-3.8-flash-high`), never `gemini-4-argon-*` | `CLAUDE.md` |
+| 2026-10-22 | **Three Airbus sources** for the cockpit: the Qatar Airways FCOM (2017), the Korean Air FCOM (2011) and the Flight Deck and Systems Briefing for Pilots (STL 945.1380/05 Issue 02, March 2006). Source order: QTR FCOM → KAL FCOM → Briefing → FBW's values → [inferred]. FBW's code checks whether FBW's implementation matches them, and fills what they leave out | `CLAUDE.md`, `docs/10` §2, `orchestration/PROTOCOL.md` |
+| 2026-10-22 | **Engine: Rolls-Royce Trent 900**, as FBW's A380X (A380-842). No Trent FCOM is available (both FCOMs are Engine Alliance GP7200 fleets), so engine-specific values (limits, red lines, N1/N2/N3, start values) come from FBW; how the displays show them stays the FCOMs' | `docs/60` §4d |
+| 2026-10-22 | **Taxi camera:** FBW's A380X has none (an MSFS camera limitation); X-Plane's camera system allows one, so FXPC adds it, after the displays | this charter |

@@ -235,31 +235,46 @@ Fallbacks nacelle-sim can choose instead: run `agy -i` interactively and approve
 `--dangerously-skip-permissions` after `chmod -R a-w fbw-aircraft helpful-repos` (undo with
 `chmod -R u+w …`; git does not track write bits).
 
-## FCOM briefs (2026-10-12)
+## FCOM briefs (2026-10-12; three sources since 2026-10-22)
 
-nacelle-sim's A380 FCOM (`fcom/A380_FCOM.pdf`, Airbus/Qatar Airways copyright) is the primary source for
-the displays (FBW's values are the cross-check, `docs/10` §2). Everything about it lives in the gitignored `fcom/`, so no FCOM text reaches git:
+Three Airbus documents are the references for the cockpit (nacelle-sim, 2026-10-22), in this order:
+the Qatar Airways FCOM (**QTR**, 2017), the Korean Air FCOM (**KAL**, 2011) and the Flight Deck and Systems
+Briefing for Pilots (**BRIEF**, STL 945.1380/05 Issue 02, March 2006, before entry into service). FBW's values come after them (`docs/10` §2), and
+FBW's code is also checked against them. Exception: engine-specific values are FBW's (Trent 900; both
+FCOMs are GP7200 fleets). All of it lives in the gitignored `fcom/`, so no Airbus text reaches git:
 
 ```
 fcom/
-  A380_FCOM.pdf     the manual (never opened by agy)
-  text/pNNNN.txt    one file per PDF page (pdftotext -layout, split at form feeds); pNNNN = PDF page NNNN
+  A380 FCOM (QTR).pdf, Airbus A380 FCOM(KAL).pdf, A380 Briefing For Pilots.pdf   (never opened by agy)
+  text/pNNNN.txt        QTR, one file per PDF page (pdftotext -layout, split at form feeds)
+  index/                QTR pages.tsv and sections.tsv (tools/fcom_index.py)
+  kal/text/pNNNN.txt    KAL, same layout; kal/index/ (FCOM_ROOT=fcom/kal tools/fcom_index.py)
+  brief/text/pNNN.txt   BRIEF: no text layer, so tesseract OCR of each slide (tools/brief_ocr.sh);
+  brief/pages/pNNN.png  the slide images (never opened by agy); brief/index/ chapters by ATA (tools/brief_index.py)
   tasks/ reports/ reviews/ logs/   same roles as in orchestration/
-  tools/fcom_index.py  (Claude) builds index/pages.tsv and index/sections.tsv from footer IDs and header titles
-  kal/text/ kal/index/  the second FCOM (Korean Air, 2011; `Airbus A380 FCOM.pdf`), same layout; index it
-                        with FCOM_ROOT=fcom/kal. Its pages are cited as `fcom/kal/text/pNNNN.txt:line`
+  tools/find.py         (Claude) one search over the three: python3 -I fcom/tools/find.py PATTERN
 ```
 
 - Run with `ORCH=fcom orchestration/run.sh NNN-slug`. Ids continue the orchestration numbering, and
   `LEDGER.md` keeps one row per FCOM brief (titles and status only).
 - agy writes only `fcom/reports/`; its allow-rule `write_file(/mnt/data/fxpc/fcom/reports/)` was added by
   Claude with nacelle-sim's approval on 2026-10-12 (backup: `~/.gemini/antigravity-cli/settings.json.bak-20261012-fxpc-fcom`).
-- FCOM reports are reading guides: they point to pages (`fcom/text/pNNNN.txt:line`) and list what each
-  passage defines. Quotes are limited to titles, page IDs and on-screen labels. Claude reads the cited
-  pages in full (and the PDF page for figures) when implementing.
-- agy never opens the PDF, so it cannot know what a figure shows: briefs say "list figure pages; do not
-  describe figure content". Review 010 found guessed glyph shapes and colours presented as fact. The
-  `Ident.: DSC-…` lines in the page text mark where each FCOM item starts.
-- Structure (which section is where) comes from `fcom/index/`, generated, never from agy: review 009 found
-  guessed section titles. agy briefs take one topic (one display or system) at a time; a whole-manual
-  sweep took over 30 min and ~1.1M tokens twice. Check `pgrep -af 'agy -p'` before rerunning a brief.
+- FCOM reports are reading guides: they point to pages (`fcom/text/pNNNN.txt:line`,
+  `fcom/kal/text/pNNNN.txt:line`, `fcom/brief/text/pNNN.txt:line`) and list what each passage defines.
+  Quotes are limited to titles, page IDs and on-screen labels. Claude reads the cited pages in full (and
+  the PDF page or slide image for figures) when implementing.
+- **Every topic is read in all three sources.** A brief names the QTR pages; agy finds the same items in
+  KAL (same `Ident.: DSC-…` IDs, other page numbers: use `kal/index/sections.tsv`) and in BRIEF (search its
+  text with `rg -i --no-ignore`), and reports where they **differ** (values, texts, conditions, figures
+  pages). KAL is older (2011): a difference may be a later standard, so QTR leads unless the brief says
+  otherwise.
+- **BRIEF text is OCR**: misread characters are expected (`STL945.1380105` for `STL 945.1380/05`). agy
+  cites BRIEF lines as found and marks any value read from them **[OCR]**; Claude checks those values on the
+  slide image before use.
+- agy never opens a PDF or an image, so it cannot know what a figure or slide picture shows: briefs say
+  "list figure pages; do not describe figure content". Review 010 found guessed glyph shapes and colours
+  presented as fact. The `Ident.: DSC-…` lines in the page text mark where each FCOM item starts.
+- Structure (which section is where) comes from `fcom/index/` and `fcom/kal/index/`, generated, never from
+  agy: review 009 found guessed section titles. agy briefs take one topic (one display or system) at a
+  time; a whole-manual sweep took over 30 min and ~1.1M tokens twice. Check `pgrep -af 'agy -p'` before
+  rerunning a brief.

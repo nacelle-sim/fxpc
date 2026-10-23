@@ -36,12 +36,15 @@ display testing.** nacelle-sim also reviews displays on the bench and leaves cli
   Simulator".
 - Every upstream component gets one class in `docs/10-licensing-audit.md`:
   - **PORTABLE**: may be converted, with attribution and license obligations noted.
-  - **REIMPLEMENT**: rebuilt from public or real-aircraft sources (the FCOM for displays), or observed
-    sim behaviour. Never translate the code. **Since 2026-10-20 (nacelle-sim), FBW's code may be read
-    as a reference and its values used** (limits, thresholds, timings, texts, formula constants).
-    Source order: FCOM → FBW values → [inferred]. The FCOM wins on a conflict, and both citations are
-    noted. Cite FBW values by path:line. Microsoft's code stays closed (msfs-avionics-mirror,
-    EXCLUDED rows 10–11). See `docs/10` §2.
+  - **REIMPLEMENT**: rebuilt from public or real-aircraft sources (the Airbus references for displays,
+    below), or observed sim behaviour. Never translate the code. **Since 2026-10-20 (nacelle-sim), FBW's
+    code may be read as a reference and its values used** (limits, thresholds, timings, texts, formula
+    constants). Source order (2026-10-22): QTR FCOM → KAL FCOM → Briefing for Pilots → FBW values →
+    [inferred]. The Airbus documents win on a conflict, and both citations are noted. FBW's code also
+    shows whether FBW's implementation matches them (FBW is still adding features). **Exception: the
+    engine is FBW's Trent 900** (nacelle-sim, 2026-10-22); no Trent FCOM exists to us, so engine-specific
+    values come from FBW. Cite FBW values by path:line. Microsoft's code stays closed
+    (msfs-avionics-mirror, EXCLUDED rows 10–11). See `docs/10` §2.
   - **EXCLUDED**: cannot be used at all.
 - The audit is accepted (2026-10-08) and is encoded as data in `overlays/classes.toml`; the factory
   converts only PORTABLE files. Still commit **no** upstream code or assets, and no factory output
@@ -106,13 +109,18 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
   numpy, Pillow). nacelle-sim approved installing needed tools there (2026-10-07); ask first for anything heavy.
   FBW's BC5 normal maps are **signed**: see `docs/50` §6.
 - Cockpit display font replacement: **B612** (OFL 1.1, `docs/10` §3).
-- **A380 FCOM** (Qatar Airways fleet, 2017, 6,860 pages, has a text layer): `fcom/A380_FCOM.pdf`, gitignored. It is the
-  clean-room reference for the displays. Never commit, ship or quote it at length; cite it by section and page.
-  Bulk reading goes to agy. **Second FCOM** (Korean Air fleet, Airbus, revision 03 NOV 11, 7,156 pages, GP7200;
-  nacelle-sim, 2026-10-22): `fcom/Airbus A380 FCOM.pdf`, text `fcom/kal/text/`, index `fcom/kal/index/`
-  (`FCOM_ROOT=fcom/kal python3 -I fcom/tools/fcom_index.py`). Same rules. Qatar (2017) stays primary;
-  KAL is for cross-checks and alternative figures. Its page numbers differ (DSC-70-90: KAL p4089, Qatar p4107):
-  cite KAL pages as `KAL p4106`.
+- **Airbus cockpit references** (nacelle-sim; all in the gitignored `fcom/`): never commit, ship or quote
+  them at length; cite by section and page. Bulk reading goes to agy.
+
+  | Source (cite as) | File | Text | Notes |
+  |---|---|---|---|
+  | **QTR** FCOM, Qatar Airways, issue 29 JUN 17, 6,860 A5 pages | `fcom/A380 FCOM (QTR).pdf` | `fcom/text/`, `fcom/index/`, figures `fcom/figs/` | primary; GP7200 fleet. Plain `p2599` means QTR |
+  | **KAL** FCOM, Korean Air, revision 03 NOV 11, 7,156 pages | `fcom/Airbus A380 FCOM(KAL).pdf` | `fcom/kal/text/`, `fcom/kal/index/`, `fcom/kal/figs/` | GP7200 fleet; DSC-70-90 values match QTR's. Cite `KAL p4106` |
+  | **BRIEF**: Flight Deck and Systems Briefing for Pilots, STL 945.1380/05 Issue 02, March 2006, 303 slides | `fcom/A380 Briefing For Pilots.pdf` | OCR (tesseract): `fcom/brief/text/`, slide images `fcom/brief/pages/`, index `fcom/brief/index/` (ATA chapters) | the whole cockpit explained, both engines (Trent 900 ENG SD page: p294); written before entry into service (2007), so a difference from the FCOMs may be an early standard. No text layer: OCR may misread, check the slide image. Cite `BRIEF p294` |
+
+  Text is one file per PDF page (`pNNNN.txt`; BRIEF `pNNN.txt`). Rebuild: `FCOM_ROOT=fcom/kal python3 -I fcom/tools/fcom_index.py`
+  (index), `fcom/tools/brief_ocr.sh` then `python3 -I fcom/tools/brief_index.py` (BRIEF). Search all three:
+  `python3 -I fcom/tools/find.py PATTERN`.
 - Upstream clone: `/mnt/data/fxpc/fbw-aircraft` (depth 1, with submodules), main `0a808f0`,
   large-files `5f07408`. `fbw-a380x/src/base` is 100 MB; `large-files/fbw-a380x/src/base` is 5.3 GB.
 - `helpful-repos/` (gitignored): msfs2blend, msfs-avionics-mirror, XPlane2Blender.

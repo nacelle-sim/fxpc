@@ -38,6 +38,12 @@ Tags: **[measured]** from files (path:line) or commands; **[sourced]** from cite
   (`LICENSE:4-6`, the restriction FBW's team pointed to), plus the msfs-sdk and Working Title files
   copied into FBW's tree (EXCLUDED rows 10–11). The factory still converts only PORTABLE files. Displays built this way are "independent implementations from the FCOM, using
   FBW's values", not strict clean-room. (Until 2026-10-20: "read the original only as metadata".)
+  **2026-10-22 (nacelle-sim):** the Airbus sources are three: the Qatar Airways FCOM (2017), the Korean
+  Air FCOM (2011) and the Flight Deck and Systems Briefing for Pilots (`docs/sources.md`). The order is
+  QTR → KAL → Briefing → FBW's values → [inferred]; FBW's code is also read to check whether FBW's
+  implementation matches them. Engine-specific values are FBW's, because the engine is FBW's Trent 900
+  and both FCOMs describe GP7200 fleets. The three documents are Airbus copyright: local references only,
+  never committed, shipped or quoted at length.
 - **EXCLUDED**: not used at all; replaced or omitted.
 - **NOT NEEDED**: allowed, but MSFS-specific, so the X-Plane build replaces it with new code.
 
