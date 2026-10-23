@@ -8,7 +8,7 @@ pub(super) fn thr_angle(thr: f32) -> f32 {
     221.0 - 2.21 * thr.clamp(0.0, 100.0)
 }
 
-/// N1 red limit (p4121).
+/// N1 red limit: 111 % (p4121, GP7200), which is also where FBW's Trent N1 dial ends (`N1.tsx:62`).
 pub(super) const N1_RED: f32 = 111.0;
 
 /// Digit sizes from the p2599 digit heights over B612's 0.759 em cap height [measured].

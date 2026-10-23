@@ -1,7 +1,8 @@
-//! A380 engine/warning display (EWD, upper ECAM), rebuilt from the A380 FCOM. No FlyByWire display code
-//! is translated: FBW's EWD is built on msfs-sdk (docs/10 row 13, REIMPLEMENT; its values may be used,
-//! compared with the FCOM, docs/10 §2). The engine is the FCOM's Engine Alliance GP7270 (N1, N2;
-//! nacelle-sim 2026-10-20), not FBW's Trent.
+//! A380 engine/warning display (EWD, upper ECAM), rebuilt from the A380 FCOMs (QTR, KAL alike). No
+//! FlyByWire display code is translated: FBW's EWD is built on msfs-sdk (docs/10 row 13, REIMPLEMENT; its
+//! values may be used, compared with the FCOM, docs/10 §2). The engine is FBW's Trent 900 (nacelle-sim,
+//! 2026-10-22): the FCOMs describe GP7200 fleets, so engine limits are FBW's (egt.rs, thrust.rs); the
+//! indications themselves are the same for both engines (BRIEF p293: ACUTE's common THR).
 //!
 //! The EWD is "split horizontally": the engine display (ED) on top, the warning display (WD) below
 //! (DSC-31-40-10, p2598-2599). Drawn, by FCOM section (one file each):
@@ -32,6 +33,7 @@ mod reverse;
 mod thrust;
 mod wd;
 
+pub use egt::LIMIT as EGT_LIMIT;
 pub use wd::{memo_lines, WdLine};
 
 pub const W: f32 = 768.0;
@@ -70,7 +72,7 @@ pub struct Engine {
     pub lever_thr: Option<f32>,
     /// A/THR thrust command (THR %), while the A/THR is active (p4120).
     pub command_thr: Option<f32>,
-    /// The EGT limit (amber line, deg C), None while it is not shown (p4124-4125).
+    /// The EGT limit (amber line, deg C); the EWD hides it during takeoff, reverse and alpha floor (p4125).
     pub egt_limit: Option<f32>,
     /// Start or crank sequence in progress (white attention getting box until AVAIL, p4115).
     pub starting: bool,
@@ -154,7 +156,7 @@ pub struct EwdInput {
     pub alpha_floor: bool,
     pub bleed: Bleed,
     pub on_ground: bool,
-    /// Takeoff in progress (EGT red rule and limit inhibition, p4124-4125).
+    /// Takeoff in progress (the EGT limit is not shown, p4125).
     pub takeoff: bool,
     /// Thrust reversers selected (EGT limit inhibited, p4125).
     pub reversers_selected: bool,
@@ -172,8 +174,6 @@ struct EngineState {
     avail_since: Option<(f64, bool)>,
     /// The highest EGT above the red line since the last ground start (the red mark, p4125).
     egt_over: Option<f32>,
-    /// EGT at or above 1 002 deg C during takeoff since (the 20 s rule, p4124).
-    egt_hot_since: Option<f64>,
     /// The highest N1 above the red line since the last ground start (the red cross, p4121; the
     /// degraded gauge's red mark, p4127).
     n1_over: Option<f32>,
@@ -235,10 +235,6 @@ impl Ewd {
             if let Some(egt) = e.egt.filter(|&t| t > egt::RED_LINE) {
                 s.egt_over = Some(s.egt_over.map_or(egt, |m| m.max(egt)));
             }
-            s.egt_hot_since = match (inp.takeoff, e.egt) {
-                (true, Some(t)) if t >= egt::RED_LINE => Some(s.egt_hot_since.unwrap_or(inp.time)),
-                _ => None,
-            };
         }
     }
 }

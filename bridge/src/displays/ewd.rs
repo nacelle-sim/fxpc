@@ -11,7 +11,7 @@ use crate::core::Core;
 use crate::draw::Canvas;
 use crate::engines::limits::{thrust_limits, Conditions, ThrustLimits};
 use crate::engines::{thr_percent, tla, TLA_CLB, TLA_FLX_MCT, TLA_REV, TLA_TOGA, XP_ENGINE, XP_LEVER, XP_N1};
-use crate::ewd::{memo_lines, Bleed, Engine, Ewd, EwdInput, Rating, Reverser, H, W};
+use crate::ewd::{memo_lines, Bleed, Engine, Ewd, EwdInput, Rating, Reverser, EGT_LIMIT, H, W};
 
 
 /// X-Plane datarefs (overlays/systems.toml `display_refs`, element per X-Plane engine).
@@ -158,9 +158,9 @@ fn engine(core: &Core, x: usize, tla: f32, limits: Option<&ThrustLimits>, packs:
         sector: (running && at_or_above_idle).then(|| (thr(l, l.idle, packs, true), thr(l, l.toga, packs, true))),
         lever_thr: (tla >= 0.0).then(|| thr(l, lever_n1, packs, running)),
         command_thr: None,
-        // 970 deg C in all other phases; 745 in a ground start, 865 in a relight (p4124) [inferred: a
-        // start on X-Plane's starter flag]. Not shown during takeoff or with reversers selected (p4125).
-        egt_limit: if starting { Some(745.0) } else if tla > TLA_FLX_MCT - 1.0 || tla < -1.0 { None } else { Some(970.0) },
+        // The Trent's one EGT limit (FBW, `egt::LIMIT`), shown below the FLX/MCT detent (FBW: TLA under 33 deg,
+        // `EGT.tsx:51`); the EWD also hides it during takeoff and reverse (p4125).
+        egt_limit: (tla < TLA_FLX_MCT - 1.0).then_some(EGT_LIMIT),
         starting,
         running,
         // At idle: N1 within idle + 2 % (FBW: `Idle.tsx:28`, review 016a).

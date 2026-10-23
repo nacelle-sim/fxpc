@@ -5,7 +5,7 @@ use fxpc_systems::displays::EwdUnit;
 use fxpc_systems::draw::{Canvas, Null};
 use fxpc_systems::cds::colour::GREEN;
 use fxpc_systems::ecam::{Memo, MemoInputs};
-use fxpc_systems::ewd::{memo_lines, Bleed, Engine, Ewd, EwdInput, Rating, Reverser, WdLine, H, W};
+use fxpc_systems::ewd::{memo_lines, Bleed, Engine, Ewd, EwdInput, Rating, Reverser, WdLine, EGT_LIMIT, H, W};
 
 use super::{slider, toggle, Control, Screen, Values};
 
@@ -30,7 +30,7 @@ const EWD_CONTROLS: &[Control] = &[
     Control { default: 62.6, ..slider("lever_thr", "Thrust lever (THR %)", G_THR, 0.0, 100.0, 0.1, 30.0) },
     toggle("athr", "A/THR active (THR command, transient arcs)", G_THR, false),
     Control { default: 80.0, ..slider("cmd_thr", "THR command (%)", G_THR, 0.0, 100.0, 0.1, 15.0) },
-    Control { default: 3.0, ..slider("limit", "EGT limit (0 none, 1 745, 2 865, 3 970 deg C)", G_EGT, 0.0, 3.0, 1.0, 0.0) },
+    toggle("limit", "EGT limit shown (850 deg C, FBW's Trent)", G_EGT, true),
     Control { default: 4.0, ..slider("rating", "Rating (0 none, 1 TOGA, 2 GA SOFT, 3 MCT, 4 CLB, 5 DCLB2, 6 FLX, 7 D08)", G_HEAD,
                                      0.0, 7.0, 1.0, 0.0) },
     Control { default: 62.6, ..slider("limit_thr", "Thrust limit (THR %)", G_HEAD, 0.0, 100.0, 0.1, 0.0) },
@@ -47,7 +47,7 @@ const EWD_CONTROLS: &[Control] = &[
     slider("xx_eng", "Engine with no data (0 none, 1-4)", G_START, 0.0, 4.0, 1.0, 0.0),
     slider("n1_over", "N1 exceedance memory (highest N1 above 111 %; 0 none)", G_START, 0.0, 120.0, 0.1, 0.0),
     toggle("rev_sel", "Reversers selected (lever in the reverse range)", G_REV, false),
-    Control { default: 1.0, ..slider("rev_state", "Reverser (0 stowed, 1 in transit, 2 deployed)", G_REV, 0.0, 2.0, 1.0, 0.0) },
+    slider("rev_state", "Reverser (0 stowed, 1 in transit, 2 deployed)", G_REV, 0.0, 2.0, 1.0, 0.0),
     Control { default: 60.0, ..slider("rev_thr", "Reverse thrust (% of max)", G_REV, 0.0, 100.0, 0.1, 30.0) },
     Control { default: 100.0, ..slider("rev_lever", "Reverser lever (% of max)", G_REV, 0.0, 100.0, 1.0, 0.0) },
     toggle("degraded", "DEGRADED mode (N1 replaces THR)", G_REV, false),
@@ -122,7 +122,7 @@ impl Screen for EwdScreen {
                 sector: v.on("sector").then_some((v.get("idle_thr"), v.get("toga_thr"))),
                 lever_thr: v.on("lever").then_some(v.get("lever_thr")),
                 command_thr: v.on("athr").then_some(v.get("cmd_thr")),
-                egt_limit: [None, Some(745.0), Some(865.0), Some(970.0)][n("limit").min(3)],
+                egt_limit: v.on("limit").then_some(EGT_LIMIT),
                 starting: n("start_eng") == i + 1,
                 running: v.on("running"),
                 at_idle: v.on("idle"),
