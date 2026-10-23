@@ -14,7 +14,8 @@ do not make it public without a new decision).
 planning) is closed: nacelle-sim accepted the licensing audit (`docs/10`) and the factory plan (`docs/60`) on
 2026-10-08. The factory lives in `tools/fxpc/` and is run with `./fxpc` (see "Factory" below).
 Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.
-**Display order (nacelle-sim, 2026-10-20):** PFD (done) → EWD → SD → ND → F/O → 7-segment (FCU,
+**Display order (nacelle-sim, 2026-10-20):** PFD (done) → EWD (done 2026-10-22, with the ECAM core:
+flight phases, T.O/LDG memos) → SD → ND → F/O → 7-segment (FCU,
 clock, RTPI, BAT, ISIS, RMPs) → OIS → EFB; MFDs wait for the FMS. All on the pinned upstream. Whether
 newer upstream "streams" convert is tested at M7.
 **Sim testing:** nacelle-sim tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by

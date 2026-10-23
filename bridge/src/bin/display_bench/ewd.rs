@@ -55,7 +55,7 @@ const EWD_CONTROLS: &[Control] = &[
     Control { default: 88.0, ..slider("lever_n1", "Thrust lever (N1 %, degraded)", G_REV, 20.0, 111.0, 0.1, 0.0) },
     slider("memo", "Memo (0 none, 1 T.O, 2 LDG)", G_WD, 0.0, 2.0, 1.0, 0.0),
     slider("memo_done", "Items done (bits: 1 first item ... 32 sixth)", G_WD, 0.0, 63.0, 1.0, 0.0),
-    slider("memos_right", "Right column memos (0-3 examples)", G_WD, 0.0, 3.0, 1.0, 0.0),
+    slider("memos_right", "Right column memos (bits: 1 WING A-ICE, 2 CLOCK INT, 4 PARK BRK ON)", G_WD, 0.0, 7.0, 1.0, 0.0),
 ];
 
 /// Right column examples: the p2635-2636 figures' WING A-ICE and CLOCK INT, and FBW's PARK BRK ON
@@ -152,8 +152,8 @@ impl Screen for EwdScreen {
                 2 => memo_lines(Memo::Ldg, &memo_items(Memo::Ldg, n("memo_done") as u32)),
                 _ => vec![],
             },
-            wd_right: RIGHT_EXAMPLES[..n("memos_right").min(3)].iter()
-                .map(|t| WdLine { text: (*t).to_owned(), colour: GREEN, title: false }).collect(),
+            wd_right: RIGHT_EXAMPLES.iter().enumerate().filter(|(k, _)| n("memos_right") & (1 << k) != 0)
+                .map(|(_, t)| WdLine { text: (*t).to_owned(), colour: GREEN, title: false }).collect(),
         };
         // The N1 exceedance memory and the reverse gray sector's 1 s follow earlier frames: draw one
         // 2 s before with the exceedance, unseen.

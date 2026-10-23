@@ -291,6 +291,22 @@ y = -427.9
 sx = 0.6836
 sy = 0.6836
 
+# Memo figures (DSC-31-40-10, 400 dpi; bridge/src/ewd/wd.rs): the DU image 1 181 px wide, 0.6503 device px
+# per figure px. T.O memo (p2635): DU at (771, 1173). LDG memo (p2636): DU at (551, 1082) [measured].
+[[display.ewd.reference]]
+file = "p2635hi-2635.png"
+x = -501.4
+y = -762.8
+sx = 0.6503
+sy = 0.6503
+
+[[display.ewd.reference]]
+file = "p2636hi-2636.png"
+x = -358.3
+y = -703.6
+sx = 0.6503
+sy = 0.6503
+
 # Section figures (DSC-70-90, 400 dpi), each on one gauge: figure gauge centre and radius fitted to the
 # white arc, scaled to the device gauge (THR radius 65.5, EGT 69.5 device px; THR centre y 130.4, EGT
 # centre y 345.0 from the top).

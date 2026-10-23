@@ -208,6 +208,23 @@ name = "ewd_degraded"
 display = "ewd"
 args = ["--set", "degraded=1", "--set", "n1=84.7", "--set", "n1_over=113", "--set", "rating=0"]
 
+# Warning display memos (bridge/src/ewd/wd.rs): the T.O memo as on p2635 and the LDG memo as on p2636 (both
+# overlay their figure), then every item done with all three right-column examples.
+[[golden]]
+name = "ewd_memo_to"
+display = "ewd"
+args = ["--set", "memo=1", "--set", "memo_done=7", "--set", "memos_right=1"]
+
+[[golden]]
+name = "ewd_memo_ldg"
+display = "ewd"
+args = ["--set", "memo=2", "--set", "memo_done=7", "--set", "memos_right=2"]
+
+[[golden]]
+name = "ewd_memo_to_done"
+display = "ewd"
+args = ["--set", "memo=1", "--set", "memo_done=63", "--set", "memos_right=7"]
+
 # ---- EWD, FBW's systems ---------------------------------------------------------------------------------
 [[golden]]
 name = "ewd_sys_cold"
@@ -229,3 +246,31 @@ args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--run",
         "--sim", "sim/flightmodel/engine/ENGN_running=1", "--sim", "sim/flightmodel/engine/ENGN_N1_=60",
         "--sim", "sim/flightmodel2/engines/EGT_deg_cel=550", "--sim", "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio=-1",
         "--sim", "sim/flightmodel2/engines/thrust_reverser_deploy_ratio=1", "--run", "3"]
+
+# The ECAM core (bridge/src/ecam/) on FBW's systems: the T.O memo 2 min after the engines start (signs and
+# spoilers armed from X-Plane's switches), and the LDG memo below 2 000 ft RA after climbing above 2 200 ft
+# (y_agl is in metres: 900 m = 2 953 ft, 450 m = 1 476 ft).
+[[golden]]
+name = "ewd_sys_to_memo"
+display = "ewd"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--action", "IRs 1-3 NAV (quick align)",
+        "--run", "20", "--sim", "sim/flightmodel/engine/ENGN_running=1", "--sim", "sim/flightmodel/engine/ENGN_N1_=25",
+        "--sim", "sim/flightmodel2/engines/EGT_deg_cel=450",
+        "--sim", "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position=0",
+        "--sim", "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Position=1",
+        "--sim", "sim/flightmodel/controls/sbrkrqst=-0.5", "--run", "125"]
+
+[[golden]]
+name = "ewd_sys_ldg_memo"
+display = "ewd"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--action", "IRs 1-3 NAV (quick align)",
+        "--run", "20", "--sim", "sim/flightmodel/engine/ENGN_running=1", "--sim", "sim/flightmodel/engine/ENGN_N1_=85",
+        "--sim", "sim/flightmodel2/engines/EGT_deg_cel=700", "--run", "2",
+        "--sim", "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio=1",
+        "--sim", "sim/flightmodel/position/indicated_airspeed=160", "--run", "3",
+        "--sim", "sim/flightmodel/failures/onground_any=0", "--sim", "sim/flightmodel2/gear/on_ground=0",
+        "--sim", "sim/flightmodel/position/y_agl=900", "--run", "20",
+        "--sim", "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio=0.3", "--sim", "sim/flightmodel/engine/ENGN_N1_=60",
+        "--sim", "sim/flightmodel/position/y_agl=450",
+        "--sim", "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position=0",
+        "--sim", "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Position=1", "--run", "3"]
