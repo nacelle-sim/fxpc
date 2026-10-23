@@ -3,7 +3,9 @@ use fxpc_systems::cds::Unit;
 use fxpc_systems::core::Core;
 use fxpc_systems::displays::EwdUnit;
 use fxpc_systems::draw::{Canvas, Null};
-use fxpc_systems::ewd::{Bleed, Engine, Ewd, EwdInput, Rating, Reverser, H, W};
+use fxpc_systems::cds::colour::GREEN;
+use fxpc_systems::ecam::{Memo, MemoInputs};
+use fxpc_systems::ewd::{memo_lines, Bleed, Engine, Ewd, EwdInput, Rating, Reverser, WdLine, H, W};
 
 use super::{slider, toggle, Control, Screen, Values};
 
@@ -13,6 +15,7 @@ const G_EGT: &str = "EGT";
 const G_HEAD: &str = "Rating, bleed, flight";
 const G_START: &str = "Start, AVAIL, failures";
 const G_REV: &str = "Reverse (engines 2 and 3), degraded mode";
+const G_WD: &str = "Warning display (memos)";
 
 const EWD_CONTROLS: &[Control] = &[
     Control { default: 62.6, ..slider("thr", "THR (%)", G_ENG, 0.0, 100.0, 0.1, 30.0) },
@@ -50,7 +53,26 @@ const EWD_CONTROLS: &[Control] = &[
     toggle("degraded", "DEGRADED mode (N1 replaces THR)", G_REV, false),
     Control { default: 96.8, ..slider("n1_max", "N1 MAX (%, degraded)", G_REV, 20.0, 111.0, 0.1, 0.0) },
     Control { default: 88.0, ..slider("lever_n1", "Thrust lever (N1 %, degraded)", G_REV, 20.0, 111.0, 0.1, 0.0) },
+    slider("memo", "Memo (0 none, 1 T.O, 2 LDG)", G_WD, 0.0, 2.0, 1.0, 0.0),
+    slider("memo_done", "Items done (bits: 1 first item ... 32 sixth)", G_WD, 0.0, 63.0, 1.0, 0.0),
+    slider("memos_right", "Right column memos (0-3 examples)", G_WD, 0.0, 3.0, 1.0, 0.0),
 ];
+
+/// Right column examples: the p2635-2636 figures' WING A-ICE and CLOCK INT, and FBW's PARK BRK ON
+/// (`EcamMessages/index.ts`, review 016b).
+const RIGHT_EXAMPLES: [&str; 3] = ["WING A-ICE", "CLOCK INT", "PARK BRK ON"];
+
+/// The memo items done, from a bit mask, as the ECAM core's inputs (each bit makes one item green).
+fn memo_items(m: Memo, done: u32) -> MemoInputs {
+    let bit = |k: u32| done & (1 << k) != 0;
+    match m {
+        Memo::To => MemoInputs { signs_on: bit(0), cabin_ready: bit(1), spoilers_armed: bit(2),
+                                 flaps_lever: bit(3).then_some(2), autobrake_rto: bit(4), to_config_normal: bit(5),
+                                 gear_down: false },
+        Memo::Ldg => MemoInputs { signs_on: bit(0), cabin_ready: bit(1), gear_down: bit(2),
+                                  flaps_lever: bit(3).then_some(4), spoilers_armed: bit(4), ..Default::default() },
+    }
+}
 
 #[derive(Default)]
 pub struct EwdScreen {
@@ -125,6 +147,13 @@ impl Screen for EwdScreen {
             on_ground: v.on("ground"),
             takeoff: v.on("takeoff"),
             reversers_selected: v.on("rev_sel"),
+            wd_left: match n("memo") {
+                1 => memo_lines(Memo::To, &memo_items(Memo::To, n("memo_done") as u32)),
+                2 => memo_lines(Memo::Ldg, &memo_items(Memo::Ldg, n("memo_done") as u32)),
+                _ => vec![],
+            },
+            wd_right: RIGHT_EXAMPLES[..n("memos_right").min(3)].iter()
+                .map(|t| WdLine { text: (*t).to_owned(), colour: GREEN, title: false }).collect(),
         };
         // The N1 exceedance memory and the reverse gray sector's 1 s follow earlier frames: draw one
         // 2 s before with the exceedance, unseen.

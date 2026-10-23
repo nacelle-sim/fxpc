@@ -12,6 +12,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use a380_systems::A380;
+
+use crate::ecam::Ecam;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use serde::Deserialize;
 use systems::simulation::{
@@ -267,6 +269,8 @@ pub struct Core {
     pub start_state: StartState,
     pub sim_time: f64,
     pub ticks: u64,
+    /// The ECAM core, stepped after FBW's systems.
+    pub ecam: Ecam,
 }
 
 /// `NAME[i]` -> (NAME, Some(i)); a plain name -> (name, None).
@@ -306,6 +310,7 @@ impl Core {
         for (name, src) in &config.arinc_from_sim {
             arinc_from_sim.push((registry.get(name.clone()).identifier_index(), src.clone()));
         }
+        let ecam = Ecam::new(&mut registry);
         if let Some(init) = config.lvar_init.get(&format!("{start_state:?}")) {
             for (name, value) in init {
                 if let Some(i) = registry.lvar_index(name) {
@@ -330,6 +335,7 @@ impl Core {
             start_state,
             sim_time: 0.0,
             ticks: 0,
+            ecam,
         }
     }
 
@@ -390,6 +396,7 @@ impl Core {
         let delta = delta.min(self.max_delta);
         self.sim_time += delta.as_secs_f64();
         self.simulation.tick(delta, self.sim_time, &mut self.registry);
+        self.ecam.step(delta.as_secs_f64(), &mut self.registry, &self.sim);
         self.ticks += 1;
     }
 }

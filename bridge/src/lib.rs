@@ -6,6 +6,7 @@ pub mod cds;
 pub mod core;
 pub mod displays;
 pub mod draw;
+pub mod ecam;
 pub mod engines;
 pub mod ewd;
 pub mod json;

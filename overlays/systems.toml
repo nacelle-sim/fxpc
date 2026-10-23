@@ -62,6 +62,11 @@ display_refs = [
     "sim/weather/aircraft/temperature_ambient_deg_c",
     "sim/weather/aircraft/barometer_current_pas",
     "sim/flightmodel/misc/machno",
+    # ECAM core memo items (bridge/src/ecam/): the cabin signs and CABIN READY as the generated XLua glue
+    # publishes them (created by fxpc.lua, not X-Plane; the gate accepts glue-created names).
+    "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position",
+    "fxpc/lvar/XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Position",
+    "fxpc/lvar/A32NX_CABIN_READY",
 ]
 
 [bridge]

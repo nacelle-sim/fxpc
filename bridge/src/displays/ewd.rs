@@ -10,20 +10,14 @@ use crate::cds::Unit;
 use crate::core::Core;
 use crate::draw::Canvas;
 use crate::engines::limits::{thrust_limits, Conditions, ThrustLimits};
-use crate::engines::thr_percent;
-use crate::ewd::{Bleed, Engine, Ewd, EwdInput, Rating, Reverser, H, W};
+use crate::engines::{thr_percent, tla, TLA_CLB, TLA_FLX_MCT, TLA_REV, TLA_TOGA, XP_ENGINE, XP_LEVER, XP_N1};
+use crate::ewd::{memo_lines, Bleed, Engine, Ewd, EwdInput, Rating, Reverser, H, W};
 
-/// X-Plane engine read by each of FBW's four engines (the A330 test shell has two).
-const XP_ENGINE: [usize; 4] = [0, 0, 1, 1];
 
 /// X-Plane datarefs (overlays/systems.toml `display_refs`, element per X-Plane engine).
-const XP_N1: [&str; 2] = ["sim/flightmodel/engine/ENGN_N1_[0]", "sim/flightmodel/engine/ENGN_N1_[1]"];
 const XP_EGT: [&str; 2] = ["sim/flightmodel2/engines/EGT_deg_cel[0]", "sim/flightmodel2/engines/EGT_deg_cel[1]"];
 const XP_RUNNING: [&str; 2] = ["sim/flightmodel/engine/ENGN_running[0]", "sim/flightmodel/engine/ENGN_running[1]"];
 const XP_STARTER: [&str; 2] = ["sim/flightmodel2/engines/starter_is_running[0]", "sim/flightmodel2/engines/starter_is_running[1]"];
-/// "-1 = full reverse, 0 = idle, 1 = max" (DataRefs.txt:4275).
-const XP_LEVER: [&str; 2] = ["sim/cockpit2/engine/actuators/throttle_jet_rev_ratio[0]",
-                             "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio[1]"];
 /// Nacelle and wing anti-ice switches (DataRefs.txt:4506, 4529): FBW's A380 anti-ice is not in its Rust
 /// systems.
 const XP_NAI: [&str; 2] = ["sim/cockpit2/ice/ice_inlet_heat_on_per_engine[0]", "sim/cockpit2/ice/ice_inlet_heat_on_per_engine[1]"];
@@ -42,17 +36,6 @@ const HAS_REVERSER: [bool; 4] = [false, true, true, false];
 /// other value).
 const REV_OF_TOGA: f64 = 0.813;
 
-/// FBW's thrust lever angles (deg) at the detents (`fbw-common/src/wasm/fbw_common/src/ThrottleAxisMapping.h:168-173`).
-const TLA_CLB: f32 = 25.0;
-const TLA_FLX_MCT: f32 = 35.0;
-const TLA_TOGA: f32 = 45.0;
-const TLA_REV: f32 = -20.0;
-
-/// Thrust lever angle from X-Plane's lever ratio, linear from idle to TOGA and from idle to full reverse
-/// [inferred: the test shell's throttle has no A380 detents].
-fn tla(ratio: f32) -> f32 {
-    if ratio >= 0.0 { ratio * TLA_TOGA } else { -ratio * TLA_REV }
-}
 
 pub struct EwdSource {
     /// ADR 1-3: pressure altitude, static air temperature, corrected average static pressure, Mach.
@@ -147,6 +130,9 @@ impl EwdSource {
             on_ground,
             takeoff: on_ground && max_tla > TLA_FLX_MCT - 1.0,
             reversers_selected: (0..4).any(|i| HAS_REVERSER[i] && tlas[i] < -1.0),
+            // The ECAM core's T.O or LDG memo; the other memos come with the FWS stream.
+            wd_left: core.ecam.memo.map_or(vec![], |m| memo_lines(m, &core.ecam.items)),
+            wd_right: vec![],
         }
     }
 }

@@ -3,6 +3,26 @@
 
 pub mod limits;
 
+/// X-Plane engine read by each of FBW's four engines (the A330 test shell has two; FBW's engines 1-2
+/// read X-Plane's engine 0, 3-4 its engine 1, as the A:var mapping in overlays/systems.toml does).
+pub const XP_ENGINE: [usize; 4] = [0, 0, 1, 1];
+/// N1 per X-Plane engine (overlays/systems.toml `display_refs`; DataRefs.txt:1506).
+pub const XP_N1: [&str; 2] = ["sim/flightmodel/engine/ENGN_N1_[0]", "sim/flightmodel/engine/ENGN_N1_[1]"];
+/// "-1 = full reverse, 0 = idle, 1 = max" (DataRefs.txt:4275).
+pub const XP_LEVER: [&str; 2] = ["sim/cockpit2/engine/actuators/throttle_jet_rev_ratio[0]",
+                                 "sim/cockpit2/engine/actuators/throttle_jet_rev_ratio[1]"];
+/// FBW's thrust lever angles (deg) at the detents (`fbw-common/src/wasm/fbw_common/src/ThrottleAxisMapping.h:168-173`).
+pub const TLA_CLB: f32 = 25.0;
+pub const TLA_FLX_MCT: f32 = 35.0;
+pub const TLA_TOGA: f32 = 45.0;
+pub const TLA_REV: f32 = -20.0;
+
+/// Thrust lever angle from X-Plane's lever ratio, linear from idle to TOGA and from idle to full reverse
+/// [inferred: the test shell's throttle has no A380 detents].
+pub fn tla(ratio: f32) -> f32 {
+    if ratio >= 0.0 { ratio * TLA_TOGA } else { -ratio * TLA_REV }
+}
+
 /// THR (%), "the current thrust supplied by the engine, as a percentage of the maximum engine thrust
 /// achieved with the engine bleed off" (FCOM DSC-70-90-41, p4119), from N1 between the idle and the
 /// maximum N1. FBW's values (EWD, REIMPLEMENT: values only, docs/10 §2), at upstream 0a808f0:

@@ -755,7 +755,10 @@ def check_systems(out, xplane, xp_drefs):
         problems.append(f"imports outside XPLM/libc: {foreign[:5]}")
     conf = tomllib.loads(cfg.read_text())
     refs = set(_config_refs(conf))
-    missing = sorted(r for r in refs if r not in xp_drefs)
+    # Besides X-Plane's own, the systems may read datarefs the generated XLua glue creates (cockpit switches).
+    glue = out / "FXPC_A380X/plugins/xlua/scripts/fxpc/fxpc.lua"
+    glue_drefs = set(re.findall(r'create_dataref\("([^"]+)"', glue.read_text())) if glue.exists() else set()
+    missing = sorted(r for r in refs if r not in xp_drefs and r not in glue_drefs)
     if missing:
         problems.append(f"mapping reads unknown datarefs {missing[:5]}")
     passed, finals = [], {}

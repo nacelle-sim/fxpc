@@ -13,7 +13,7 @@
 //! - DSC-70-90-43 EGT (egt.rs): gauge, limit, red line, exceedance mark;
 //! - DSC-70-90-50 degraded mode (degraded.rs): the N1 gauge in place of THR.
 //!
-//! Not drawn yet: the warning display.
+//! - DSC-31-40-10 the warning display (wd.rs): the T.O and LDG memos, other memos on the right.
 //! FBW's values used (REIMPLEMENT, docs/10 §2; reviews 016a): the reverse scale and sector, the
 //! degraded N1 dial, the IDLE margin, the pulse; each cited where it is used. FBW's gauge angles run
 //! clockwise from 12 o'clock; ours are maths angles (ours = 90 deg - FBW's).
@@ -30,6 +30,9 @@ mod egt;
 mod header;
 mod reverse;
 mod thrust;
+mod wd;
+
+pub use wd::{memo_lines, WdLine};
 
 pub const W: f32 = 768.0;
 pub const H: f32 = 1024.0;
@@ -155,6 +158,10 @@ pub struct EwdInput {
     pub takeoff: bool,
     /// Thrust reversers selected (EGT limit inhibited, p4125).
     pub reversers_selected: bool,
+    /// Warning display, left column: the T.O or LDG memo (p2632:35-37).
+    pub wd_left: Vec<WdLine>,
+    /// Warning display, right column: the other memos (bench inputs until the FWS stream).
+    pub wd_right: Vec<WdLine>,
 }
 
 /// Per engine display memory: AVAIL, exceedances.
@@ -200,6 +207,7 @@ impl Ewd {
             self.egt_gauge(cv, inp, i);
         }
         self.header(cv, inp);
+        self.warning_display(cv, inp);
     }
 
     /// Display memory: AVAIL after a start, the EGT exceedance mark (cleared by a ground start).
