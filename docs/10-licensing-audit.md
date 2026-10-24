@@ -116,7 +116,10 @@ Asked to FBW on 2026-10-07; only the msfs-sdk point was answered. The defaults i
 until better information arrives.
 
 1. Do textures, sounds, fonts and liveries count as "original 3D assets" (CC BY-NC 4.0)?
-2. Is any A380X asset MSFS-derived (Game Content Usage Rules)?
+2. Is any A380X asset MSFS-derived (Game Content Usage Rules)? The Rules' text (January 2015) was read
+   on 2026-10-23 (`docs/sources.md`): a personal, non-commercial licence for derivative works with a
+   required notice, and "You can't reverse engineer our games to access the assets" [sourced]. If an A380X
+   asset falls under them, those terms would bind the converted asset too; the question stays open.
 3. Is FBW's own code built on msfs-sdk a derivative work under the mirror's addendum?
 4. Attribution and use of the FlyByWire name and logo.
 5. Origin and license of the `FBW_A320_NEO_*` sound banks and of `A380X_FCU.ttf`.
