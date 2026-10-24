@@ -20,20 +20,31 @@
 //! - the oil quantity advisory is inhibited from takeoff power to 1 500 ft (phases 3-7) and with the
 //!   reversers selected [inferred: the ECAM's phases for "at takeoff"; go-around and alpha floor are not
 //!   ported].
-use super::{adr, raw, sim, STD_REFS};
+//!
+//! APU page (sd/apu.rs), FBW's PW980 (`a380_systems/src/lib.rs:113`): the ECB's ARINC words (N1, N2, EGT
+//! and its red limit, fuel used, low fuel pressure; failed while the MASTER SW is OFF), the overhead
+//! pushbuttons, the APU generators' load, voltage and frequency and their line contactors 990XS1-2 (FBW,
+//! `ApuGenerator.tsx:18-28`), the bleed valve, and the air intake flap. Bleed pressure: FBW's APU bleed
+//! container pressure less the static pressure, which FBW's own SD notes it should use
+//! (`ApuPage.tsx:71-75`; FBW's PW980 bleed pressure is a fixed 14.7 PSI, `apu/pw980.rs:85-87, 328-330`); the
+//! first ADR with a valid static pressure, as for the permanent data [inferred]. No oil quantity in FBW's
+//! APU: OIL LVL LO never shows in the sim.
+use super::{adr, arinc, raw, sim, STD_REFS};
 use crate::cds::Unit;
 use crate::core::Core;
 use crate::draw::Canvas;
 use crate::engines::{tla, XP_ENGINE, XP_FF, XP_IGNITER, XP_LEVER, XP_N2, XP_OIL_TEMP, XP_RUNNING, XP_STARTER};
 use crate::pfd::Adr;
-use crate::sd::{isa_deviation, EngColumn, EngPage, GLoadMonitor, Ignition, Line, Permanent, Sd, SdInput, StartValve,
-                TimeSource, Utc, Word, H, W};
+use crate::sd::{isa_deviation, ApuBleed, ApuGen, ApuPage, EngColumn, EngPage, GLoadMonitor, Ignition, Line, Permanent,
+                Sd, SdInput, StartValve, TimeSource, Utc, Word, H, W};
 
 /// FBW's stand-in nacelle temperature (`EngineColumn.tsx:94`).
 const NAC_TEMP: f32 = 240.0;
 
 /// Zulu time, seconds since midnight (DataRefs.txt:3587).
 const XP_ZULU: &str = "sim/time/zulu_time_sec";
+/// hPa to PSI.
+const PSI_PER_HPA: f64 = 0.014_503_8;
 
 pub struct SdSource {
     /// ADR 1-3: TAT, SAT, pressure altitude.
@@ -50,6 +61,29 @@ pub struct SdSource {
     valve: [Option<usize>; 4],
     starter_press: [Option<usize>; 4],
     fire: [Option<usize>; 4],
+    apu: ApuVars,
+}
+
+/// FBW's APU variables (sd/apu.rs).
+struct ApuVars {
+    /// MASTER SW ON, AVAIL, APU BLEED pb-sw ON, bleed valve open, intake flap (%).
+    master: Option<usize>,
+    avail: Option<usize>,
+    bleed_pb: Option<usize>,
+    bleed_valve: Option<usize>,
+    flap: Option<usize>,
+    /// ECB words: N1, N2, EGT, EGT red limit, fuel used, low fuel pressure.
+    n: Option<usize>,
+    n2: Option<usize>,
+    egt: Option<usize>,
+    egt_red: Option<usize>,
+    fuel_used: Option<usize>,
+    fuel_press_lo: Option<usize>,
+    /// Bleed container pressure (PSI, absolute); ADR 1-3 corrected average static pressure (hPa).
+    bleed_press: Option<usize>,
+    static_press: [Option<usize>; 3],
+    /// Per generator: pb-sw ON, line contactor closed, load, voltage, frequency.
+    gen: [[Option<usize>; 5]; 2],
 }
 
 impl SdSource {
@@ -69,11 +103,57 @@ impl SdSource {
             valve: std::array::from_fn(|k| ix(&format!("A32NX_PNEU_ENG_{}_STARTER_VALVE_OPEN", k + 1))),
             starter_press: std::array::from_fn(|k| ix(&format!("A32NX_PNEU_ENG_{}_REGULATED_TRANSDUCER_PRESSURE", k + 1))),
             fire: std::array::from_fn(|k| ix(&format!("A32NX_FIRE_BUTTON_ENG{}", k + 1))),
+            apu: ApuVars {
+                master: ix("A32NX_OVHD_APU_MASTER_SW_PB_IS_ON"),
+                avail: ix("A32NX_OVHD_APU_START_PB_IS_AVAILABLE"),
+                bleed_pb: ix("A32NX_OVHD_PNEU_APU_BLEED_PB_IS_ON"),
+                bleed_valve: ix("A32NX_APU_BLEED_AIR_VALVE_OPEN"),
+                flap: ix("A32NX_APU_FLAP_OPEN_PERCENTAGE"),
+                n: ix("A32NX_APU_N"),
+                n2: ix("A32NX_APU_N2"),
+                egt: ix("A32NX_APU_EGT"),
+                egt_red: ix("A32NX_APU_EGT_WARNING"),
+                fuel_used: ix("A32NX_APU_FUEL_USED"),
+                fuel_press_lo: ix("A32NX_APU_LOW_FUEL_PRESSURE_FAULT"),
+                bleed_press: ix("A32NX_PNEU_APU_BLEED_CONTAINER_PRESSURE"),
+                static_press: std::array::from_fn(|k| ix(&format!("A32NX_ADIRS_ADR_{}_CORRECTED_AVERAGE_STATIC_PRESSURE", k + 1))),
+                gen: std::array::from_fn(|k| {
+                    let n = k + 1;
+                    [ix(&format!("A32NX_OVHD_ELEC_APU_GEN_{n}_PB_IS_ON")), ix(&format!("A32NX_ELEC_CONTACTOR_990XS{n}_IS_CLOSED")),
+                     ix(&format!("A32NX_ELEC_APU_GEN_{n}_LOAD")), ix(&format!("A32NX_ELEC_APU_GEN_{n}_POTENTIAL")),
+                     ix(&format!("A32NX_ELEC_APU_GEN_{n}_FREQUENCY"))]
+                }),
+            },
         }
     }
 
     pub fn read(&mut self, core: &Core, time: f64) -> SdInput {
-        SdInput { time, page: core.ecam.sd_page, perm: self.permanent(core, time), eng: self.eng(core) }
+        SdInput { time, page: core.ecam.sd_page, perm: self.permanent(core, time), eng: self.eng(core), apu: self.apu(core) }
+    }
+
+    fn apu(&self, core: &Core) -> ApuPage {
+        let a = &self.apu;
+        let on = |i: Option<usize>| raw(core, i).is_some_and(|v| v > 0.5);
+        // FBW writes NaN for some electrical values without power (see `plugin.rs`, lvar_get).
+        let num = |i: Option<usize>| raw(core, i).filter(|v| v.is_finite()).unwrap_or(0.0) as f32;
+        let n1 = arinc(core, a.n);
+        let static_psi = a.static_press.iter().find_map(|&i| adr(core, i).normal()).map(|hpa| f64::from(hpa) * PSI_PER_HPA);
+        let psi = raw(core, a.bleed_press).zip(static_psi).filter(|_| n1.is_some()).map(|(p, s)| (p - s) as f32);
+        ApuPage {
+            master_on: on(a.master),
+            avail: on(a.avail),
+            gens: a.gen.map(|g| ApuGen { pb_on: on(g[0]), connected: on(g[1]), load: num(g[2]), volts: num(g[3]), hz: num(g[4]) }),
+            bleed: ApuBleed { valve_open: on(a.bleed_valve), pb_on: on(a.bleed_pb), psi },
+            fuel_used: arinc(core, a.fuel_used),
+            n1,
+            n2: arinc(core, a.n2),
+            egt: arinc(core, a.egt),
+            egt_red: arinc(core, a.egt_red),
+            fuel_press_lo: arinc(core, a.fuel_press_lo).is_some_and(|v| v > 0.5),
+            flap: num(a.flap),
+            oil_low: false,
+            on_ground: self.ground.iter().any(|&i| raw(core, i).is_some_and(|v| v > 0.5)),
+        }
     }
 
     fn eng(&self, core: &Core) -> EngPage {

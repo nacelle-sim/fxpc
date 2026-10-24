@@ -332,3 +332,34 @@ args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--actio
         "--run", "30", "--sim", "sim/flightmodel2/engines/starter_is_running=1", "--sim", "sim/flightmodel/engine/ENGN_N2_=25",
         "--sim", "sim/cockpit2/engine/indicators/igniter_sparking=1", "--sim", "sim/flightmodel/engine/ENGN_oil_temp_c=20",
         "--sim", "sim/flightmodel/engine/ENGN_FF_=0.1", "--run", "5"]
+
+# ---- SD APU page (FBW's PW980), manual inputs (defaults: the p3937 figure) ------------------------------
+[[golden]]
+name = "sd_apu_default"
+display = "sd"
+args = ["--set", "page=1"]
+
+# MASTER SW OFF: standby generators, no bleed valve, the ECB's words failed (XX, APU FU struck).
+[[golden]]
+name = "sd_apu_off"
+display = "sd"
+args = ["--set", "page=1", "--set", "apu_master=0", "--set", "apu_avail=0", "--set", "apu_flap=0", "--set", "apu_fuel_lo=0",
+        "--set", "apu_oil_lo=0"]
+
+# GEN A OFF; GEN B overloaded for more than 10 s, voltage and frequency abnormal, connected; the bleed valve
+# abnormally closed; N1, N2 and EGT at their red limits; FLAP MOVING; APU FU no longer computed; in flight (no
+# OIL LVL LO).
+[[golden]]
+name = "sd_apu_alerts"
+display = "sd"
+args = ["--set", "page=1", "--set", "apu_gen_off=1", "--set", "apu_gen_conn=2", "--set", "apu_load=112",
+        "--set", "apu_volts=125", "--set", "apu_hz=380", "--set", "apu_bleed_open=0", "--set", "apu_n1=108",
+        "--set", "apu_n2=110", "--set", "apu_egt=930", "--set", "apu_egt_red=900", "--set", "apu_flap=50",
+        "--set", "apu_fu_xx=1", "--set", "apu_fuel_lo=0", "--set", "apu_air=1"]
+
+# ---- SD, FBW's systems: APU MASTER SW ON selects the APU page; FBW's APU without fuel (stand-in tanks) ---
+[[golden]]
+name = "sd_sys_apu"
+display = "sd"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--run", "5",
+        "--action", "APU MASTER SW ON", "--run", "10"]

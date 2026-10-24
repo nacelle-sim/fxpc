@@ -3,8 +3,8 @@ use fxpc_systems::cds::Unit;
 use fxpc_systems::core::Core;
 use fxpc_systems::displays::SdUnit;
 use fxpc_systems::draw::Canvas;
-use fxpc_systems::sd::{EngColumn, EngPage, Ignition, Line, Page, Permanent, Sd, SdInput, StartValve, TimeSource, Utc, Word,
-                       H, W};
+use fxpc_systems::sd::{ApuBleed, ApuGen, ApuPage, EngColumn, EngPage, Ignition, Line, Page, Permanent, Sd, SdInput,
+                       StartValve, TimeSource, Utc, Word, H, W};
 
 use super::{slider, toggle, Control, Screen, Values};
 
@@ -12,6 +12,8 @@ const G_PAGE: &str = "Page";
 const G_PERM: &str = "Permanent data";
 const G_ENG: &str = "ENG page (all four engines; spread adds per engine)";
 const G_START: &str = "ENG page: start, alerts, failures";
+const G_APU: &str = "APU page (page 1)";
+const G_APU_STATES: &str = "APU page: generators, bleed, failures";
 
 /// Defaults: the p2592 figure (CRUISE page; TAT -8, SAT -33, ISA +5, 13:28.00 GPS, GW 440 200, GWCG 39.5,
 /// FOB 160 300).
@@ -57,7 +59,70 @@ const SD_CONTROLS: &[Control] = &[
                                       0.0, 80.0, 1.0, 0.0) },
     slider("alert_eng", "Engine with an amber or red indication: amber box (0 none, 1-4)", G_START, 0.0, 4.0, 1.0, 0.0),
     slider("xx_eng", "Engine with no data: FADEC unpowered (0 none, 1-4)", G_START, 0.0, 4.0, 1.0, 0.0),
+    // APU page defaults: the p3937 figure (GEN A and B 62 % / 115 V / 400 Hz, contactors open, BLEED 46 PSI
+    // with the valve open, APU FU 500 kg, N1 90 %, N2 100 %, EGT 500 deg C with its red arc from 800, FUEL PRESS
+    // LO, FLAP OPEN, OIL LVL LO).
+    toggle("apu_master", "APU MASTER SW ON (off: standby generators, ECB words failed)", G_APU, true),
+    toggle("apu_avail", "APU AVAIL", G_APU, true),
+    Control { default: 90.0, ..slider("apu_n1", "N1 (%; red from 105)", G_APU, 0.0, 120.0, 1.0, 10.0) },
+    Control { default: 100.0, ..slider("apu_n2", "N2 (%; red from 102)", G_APU, 0.0, 120.0, 1.0, 5.0) },
+    Control { default: 500.0, ..slider("apu_egt", "EGT (deg C)", G_APU, 0.0, 1000.0, 1.0, 200.0) },
+    Control { default: 800.0, ..slider("apu_egt_red", "EGT red limit (deg C; the ECB's, 600 to 1 280)", G_APU,
+                                       600.0, 1280.0, 1.0, 0.0) },
+    Control { default: 500.0, ..slider("apu_fu", "APU FU (kg)", G_APU, 0.0, 2000.0, 1.0, 0.0) },
+    Control { default: 100.0, ..slider("apu_flap", "Air intake flap (%; MOVING from 10, OPEN above 90)", G_APU,
+                                       0.0, 100.0, 1.0, 0.0) },
+    toggle("apu_fuel_lo", "FUEL PRESS LO", G_APU, true),
+    toggle("apu_oil_lo", "OIL LVL LO (pulses; inhibited in flight)", G_APU, true),
+    toggle("apu_air", "In flight", G_APU, false),
+    Control { default: 62.0, ..slider("apu_load", "Generator load (%; amber above 108 for 10 s)", G_APU_STATES,
+                                      0.0, 150.0, 1.0, 0.0) },
+    Control { default: 115.0, ..slider("apu_volts", "Generator voltage (V; normal 110-120)", G_APU_STATES,
+                                       0.0, 130.0, 1.0, 0.0) },
+    Control { default: 400.0, ..slider("apu_hz", "Generator frequency (Hz; normal 390-410)", G_APU_STATES,
+                                       0.0, 450.0, 1.0, 0.0) },
+    slider("apu_gen_off", "APU GEN pb-sw OFF (0 none, 1 GEN A, 2 GEN B)", G_APU_STATES, 0.0, 2.0, 1.0, 0.0),
+    slider("apu_gen_conn", "Line contactor closed (0 none, 1 GEN A, 2 GEN B, 3 both)", G_APU_STATES, 0.0, 3.0, 1.0, 0.0),
+    toggle("apu_bleed_open", "APU bleed valve open", G_APU_STATES, true),
+    toggle("apu_bleed_pb", "APU BLEED pb-sw ON (abnormal valve: amber after 10 s)", G_APU_STATES, true),
+    Control { default: 46.0, ..slider("apu_psi", "Bleed pressure (PSI)", G_APU_STATES, 0.0, 80.0, 1.0, 0.0) },
+    toggle("apu_psi_xx", "Bleed pressure not available (XX)", G_APU_STATES, false),
+    toggle("apu_fu_xx", "APU FU no longer computed (amber dashes)", G_APU_STATES, false),
+    toggle("apu_ecb_xx", "N1, N2, EGT not available (XX)", G_APU_STATES, false),
 ];
+
+fn apu_page(v: &Values) -> ApuPage {
+    let n = |k: &str| v.get(k).round() as usize;
+    let master = v.on("apu_master");
+    // The ECB's words are failed while it is off (MASTER SW OFF).
+    let ecb = |k: &str| (master && !v.on("apu_ecb_xx")).then_some(v.get(k));
+    let gen = |i: usize| ApuGen {
+        pb_on: n("apu_gen_off") != i + 1,
+        connected: n("apu_gen_conn") & (1 << i) != 0,
+        load: v.get("apu_load"),
+        volts: v.get("apu_volts"),
+        hz: v.get("apu_hz"),
+    };
+    ApuPage {
+        master_on: master,
+        avail: v.on("apu_avail"),
+        gens: [gen(0), gen(1)],
+        bleed: ApuBleed {
+            valve_open: v.on("apu_bleed_open"),
+            pb_on: v.on("apu_bleed_pb"),
+            psi: (ecb("apu_n1").is_some() && !v.on("apu_psi_xx")).then_some(v.get("apu_psi")),
+        },
+        fuel_used: (master && !v.on("apu_fu_xx")).then_some(v.get("apu_fu")),
+        n1: ecb("apu_n1"),
+        n2: ecb("apu_n2"),
+        egt: ecb("apu_egt"),
+        egt_red: ecb("apu_egt_red"),
+        fuel_press_lo: v.on("apu_fuel_lo"),
+        flap: v.get("apu_flap"),
+        oil_low: v.on("apu_oil_lo"),
+        on_ground: !v.on("apu_air"),
+    }
+}
 
 fn eng_page(v: &Values) -> EngPage {
     let n = |k: &str| v.get(k).round() as usize;
@@ -136,10 +201,13 @@ impl Screen for SdScreen {
             // FOB needs no ZFW: only the failure shows (FBW, `SDv2/StatusArea.tsx:96-105`).
             fob: if n("fqms") == 2 { Word::Fail } else { Word::Normal(v.get("fob")) },
         };
-        let inp = SdInput { time: t, page: Page::from_code(v.get("page") as f64), perm, eng: eng_page(v) };
-        // The high starter pressure turns amber after 15 s: draw one frame 16 s before, unseen.
+        let inp = SdInput { time: t, page: Page::from_code(v.get("page") as f64), perm, eng: eng_page(v), apu: apu_page(v) };
+        // The high starter pressure turns amber after 15 s, a generator overload and an abnormal APU bleed valve
+        // after 10 s, and APU FU keeps its last computed value: draw one frame 16 s before, unseen, with the
+        // value computed.
         let mut before = inp.clone();
         before.time = t - 16.0;
+        before.apu.fuel_used = Some(v.get("apu_fu"));
         self.manual.draw(&mut fxpc_systems::draw::Null, &before);
         self.manual.draw(cv, &inp);
     }

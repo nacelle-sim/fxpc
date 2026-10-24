@@ -28,7 +28,7 @@
 use super::*;
 use crate::cds::colour::{dim, CYAN, GREEN, RED};
 use crate::cds::Pulse;
-use crate::draw::{Pt, Shapes};
+use crate::draw::Shapes;
 
 /// Engine column centres: the dials' fitted centres on p4128, symmetric about the DU's centre [measured].
 const COL_X: [f32; 4] = [70.5, 228.3, 539.7, 697.5];
@@ -157,21 +157,6 @@ pub(super) struct EngState {
     /// Oil quantity, oil temperature, vibrations N1-N3, nacelle temperature.
     pulses: [[Pulse; 6]; 4],
     high_press_since: [Option<f64>; 4],
-}
-
-/// Device y for a measure from the top (the figures are measured top down; the canvas is Y up).
-fn y(top: f32) -> f32 {
-    H - top
-}
-
-fn polar((x, y): Pt, r: f32, deg: f32) -> Pt {
-    let a = deg.to_radians();
-    (x + r * a.cos(), y + r * a.sin())
-}
-
-/// A radial stroke on a dial between two radii.
-fn radial(cv: &mut dyn Canvas, c: Rgba, width: f32, centre: Pt, r0: f32, r1: f32, deg: f32) {
-    cv.lines(c, width, &[polar(centre, r0, deg), polar(centre, r1, deg)]);
 }
 
 /// A value with one decimal, the tenth smaller ("93.8"), right-aligned at `x`; negative values show as 0

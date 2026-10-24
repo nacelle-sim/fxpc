@@ -1,0 +1,28 @@
+# SD APU page (docs/60 §4d, bridge/src/sd/apu.rs): APU MASTER SW ON selects the APU page (p2675) and FBW's ECB
+# opens the air intake flap. FBW's feed tank 4 is a stand-in of 0 (overlays/systems.toml), so FBW's PW980 does
+# not start: the page shows the APU with its ECB on and its generators on standby values.
+name = "SD: APU MASTER SW ON selects the APU page; FBW's ECB opens the intake flap"
+start_state = "Apron"
+
+# Minimum counts for the device's own calls in this scenario (tools/fxpc/check.py, plugin-host): the N and EGT
+# red arcs, and the page's values, labels and the permanent data.
+[devices.fxpc_sd]
+polygons = 2
+texts = 40
+
+[[step]]
+note = "ground power connected (the systems start stepping during this step)"
+sim = { "sim/cockpit2/electrical/GPU_generator_on" = 1 }
+run_s = 1.0
+
+[[step]]
+note = "EXT PWR 1 pushed: DOOR page (5) in phase 1"
+set = { "A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON" = 1 }
+run_s = 4.0
+expect = { "A32NX_ELEC_DC_1_BUS_IS_POWERED" = 1, "FXPC_ECAM_SD_PAGE" = 5 }
+
+[[step]]
+note = "APU MASTER SW ON: APU page (1); the intake flap fully open"
+set = { "A32NX_OVHD_APU_MASTER_SW_PB_IS_ON" = 1 }
+run_s = 10.0
+expect = { "FXPC_ECAM_SD_PAGE" = 1, "A32NX_APU_FLAP_OPEN_PERCENTAGE" = 100 }

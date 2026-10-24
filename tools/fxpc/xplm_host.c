@@ -213,6 +213,8 @@ int main(int argc, char **argv) {
     sim("sim/flightmodel/weight/m_total", T_FLOAT, 400000);
     sim("sim/cockpit2/controls/gear_handle_down", T_INT, 1);
     sim("sim/cockpit2/electrical/GPU_generator_on", T_INT, 0);
+    /* No SD page selected on the ECP: the glue's flight-file value (core.rs PARKED); 0 would be ENG. */
+    sim("fxpc/lvar/A32NX_ECAM_SD_CURRENT_PAGE_INDEX", T_FLOAT, -1);
 
     void *h = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!h) { printf("HOST: dlopen failed: %s\n", dlerror()); return 1; }

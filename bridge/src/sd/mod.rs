@@ -9,17 +9,20 @@
 //! ported). Drawn, one file per page:
 //! - ENG (eng.rs): DSC-70-90-60 with FBW's Trent 900 (nacelle-sim, 2026-10-22), laid out as BRIEF p294's
 //!   Trent page (N2, N3, FF, oil, vibrations N1/N2/N3, nacelle temperature).
+//! - APU (apu.rs): DSC-49-20-40 with FBW's PW980 (generators, bleed, APU FU, N, EGT, memos).
 //! Which page shows is the ECAM core's (`ecam::sd_page`).
 //!
 //! Geometry is measured on the FCOM's whole-SD figure (p2592, 400 dpi): the DU image is the black area
 //! 1 094 x 1 459 px at (735, 627), the DU's 3:4, so device px = (figure px - origin) x 0.7020. Page figures
 //! are scaled to the same device px by their own DU edges (each page file says how).
 use crate::cds::colour::{AMBER, WHITE};
-use crate::draw::{Canvas, Just, Rgba};
+use crate::draw::{Canvas, Just, Pt, Rgba};
 
+mod apu;
 mod eng;
 mod perm;
 
+pub use apu::{ApuBleed, ApuGen, ApuPage};
 pub use eng::{EngColumn, EngPage, Ignition, StartValve};
 pub use perm::{isa_deviation, GLoadMonitor, Line, Permanent, TimeSource, Utc, Word};
 
@@ -106,22 +109,40 @@ pub struct SdInput {
     pub page: Option<Page>,
     pub perm: Permanent,
     pub eng: EngPage,
+    pub apu: ApuPage,
 }
 
 #[derive(Default)]
 pub struct Sd {
     eng: eng::EngState,
+    apu: apu::ApuState,
 }
 
 impl Sd {
     pub fn draw(&mut self, cv: &mut dyn Canvas, inp: &SdInput) {
         match inp.page {
             Some(Page::Eng) => self.eng_page(cv, inp),
+            Some(Page::Apu) => self.apu_page(cv, inp),
             Some(p) => title(cv, p.title()),
             None => {}
         }
         perm::draw(cv, &inp.perm);
     }
+}
+
+/// Device y for a measure from the top (the figures are measured top down; the canvas is Y up).
+fn y(top: f32) -> f32 {
+    H - top
+}
+
+fn polar((x, y): Pt, r: f32, deg: f32) -> Pt {
+    let a = deg.to_radians();
+    (x + r * a.cos(), y + r * a.sin())
+}
+
+/// A radial stroke on a dial between two radii.
+fn radial(cv: &mut dyn Canvas, c: Rgba, width: f32, centre: Pt, r0: f32, r1: f32, deg: f32) {
+    cv.lines(c, width, &[polar(centre, r0, deg), polar(centre, r1, deg)]);
 }
 
 /// A page title, underlined over its width.

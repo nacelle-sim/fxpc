@@ -236,6 +236,20 @@ lvar = { A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB = 0 }
 name = "IR 2 OFF"
 lvar = { A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB = 0 }
 
+# FBW's PW980 APU (bridge/src/sd/apu.rs): MASTER SW selects the APU page and opens the intake flap; FBW's
+# feed tank 4 is a stand-in of 0 (overlays/systems.toml), so the APU reports FUEL PRESS LO and does not start.
+[[action]]
+name = "APU MASTER SW ON"
+lvar = { A32NX_OVHD_APU_MASTER_SW_PB_IS_ON = 1 }
+
+[[action]]
+name = "APU START"
+lvar = { A32NX_OVHD_APU_START_PB_IS_ON = 1 }
+
+[[action]]
+name = "APU MASTER SW OFF"
+lvar = { A32NX_OVHD_APU_MASTER_SW_PB_IS_ON = 0 }
+
 [[action]]
 name = "IRs 1-3 OFF"
 lvar = { A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB = 0, A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB = 0, A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB = 0 }
@@ -393,6 +407,11 @@ watch = [
     "FXPC_ECAM_FLIGHT_PHASE",
     "FXPC_ECAM_SD_PAGE",
     "A32NX_LGCIU_1_LEFT_GEAR_COMPRESSED",
+    "A32NX_OVHD_APU_MASTER_SW_PB_IS_ON",
+    "A32NX_OVHD_APU_START_PB_IS_AVAILABLE",
+    "A32NX_APU_FLAP_OPEN_PERCENTAGE",
+    "A32NX_APU_BLEED_AIR_VALVE_OPEN",
+    "A32NX_PNEU_APU_BLEED_CONTAINER_PRESSURE",
 ]
 arinc = [
     "A32NX_ADIRS_ADR_1_TOTAL_AIR_TEMPERATURE",
@@ -400,6 +419,10 @@ arinc = [
     "A32NX_ADIRS_IR_1_BODY_NORMAL_ACC",
     "A32NX_FQMS_GROSS_WEIGHT",
     "A32NX_FQMS_TOTAL_FUEL_ON_BOARD",
+    "A32NX_APU_N",
+    "A32NX_APU_EGT",
+    "A32NX_APU_EGT_WARNING",
+    "A32NX_APU_LOW_FUEL_PRESSURE_FAULT",
 ]
 
 # The SD overview (DSC-31-40-10, p2592 at 400 dpi): the DU image is 1 094 x 1 459 px at (735, 627), the
@@ -419,6 +442,15 @@ x = -326.0
 y = -455.6
 sx = 0.68206
 sy = 0.68206
+
+# APU page (DSC-49-20-40, p3937 at 400 dpi; the main zone only): the DU image is 1 151 px wide at
+# (723.5, 1 391.5), 0.66725 device px per figure px (bridge/src/sd/apu.rs).
+[[display.sd.reference]]
+file = "p3937hi-3937.png"
+x = -482.8
+y = -928.5
+sx = 0.66725
+sy = 0.66725
 
 # BRIEF slide 294 (fcom/brief/pages/p294.png, copied to fcom/figs/brief-p294.png), the Trent page at left:
 # 550 x 475 px at (244, 431), 1.39636 device px per pixel; BRIEF runs about 2 px high against QTR (sd/eng.rs).
