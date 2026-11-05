@@ -2,7 +2,7 @@
 
 Status: **draft 1, 2026-11-04** (Claude). §1–3 come from Claude's read-only survey of the clone on
 2026-11-04 **[measured]** unless tagged otherwise. §5 collects notes per work item from agy briefs 018a–d
-after Claude's review. Licensing rules for using the port: `docs/10` §7.
+after Claude's review (all four reviewed 2026-11-04). Licensing rules for using the port: `docs/10` §7.
 
 Paths in §1–2 are relative to `Other-A380-Conversion/` (HEAD `98d4279`, 2026-11-02; `docs/sources.md`).
 
@@ -211,9 +211,70 @@ Items to try in FXPC's factory, each behind a `./fxpc shot` look and the gate:
   - no alternate fuel or performance factor;
   - several MFD pages missing or partial (POSITION/REPORT, GNSS, TIME, DATA/ROUTE, OFFSET).
 
-### 5.4 Flight model and `.acf`, FBW's C++ control laws, fixes to FBW's Rust (018a)
+### 5.4 Flight model and `.acf`, FBW's C++ control laws, fixes to FBW's Rust (018a, accepted)
 
-Pending: the run was still going when this section was written (`orchestration/LEDGER.md`).
+- **`.acf` from the user's A330.** Their base is the user's own `A330.acf` (`msfs2xp-aircraft/src/acf.rs`):
+  - 2D and 3D panels emptied, and `_custom_autopilot 0`, `_autopilot_logic 0`, `_airbus_FBW 0`, so that
+    X-Plane's Airbus logic stays out of the way. X-Plane refuses to load the aircraft if those are set without
+    Laminar's MCDU instruments on the panel.
+  - The A330's two engine slots cloned to four.
+  - Gear taken from the template.
+  - `_flap2_cl`/`_cd` kept from the A330, because FBW gives one combined flap figure.
+  - FBW's `flight_model.cfg` speeds and flap values set directly (`docs/flight-model.md`).
+  - VMO/MMO set from the published 330 kt / M0.89, not from FBW's 390 kt / M0.97, which are structural damage
+    limits.
+- **Shipping without Laminar's data.**
+  - `tools/acf_patch.py` writes a patch in which every property identical to the A330 template becomes a hash.
+  - The installer rebuilds `A380.acf` from the user's own A330 and copies its three airfoils
+    (`tools/package_release.py:50-70`).
+  - This fits FXPC's rule that the A330-based `.acf` stays local; it is an idea for FXPC's own installer.
+- **FBW's C++ control laws, platform-neutral.** They compile FBW's Simulink C++ with the `cc` crate. The C++
+  covers:
+  - PRIM general logic, flight controls, flight envelope and flight guidance with its outer loops;
+  - SEC;
+  - pitch normal, alternate and direct laws, and lateral normal and direct laws;
+  - the FCU and FADEC computers;
+  - Simulink utilities;
+  - FBW's `prim/`, `sec/` and `fcu/` wrappers.
+
+  How they build it:
+  - C++17, `-O2`, with `-fno-exceptions -fno-rtti -ffp-contract=off -fno-builtin-sin -fno-builtin-cos
+    -fno-lifetime-dse`, and no C++ standard library linked.
+  - A stub `SimConnectInterface.h`.
+  - C ABI shims, with struct layouts generated and their sizes checked (`build.rs:35-147`, `src/fbw_cpp/`).
+  - Only their optional native displays are Windows-only (`build.rs:216-218`).
+
+  For FXPC (`docs/10` rows 7-8): compile from our upstream with our own glue in `bridge/`.
+- **Bugs in FBW's Rust their patches point to.** FXPC writes its own fixes and may report them to FBW.
+  - `PidController` divides by dt in its derivative term, so a zero-dt tick gives NaN (`apu-start-fix`). FXPC's
+    gate reports "2 non-finite in FBW's own output": check whether our bridge ever ticks with dt = 0.
+  - `PneumaticContainer` divides by mass, so a container at zero mass gives NaN.
+  - Cabin air starts before the ambient pressure is valid.
+  - Brake fans get no bus (`None`) on all four assemblies.
+  - The `_BREAKER_CLOSED` polarity is inverted.
+  - The green auxiliary pump's fault is hard-coded false.
+  - The BSCU has no electrical dependency.
+  - The pack flow valve can regulate to 0 while commanded open.
+  - Fire bottles use a random extinguish check.
+
+  The other patches add their own models, which are out of FXPC's scope (018a §4).
+- **X-Plane findings for the flight model step** (018a §6). Each needs checking before it is used.
+  - **Gear.** FBW's nose-gear contact point is compressed past its travel at rest, which collapses the gear at
+    spawn; a travel floor is needed, and then the wheel animation must match.
+  - **Struts.** Damping scales with √(k·m).
+  - **Spawn.** The body and wing gear need levelling, and `_h_eqlbm`/`_the_eqlbm` must be set, or the aircraft
+    spawns 1.5 m into the runway.
+  - **Wing flex.** It must be reduced, or the outer nacelles strike the ground.
+  - **Turning.** Body-wheel steering up to 15° is needed for a 180° turn on a 60 m runway.
+  - **Brakes.** Their cooling area is calibrated to the FCOM's cooling time.
+  - **Reversers.** They are on the inboard engines only.
+
+### 5.5 Next uses
+
+- **SD pages and ND (now):** §5.1 (screens, dimming, terrain, WXR, TCAS).
+- **FMS and MFD:** §5.3.
+- **Flight model:** §5.4.
+- **Factory and liveries:** §5.2.
 
 ## 6. Release comparison (2026-11-04)
 
