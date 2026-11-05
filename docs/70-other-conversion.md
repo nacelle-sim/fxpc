@@ -173,9 +173,47 @@ Items to try in FXPC's factory, each behind a `./fxpc shot` look and the gate:
    Airbus AC 07-03-00 (WV003) gives 7.77 % (`msfs2xp-aircraft/src/main.rs:61-82`); check it against Airbus's
    document.
 
-### 5.3 FMS and MFD (018b) and flight model, control laws and Rust fixes (018a)
+### 5.3 FMS and MFD (018b, accepted)
 
-Pending: the runs are still going (`orchestration/LEDGER.md`).
+- **What FXPC may port.** Their crates translate 147 FBW files, both PORTABLE and REIMPLEMENT ones
+  (`crates/fms_vnav/src/flight_model.rs:1`: "Translated from FlyByWire's fmgc guidance/vnav/FlightModel.ts").
+  Classified against FXPC's manifest (`orchestration/reviews/018b`):
+
+  | Class | Files | What FXPC does |
+  |---|---|---|
+  | PORTABLE: A32NX fmgc (vnav, wind, constraints, cost index, …) | 57 | Ports them itself from our upstream, crediting FBW and Synaptic (`docs/10` row 16) |
+  | REIMPLEMENT: the A380X FMC and MFD, built on msfs-sdk | 81 | Rebuilds them from the FCOM, with FBW's values |
+  | EXCLUDED | 1 | Nothing |
+  | Not in our upstream | 8 | Nothing |
+
+  Their crates are the map of which FBW files the FMS needs.
+- **Nav data.** They read X-Plane's own files, which keeps the FMS free of any outside data service:
+  - `earth_nav.dat`, `earth_fix.dat`, `earth_awy.dat`, `earth_hold.dat`, `earth_aptmeta.dat` and the users'
+    `user_nav`/`user_fix`;
+  - per-airport CIFP (ARINC 424);
+  - `apt.dat` in `scenery_packs.ini` order;
+  - `Custom Data/` overrides `Resources/default data/`, so Navigraph users get their cycle
+    (`src/navdata/db.rs:144-216`).
+
+  Their FMS sees the data through one interface (`crates/fms/src/navdb.rs:161-173`), with a JSON-backed copy
+  for tests.
+- **Values to check in the QTR FCOM's LIM chapter.** They set VMCL 120 kt and VMCL2 145 kt, citing "FCOM
+  LIM-13", against FBW's 123 / 147 (`crates/fms_perf/src/constants.rs:10-12`).
+- **Testing.**
+  - Their oracle runs FBW's whole TypeScript FMS under QuickJS and records JSON goldens; their MFD pages are
+    compared with DOM trees captured in MSFS. FXPC cannot copy that setup, because FBW's A380X FMC needs
+    msfs-sdk.
+  - For FXPC: the PORTABLE fmgc files import no msfs-sdk, so they could run under Node to give goldens for our
+    port [inferred, to try].
+- **Gaps they list** (`docs/analysis/2026-10-20-fms-and-flying-audit.md`, a scope check for FXPC's FMS):
+  - one FMC, without reversion;
+  - no SEC flight plan predictions;
+  - no alternate fuel or performance factor;
+  - several MFD pages missing or partial (POSITION/REPORT, GNSS, TIME, DATA/ROUTE, OFFSET).
+
+### 5.4 Flight model and `.acf`, FBW's C++ control laws, fixes to FBW's Rust (018a)
+
+Pending: the run was still going when this section was written (`orchestration/LEDGER.md`).
 
 ## 6. Release comparison (2026-11-04)
 
