@@ -5,7 +5,7 @@
 //!
 //! The device is 1280 x 640, half FBW's target, the whole texture (UV 0-1) with the same UVs: 0.17 mm per px on
 //! the glass. A window's rectangle is its quad's UV rectangle [measured: `fxpc.msfs_gltf.Reader` on
-//! `A380_COCKPIT_LOD00.gltf`, one primitive of 24 vertices, work/gates.md G11]. The quads' u grows toward the
+//! `A380_COCKPIT_LOD00.gltf`, one primitive of 24 vertices, docs/60 §9.3 (G11)]. The quads' u grows toward the
 //! aircraft's right (glTF x falls) and v grows downward, so no window is mirrored. As for BAT (`bat.rs`),
 //! canvas x = u x W and canvas y (up) = (1 - v) x H: `models.py` flips v for OBJ8 [inferred: the sim confirms].
 //! Nothing is drawn outside the windows; a rectangle's ends past u 0 or 1 (the AFS pair) are off the texture.

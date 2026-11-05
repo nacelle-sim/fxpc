@@ -17,8 +17,9 @@ planning) is closed: nacelle-sim accepted the licensing audit (`docs/10`) and th
 Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.
 **Work order (nacelle-sim, 2026-11-04; replaces the display order of 2026-10-20):** PFD (done) → EWD (done
 2026-10-22, with the ECAM core: flight phases, T.O/LDG memos) → SD (frame, permanent data, page selection,
-the Trent ENG page and the APU page done 2026-10-23, seen working in run 11; ELEC AC on a branch) → ND → F/O →
-7-segment (FCU, clock, RTPI, BAT, ISIS, RMPs) → **FMS → MFD → flight model** (our own .acf builder, FBW's C++
+the Trent ENG page and the APU page done 2026-10-23, seen working in run 11; ELEC AC done 2026-11-04) → ND →
+F/O → 7-segment (BAT and the FCU's EFIS CP windows done 2026-11-04; AFS CP windows, clock, RTPI, ISIS, RMPs) →
+**FMS → MFD → flight model** (our own .acf builder, FBW's C++
 control laws, fixes to FBW's Rust) → OIS → EFB. All on the pinned upstream. Whether newer upstream
 "streams" convert is tested at M7.
 **Sim testing:** nacelle-sim tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by
@@ -268,9 +269,12 @@ Measured while building it (2026-10-08; details in the module docstrings):
   `cds::units`; the plugin creates one device per unit (refcon = index, one draw callback); shared
   palette and `Flag` in `cds/`. The gate counts calls per device; a scenario's `[devices.<id>]` sets
   minimums; a created `fxpc_` device that no `[[screen]]` binds fails. Refactors of shared display code
-  must keep `./fxpc bench golden --compare stage3-apu` identical (PFD, EWD and SD frames with the APU page;
-  `stage2-sd` holds them without it, `stage1-ewd` PFD and EWD, `pre-stage0` the PFD alone; frames added later
-  report as NEW). The bench's SVG
+  must keep `./fxpc bench golden --compare stage4-elec-bat-fcu` identical (80 frames, saved 2026-11-04: PFD, EWD,
+  SD with the APU and ELEC AC pages, BAT, FCU EFIS CP windows; `stage3-apu` holds the 61 before ELEC AC, BAT and
+  FCU, `stage2-sd` those without the APU page, `stage1-ewd` PFD and EWD, `pre-stage0` the PFD alone; frames added
+  later report as NEW). Golden sets live in `out/` (not committed): rebuild one from its commit if `out/` is
+  lost. **Before `./fxpc assemble` and the gate, run `./fxpc models` on the default parts:** a `--parts` run
+  regenerates the XLua glue from those parts only (2026-11-04: the gear scenario then failed). The bench's SVG
   matches the sim in geometry and text size (`XPLMFontDrawString` size = SVG em size: a pitch label is
   26 x 18 px in both); only rasterisation and cockpit brightness/glass need the sim (nacelle-sim's runs).
 - **MAT:** glTF's metallicFactor/roughnessFactor are baked in (glass has metallicFactor 0).

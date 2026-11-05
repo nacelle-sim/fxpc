@@ -155,7 +155,7 @@ material = "SCREEN_EFB"
 material = "BAT"
 device = "fxpc_bat"
 # FCU: AFS CP and EFIS CP windows, six quads on one primitive (node SCREEN_AUTOPILOT) with FBW's 2560 x 1280 render
-# target, UV 0-1 [measured: work/gates.md G11]; the device is 1280 x 640 (0.17 mm per px on the glass), each window
+# target, UV 0-1 [measured: docs/60 §9.3 (G11)]; the device is 1280 x 640 (0.17 mm per px on the glass), each window
 # drawn inside its UV rectangle (bridge/src/fcu/). Only the EFIS CPs' windows so far. The FCU [[override]] below stays.
 [[screen]]
 material = "FCU"
