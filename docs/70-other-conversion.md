@@ -89,17 +89,130 @@ tool is written before the first such commit (the FMS or the flight model) and r
 
 ## 5. Notes per work item (briefs 018a–d)
 
-Pending Claude's review of the four reports (`orchestration/LEDGER.md`).
+Each note is a finding or an approach to test. Each one is re-read in their files and written fresh in FXPC
+(§4); none is code to copy. Paths are under `Other-A380-Conversion/` unless they start with `fbw-aircraft/`.
 
-| Work item | Brief |
-|---|---|
-| ND, F/O side, 7-segment devices: their X-Plane-side findings | 018c |
-| Model conversion and liveries | 018d |
-| FMS and MFD | 018b |
-| Flight model and `.acf`, FBW's C++ control laws, fixes to FBW's Rust | 018a |
+### 5.1 ND, F/O side and 7-segment devices (018c, accepted in part)
 
-## 6. Release comparison
+018c is a reading guide: its values held in 7 of 8 checks, but its line numbers are often off, so re-read before
+use (`orchestration/reviews/018c`).
 
-Pending. Their v1.0.4 model and texture assets go into `helpful-repos/vihaan-release-1.0.4/`, as untrusted
-data used only for a local comparison (`docs/10` §7). They are compared with `out/FXPC_A380X/objects` on
-triangles, LOD use, texture sizes and formats, AO, and NML/MAT maps.
+- **Screens.** Every screen device's id, size and FBW `panel.cfg` section are listed (018c §1). The MFDs share
+  one 1646 x 1024 target, two 768-wide halves 110 px apart (`src/display/screens.rs`).
+- **Dimming pots.** Each screen dims by its own FBW potentiometer: FCU 87, PFD L 88, ND L 89, PFD R 90, ND R 91,
+  EWD 92, SD 93, RMP 1-3 80-82, OIT 78-79, MFD 98 and 99. Their brightness callback returns 1 and draws a black
+  quad of 1 − pot over each region (`docs/screens.md:41-52`). Check the numbers against FBW's model and
+  `panel.cfg` before use. Clock, RTPI, BAT and ISIS dim in their own drawing (`docs/screens.md:25`).
+- **ND terrain.**
+  - Colours and dither patterns come from FBW's terronnd: red [255,0,0] and amber [255,255,50] at pattern 5,
+    and so on (`src/mapdata/terrain/navigation_display.rs:374-419`). Terronnd is FBW C++, `docs/10` row 8, so
+    its values can be taken from our upstream.
+  - Their native route probes terrain with `XPLMProbeTerrainXYZ`, 256 probes a frame
+    (`crates/terrain_map/src/host.rs:26`), in 4 levels of 176 x 176 cells.
+  - It falls back to DSF elevation rasters beyond about 160 nm, where X-Plane has no loaded scenery
+    (`docs/superpowers/plans/2026-10-22-nd-terrain.md`).
+- **WXR.** `XPLMGetWeatherAtLocation` is point-only, main thread only, regional, and not meant for every frame.
+  They build the picture from a budgeted sweep of 61 azimuths x 24 range bins, about 6 samples per tick per
+  side (`docs/wxr.md`).
+- **TCAS.** They read X-Plane's `sim/cockpit2/tcas/targets/...` datarefs (018c §2.3); verify each name in
+  `DataRefs.txt`.
+- **OANS.** X-Plane's `apt.dat` lacks the ED-99/ARINC 816 feature identities that FBW's OANS needs, and they
+  did not implement it (`docs/map-data.md`). This is a scope question for FXPC's ND.
+- **Avionics popouts and VR.**
+  - X-Plane's default popout window is a 198 x 1080 sliver; they resize it to the device's aspect
+    (`docs/superpowers/plans/2026-10-22-popouts-vr.md:37`). A popout reuses the device texture at no extra
+    drawing cost.
+  - VR uses `XPLMSetAvionicsMappedToVR`.
+  - X-Plane sometimes reports a mouse-up at texel (0, 0).
+- **Reconfiguration.** The 8-DU reconfiguration order (captain: MFD, ND, PFD) and the per-side ADIRU
+  switching are in `src/cds_reconf.rs` and `src/terrain_probe.rs`. Check them against the FCOM before use.
+- **Cost.** Their own measurements (018c §6) support FXPC's native Panel Graphics route:
+  - Chromium displays at 22-27 fps in the sim on an RTX 4060;
+  - 1.2 GB of VRAM for Chromium, with 10-16 fps spikes when VRAM ran out;
+  - their threaded Skia PFD at 8.9 ms a frame in the sim, against 1.4 ms offline.
+
+### 5.2 Model conversion and liveries (018d, accepted)
+
+Items to try in FXPC's factory, each behind a `./fxpc shot` look and the gate:
+
+1. **Normal-map green.** They invert it (DirectX to X-Plane, `Converter/src/texture/mod.rs:959`). FXPC keeps
+   FBW's green; that was judged in run 5 on inside-out geometry and is still [unverified] (CLAUDE.md). This is
+   the first A/B to rerun with `./fxpc shot`.
+2. **MAT.**
+   - Gloss on a 2.2 curve, (1 − roughness/255)^2.2, where FXPC's is linear.
+   - Metalness scaled by gloss, so that rough "metal" plastics stop glaring like chrome
+     (`Converter/src/texture/mod.rs:806-828`).
+3. **Textures.**
+   - Albedo and night textures as DXT1/DXT5 DDS instead of PNG.
+   - Dilation of UV padding, so unmapped texels stop bleeding into mips (white sheen on buttons).
+   - Night textures of alpha-tested decals take the albedo's alpha, so there are no white boxes.
+4. **Ambient occlusion.**
+   - A straight multiply darkened the panels by 30-57 %, so they keep it off (`msfs2xp-aircraft/src/main.rs:333`).
+   - Instead, `bake_fbw_ao.py` bakes the local contact shadows (LOCAL 1.0, GLOBAL 0.40, FLOOR 0.22, blur 3 %).
+   - Lettering is masked out, so labels stay white (`msfs2xp-aircraft/tools/optimize/bake_fbw_ao.py:24-48,
+     75-119`).
+5. **Geometry.**
+   - Decals lifted along their normals, 0.3 mm inside and 1.5 mm outside, against z-fighting.
+   - Exterior nose skin hidden from the flight deck.
+   - Interior shadow casting cleared on exterior parts more than 3 m from the eye: their measurement is 2.5M
+     triangles a frame saved (`msfs2xp-aircraft/src/acf.rs:80-92`).
+   - Hold keys added at 0 and 1, because X-Plane extrapolates an animation past its first and last keys
+     (`tools/hold_anim_keys.py`).
+6. **LODs and culling.**
+   - A 3-level exterior LOD chain (meshoptimizer: 100, 25 and 6 %).
+   - Tyres (868k triangles) culled at 1500 m.
+   - The cabin swapped for FBW's LOD01 (180k triangles against 5.65M) and culled at 150 m
+     (`msfs2xp-aircraft/src/main.rs:2931-2964, 3205-3226, 3360-3447`).
+7. **Liveries** (for FXPC's own tool for users' MSFS liveries).
+   - Index only the livery's own textures, write those, and let X-Plane fall back to the base aircraft for the
+     rest. No `texture.cfg` parsing.
+   - An albedo without its COMP is written plain.
+   - Lettering textures (FUSE, TAIL, TITLE, REGISTRATION) keep a higher size cap
+     (`msfs2xp-aircraft/src/main.rs:1437-1480, 3909-3968`).
+8. **For the flight model step.** FBW's `empty_weight_cg_position` puts 16 % of the weight on the nose gear.
+   Airbus AC 07-03-00 (WV003) gives 7.77 % (`msfs2xp-aircraft/src/main.rs:61-82`); check it against Airbus's
+   document.
+
+### 5.3 FMS and MFD (018b) and flight model, control laws and Rust fixes (018a)
+
+Pending: the runs are still going (`orchestration/LEDGER.md`).
+
+## 6. Release comparison (2026-11-04)
+
+**What was downloaded.** v1.0.4 installs as a chain: the full 1.0.0 zip plus the 1.0.2, 1.0.3 and 1.0.4
+patches (`manifest.json`, release assets). Claude downloaded the four aircraft zips (1.3 GB) with `gh release
+download`; all four matched the manifest's SHA-256. It extracted only `objects/` and three metadata files
+into `helpful-repos/vihaan-release-1.0.4/extracted/`, applying the patches in order. All 1,398 `objects/`
+files then matched v1.0.4's `tree.json` (SHA-256). The zips were deleted, because they also hold display
+bundles that are closed to us.
+
+**Same FBW base.** Their `a380x_build_info.json` says FBW's build ran at "2026-09-16T16:18:08+00:00",
+version "a380x-v2024.2.0-unknown.unknown". That is the day of our upstream pin `0a808f0`.
+
+**Their fonts.** Their `PROVENANCE.csv` lists FBW's display fonts as "GPL-3.0". Our audit found no licence
+for them (rows 18–19), so FXPC keeps B612.
+
+**Numbers.** Measured with a scratchpad scan of OBJ8 headers and commands and of PNG/DDS headers. FXPC's
+side is the default build (`out/FXPC_A380X`, 2026-10-11: fuselage, wings, gear, cockpit). [measured]
+
+| Metric | FXPC | Theirs (v1.0.4) |
+|---|---|---|
+| Objects | 135 | 735 (cockpit 131, exterior 67, cabin 60, 385 "detach" damage objects, ground vehicles) |
+| Cockpit: LOD-0 triangles | 3,518,473 (84 objects) | 3,421,946 (131 objects) |
+| Exterior: LOD-0 triangles | 2,909,963 (fuselage, wings, gear: 50 objects) | 3,192,894 (`a380_exterior*`: 67 objects) |
+| Cockpit: click manipulators | 1,607 | 1,108 |
+| Cockpit: screen batches (`ATTR_cockpit_device`) | 3 (PFD, EWD, SD) | 29 (every screen) |
+| Cockpit: animation keys / blocks | 68,074 / 9,138 | 16,383 / 8,047 |
+| Exterior: animation keys / blocks | 129,040 / 2,509 | 22,916 / 20,669 |
+| LODs | none inside OBJs | one `ATTR_LOD 0 <distance>` per object (646 of 735), as a draw distance |
+| Textures | 386 PNG (316 at 2048 px, 37 at 4096); 1.96 G texels | 403 PNG + 162 DXT1 + 68 DXT5 DDS (mostly 256–2048 px, 2 at 8192); 1.59 G texels |
+| Normal maps (`TEXTURE_NORMAL`) / `NORMAL_METALNESS` | 6 / 109 | 12 / 10 |
+
+**What to look at, to be rewritten in the factory if it proves better:**
+1. Colour textures shipped as DXT1/DXT5 DDS instead of PNG: faster loading, compressed VRAM.
+2. Animation keys: theirs carry about 4–6 times fewer keys for the same parts.
+3. FBW's ambient occlusion baked into the albedo, with masks for lettering (018d).
+4. A texture size choice at install.
+
+Each needs a sim check by nacelle-sim (looks) and the gate (budgets) before it changes the factory.
+Briefs 018d (method) and a side-by-side look in X-Plane come next.
