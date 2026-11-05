@@ -17,7 +17,7 @@ planning) is closed: nacelle-sim accepted the licensing audit (`docs/10`) and th
 Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.
 **Work order (nacelle-sim, 2026-11-04; replaces the display order of 2026-10-20):** PFD (done) → EWD (done
 2026-10-22, with the ECAM core: flight phases, T.O/LDG memos) → SD (frame, permanent data, page selection,
-the Trent ENG page and the APU page done 2026-10-23, seen working in run 11; ELEC AC done 2026-11-04) → ND →
+the Trent ENG page and the APU page done 2026-10-23, seen working in run 11; ELEC AC done 2026-11-04; **the remaining SD pages come first**, then the ND (nacelle-sim, 2026-11-04): ELEC DC, HYD, BLEED, PRESS/COND, WHEEL, FUEL, DOOR, then F/CTL, C/B, CRZ, STATUS as their data exists, VIDEO after its proving test, `docs/60` §9.3) → ND →
 F/O → 7-segment (BAT and the FCU's EFIS CP windows done 2026-11-04; AFS CP windows, clock, RTPI, ISIS, RMPs) →
 **FMS → MFD → flight model** (our own .acf builder, FBW's C++
 control laws, fixes to FBW's Rust) → OIS → EFB. All on the pinned upstream. Whether newer upstream
