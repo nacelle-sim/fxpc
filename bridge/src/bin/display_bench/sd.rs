@@ -3,8 +3,8 @@ use fxpc_systems::cds::Unit;
 use fxpc_systems::core::Core;
 use fxpc_systems::displays::SdUnit;
 use fxpc_systems::draw::Canvas;
-use fxpc_systems::sd::{ApuBleed, ApuGen, ApuPage, EngColumn, EngPage, Ignition, Line, Page, Permanent, Sd, SdInput,
-                       StartValve, TimeSource, Utc, Word, H, W};
+use fxpc_systems::sd::{ApuBleed, ApuGen, ApuPage, ElecAcPage, EngColumn, EngGen, EngPage, ExtState, ExtUnit, Galley, Ignition,
+                       Line, Page, Permanent, Rat, Sd, SdInput, StartValve, StatInv, Ties, TimeSource, Utc, Word, H, W};
 
 use super::{slider, toggle, Control, Screen, Values};
 
@@ -14,6 +14,9 @@ const G_ENG: &str = "ENG page (all four engines; spread adds per engine)";
 const G_START: &str = "ENG page: start, alerts, failures";
 const G_APU: &str = "APU page (page 1)";
 const G_APU_STATES: &str = "APU page: generators, bleed, failures";
+const G_ELEC: &str = "ELEC AC page (page 6)";
+const G_ELEC_GEN: &str = "ELEC AC page: generators, EXT, APU (masks: 1 = GEN 1 / GEN A / EXT 1, 2 = GEN 2, 4, 8)";
+const G_ELEC_BUS: &str = "ELEC AC page: busbars, ties, static inverter, RAT";
 
 /// Defaults: the p2592 figure (CRUISE page; TAT -8, SAT -33, ISA +5, 13:28.00 GPS, GW 440 200, GWCG 39.5,
 /// FOB 160 300).
@@ -89,6 +92,39 @@ const SD_CONTROLS: &[Control] = &[
     toggle("apu_psi_xx", "Bleed pressure not available (XX)", G_APU_STATES, false),
     toggle("apu_fu_xx", "APU FU no longer computed (amber dashes)", G_APU_STATES, false),
     toggle("apu_ecb_xx", "N1, N2, EGT not available (XX)", G_APU_STATES, false),
+    // ELEC AC page defaults: the p1776 figure (in flight, four generators 75 / 80 / 79 / 89 % at 115 V, the APU off,
+    // AC 1 feeding AC ESS, GALLEY SHED).
+    Control { default: 75.0, ..slider("elec_load1", "GEN 1 load (%; amber above 108 for 10 s)", G_ELEC, 0.0, 150.0, 1.0, 0.0) },
+    Control { default: 80.0, ..slider("elec_load2", "GEN 2 load (%)", G_ELEC, 0.0, 150.0, 1.0, 0.0) },
+    Control { default: 79.0, ..slider("elec_load3", "GEN 3 load (%)", G_ELEC, 0.0, 150.0, 1.0, 0.0) },
+    Control { default: 89.0, ..slider("elec_load4", "GEN 4 load (%)", G_ELEC, 0.0, 150.0, 1.0, 0.0) },
+    Control { default: 115.0, ..slider("elec_volts", "Voltage of every source (V; normal 110-120)", G_ELEC, 0.0, 130.0, 1.0, 0.0) },
+    Control { default: 400.0, ..slider("elec_hz", "Frequency of EXT, APU and the static inverter (Hz; normal 390-410)", G_ELEC,
+                                       0.0, 450.0, 1.0, 0.0) },
+    Control { default: 2.0, ..slider("elec_galley", "Message (0 none, 1 COMMERCIAL OFF, 2 GALLEY SHED, 3 COMMERCIAL PARTIALLY SHED, 4 GALLEY PARTIALLY SHED)",
+                                     G_ELEC, 0.0, 4.0, 1.0, 0.0) },
+    slider("elec_gen_off", "GEN pb-sw OFF (mask)", G_ELEC_GEN, 0.0, 15.0, 1.0, 0.0),
+    Control { default: 15.0, ..slider("elec_gen_run", "Engine running (mask)", G_ELEC_GEN, 0.0, 15.0, 1.0, 0.0) },
+    Control { default: 15.0, ..slider("elec_gen_conn", "Line contactor closed (mask)", G_ELEC_GEN, 0.0, 15.0, 1.0, 0.0) },
+    slider("elec_idg_disc", "IDG disconnected: DISC (mask)", G_ELEC_GEN, 0.0, 15.0, 1.0, 0.0),
+    slider("elec_ovht", "Generator above 185 deg C: OVHT (mask)", G_ELEC_GEN, 0.0, 15.0, 1.0, 0.0),
+    toggle("elec_apu_on", "APU MASTER SW ON (off: standby generators)", G_ELEC_GEN, false),
+    slider("elec_apu_off", "APU GEN pb-sw OFF (mask, 1 = GEN A, 2 = GEN B)", G_ELEC_GEN, 0.0, 3.0, 1.0, 0.0),
+    slider("elec_apu_conn", "APU line contactor closed (mask)", G_ELEC_GEN, 0.0, 3.0, 1.0, 0.0),
+    Control { default: 86.0, ..slider("elec_apu_load", "APU generator load (%)", G_ELEC_GEN, 0.0, 150.0, 1.0, 0.0) },
+    slider("elec_ext_avail", "EXT available (mask)", G_ELEC_GEN, 0.0, 15.0, 1.0, 0.0),
+    slider("elec_ext_conn", "EXT supplying: contactor closed (mask)", G_ELEC_GEN, 0.0, 15.0, 1.0, 0.0),
+    slider("elec_ext_na", "EXT not available: white triangle and label (mask; none in the sim)", G_ELEC_GEN, 0.0, 15.0, 1.0, 0.0),
+    slider("elec_bus_off", "Busbar not powered (mask: 1-8 AC 1-4, 16 AC ESS, 32 AC EMER)", G_ELEC_BUS, 0.0, 63.0, 1.0, 0.0),
+    slider("elec_tr_fail", "TR failed (mask: 1 TR 1, 2 TR 2, 4 APU TR, 8 ESS TR)", G_ELEC_BUS, 0.0, 15.0, 1.0, 0.0),
+    Control { default: 1.0, ..slider("elec_ess_feed", "AC ESS feed (mask: 1 from AC 1, 2 from AC 4)", G_ELEC_BUS, 0.0, 3.0, 1.0, 0.0) },
+    Control { default: 1.0, ..slider("elec_emer_feed", "AC EMER fed by AC ESS (3XB.1)", G_ELEC_BUS, 0.0, 1.0, 1.0, 0.0) },
+    slider("elec_btc", "Bus tie contactors 980XU1-6 closed (mask)", G_ELEC_BUS, 0.0, 63.0, 1.0, 0.0),
+    toggle("elec_sic", "System isolation contactor 900XU closed", G_ELEC_BUS, false),
+    slider("elec_si", "Static inverter (0 standby, 1 in operation, 2 AC EMER contactor open)", G_ELEC_BUS, 0.0, 2.0, 1.0, 0.0),
+    toggle("elec_si_fail", "Static inverter failed (amber)", G_ELEC_BUS, false),
+    slider("elec_rat", "RAT (0 standby, 1 in operation, 2 stowed with the contactor closed)", G_ELEC_BUS, 0.0, 2.0, 1.0, 0.0),
+    Control { default: 89.0, ..slider("elec_rat_load", "RAT load (%)", G_ELEC_BUS, 0.0, 150.0, 1.0, 0.0) },
 ];
 
 fn apu_page(v: &Values) -> ApuPage {
@@ -121,6 +157,67 @@ fn apu_page(v: &Values) -> ApuPage {
         flap: v.get("apu_flap"),
         oil_low: v.on("apu_oil_lo"),
         on_ground: !v.on("apu_air"),
+    }
+}
+
+fn elec_ac_page(v: &Values) -> ElecAcPage {
+    let mask = |k: &str, i: usize| v.get(k).round() as usize & (1 << i) != 0;
+    let volts = v.get("elec_volts");
+    let hz = v.get("elec_hz");
+    let gens = std::array::from_fn(|i| EngGen {
+        pb_on: !mask("elec_gen_off", i),
+        running: mask("elec_gen_run", i),
+        connected: mask("elec_gen_conn", i),
+        disc: mask("elec_idg_disc", i),
+        ovht: mask("elec_ovht", i),
+        load: v.get(["elec_load1", "elec_load2", "elec_load3", "elec_load4"][i]),
+        volts,
+    });
+    let apu = std::array::from_fn(|i| ApuGen {
+        pb_on: !mask("elec_apu_off", i),
+        connected: mask("elec_apu_conn", i),
+        load: v.get("elec_apu_load"),
+        volts,
+        hz,
+    });
+    let ext = std::array::from_fn(|i| ExtUnit {
+        state: if mask("elec_ext_avail", i) {
+            ExtState::Available
+        } else if mask("elec_ext_na", i) {
+            ExtState::NotAvailable
+        } else {
+            ExtState::Hidden
+        },
+        connected: mask("elec_ext_conn", i),
+        volts,
+        hz,
+    });
+    let si = v.get("elec_si").round() as i32;
+    let rat = v.get("elec_rat").round() as i32;
+    ElecAcPage {
+        ac: std::array::from_fn(|i| !mask("elec_bus_off", i)),
+        ess: !mask("elec_bus_off", 4),
+        emer: !mask("elec_bus_off", 5),
+        tr: std::array::from_fn(|i| !mask("elec_tr_fail", i)),
+        gens,
+        apu_master: v.on("elec_apu_on"),
+        apu,
+        ext,
+        stat_inv: StatInv { dc_closed: si > 0, emer_closed: si == 1, failed: v.on("elec_si_fail"), volts, hz },
+        rat: Rat { contactor_closed: rat > 0, out: rat == 1, load: v.get("elec_rat_load"), volts },
+        ties: Ties {
+            ess_feed: [mask("elec_ess_feed", 0), mask("elec_ess_feed", 1)],
+            emer: v.on("elec_emer_feed"),
+            btc: std::array::from_fn(|i| mask("elec_btc", i)),
+            sic: v.on("elec_sic"),
+        },
+        galley: match v.get("elec_galley").round() as i32 {
+            1 => Galley::CommercialOff,
+            2 => Galley::GalleyShed,
+            3 => Galley::CommercialPartial,
+            4 => Galley::GalleyPartial,
+            _ => Galley::None,
+        },
     }
 }
 
@@ -201,7 +298,8 @@ impl Screen for SdScreen {
             // FOB needs no ZFW: only the failure shows (FBW, `SDv2/StatusArea.tsx:96-105`).
             fob: if n("fqms") == 2 { Word::Fail } else { Word::Normal(v.get("fob")) },
         };
-        let inp = SdInput { time: t, page: Page::from_code(v.get("page") as f64), perm, eng: eng_page(v), apu: apu_page(v) };
+        let inp = SdInput { time: t, page: Page::from_code(v.get("page") as f64), perm, eng: eng_page(v), apu: apu_page(v),
+                            elec_ac: elec_ac_page(v) };
         // The high starter pressure turns amber after 15 s, a generator overload and an abnormal APU bleed valve
         // after 10 s, and APU FU keeps its last computed value: draw one frame 16 s before, unseen, with the
         // value computed.

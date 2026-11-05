@@ -29,14 +29,28 @@
 //! (`ApuPage.tsx:71-75`; FBW's PW980 bleed pressure is a fixed 14.7 PSI, `apu/pw980.rs:85-87, 328-330`); the
 //! first ADR with a valid static pressure, as for the permanent data [inferred]. No oil quantity in FBW's
 //! APU: OIL LVL LO never shows in the sim.
+//!
+//! ELEC AC page (sd/elec_ac.rs), FBW's electrical system (`a380_systems/src/electrical/`): the busbars' powered
+//! flags (FBW's AC ESS box reads `AC_ESS_SHED` and its AC EMER box `AC_ESS`: its bus names are crossed,
+//! `shared/mod.rs:411-412`), the TRs' own normal-output flags, each generator's load and voltage, pushbutton,
+//! line contactor and IDG, the external power unit, the static inverter, the emergency generator and the RAT,
+//! and the contactors that draw the lines. An engine generator is in operation while its pushbutton is not OFF
+//! and the assigned engine runs (X-Plane's flag, as the ENG page; FBW's `ENGINE_STATE` is the unported FADEC's)
+//! [inferred]. The generator OVHT has no source (FBW has no generator temperature: its IDG oil outlet
+//! temperature is another measurement), so it never shows in the sim. The external power unit shows while it is
+//! available (FBW's `EXT_PWR_AVAIL:n`, set from X-Plane's ground power, `overlays/systems.toml`); "not
+//! available" never shows. GALLEY / COMMERCIAL: COMMERCIAL OFF with the commercial pushbutton OFF or no AC
+//! busbar powered, GALLEY SHED with the galley pushbutton OFF, GALLEY PARTIALLY SHED while FBW's galley flag is
+//! set otherwise (its main galley sheds with only two generators on the main busbars, `galley.rs`) [inferred].
 use super::{adr, arinc, raw, sim, STD_REFS};
 use crate::cds::Unit;
 use crate::core::Core;
 use crate::draw::Canvas;
 use crate::engines::{tla, XP_ENGINE, XP_FF, XP_IGNITER, XP_LEVER, XP_N2, XP_OIL_TEMP, XP_RUNNING, XP_STARTER};
 use crate::pfd::Adr;
-use crate::sd::{isa_deviation, ApuBleed, ApuGen, ApuPage, EngColumn, EngPage, GLoadMonitor, Ignition, Line, Permanent,
-                Sd, SdInput, StartValve, TimeSource, Utc, Word, H, W};
+use crate::sd::{isa_deviation, ApuBleed, ApuGen, ApuPage, ElecAcPage, EngColumn, EngGen, EngPage, ExtState, ExtUnit, Galley,
+                GLoadMonitor, Ignition, Line, Permanent, Rat, Sd, SdInput, StartValve, StatInv, Ties, TimeSource, Utc, Word,
+                H, W};
 
 /// FBW's stand-in nacelle temperature (`EngineColumn.tsx:94`).
 const NAC_TEMP: f32 = 240.0;
@@ -62,6 +76,27 @@ pub struct SdSource {
     starter_press: [Option<usize>; 4],
     fire: [Option<usize>; 4],
     apu: ApuVars,
+    elec: ElecVars,
+}
+
+/// FBW's electrical variables (sd/elec_ac.rs).
+struct ElecVars {
+    /// AC 1-4, AC ESS (FBW's `AC_ESS_SHED`) and AC EMER (`AC_ESS`) powered; TR 1, TR 2, APU TR (4) and ESS TR (3):
+    /// output normal.
+    ac: [Option<usize>; 6],
+    tr: [Option<usize>; 4],
+    /// Per engine generator: pb-sw ON, line contactor 990XU closed, IDG connected, load, voltage.
+    gen: [[Option<usize>; 5]; 4],
+    /// Per external unit: available, line contactor 990XG closed; the unit's voltage and frequency.
+    ext: [[Option<usize>; 2]; 4],
+    ext_vf: [Option<usize>; 2],
+    /// Static inverter: 7XB and 3XB.2 closed, voltage, frequency. RAT: 5XE closed, stow position, load, voltage.
+    stat_inv: [Option<usize>; 4],
+    rat: [Option<usize>; 4],
+    /// 3XC1, 3XC2, 3XB.1, 980XU1-6, 900XU.
+    contactors: [Option<usize>; 10],
+    /// Galley shed, commercial pb-sw ON, galley and cabin pb-sw AUTO.
+    galley: [Option<usize>; 3],
 }
 
 /// FBW's APU variables (sd/apu.rs).
@@ -103,6 +138,33 @@ impl SdSource {
             valve: std::array::from_fn(|k| ix(&format!("A32NX_PNEU_ENG_{}_STARTER_VALVE_OPEN", k + 1))),
             starter_press: std::array::from_fn(|k| ix(&format!("A32NX_PNEU_ENG_{}_REGULATED_TRANSDUCER_PRESSURE", k + 1))),
             fire: std::array::from_fn(|k| ix(&format!("A32NX_FIRE_BUTTON_ENG{}", k + 1))),
+            elec: ElecVars {
+                ac: std::array::from_fn(|k| match k {
+                    0..=3 => ix(&format!("A32NX_ELEC_AC_{}_BUS_IS_POWERED", k + 1)),
+                    4 => ix("A32NX_ELEC_AC_ESS_SHED_BUS_IS_POWERED"),
+                    _ => ix("A32NX_ELEC_AC_ESS_BUS_IS_POWERED"),
+                }),
+                tr: [1, 2, 4, 3].map(|n| ix(&format!("A32NX_ELEC_TR_{n}_POTENTIAL_NORMAL"))),
+                gen: std::array::from_fn(|k| {
+                    let n = k + 1;
+                    [ix(&format!("A32NX_OVHD_ELEC_ENG_GEN_{n}_PB_IS_ON")), ix(&format!("A32NX_ELEC_CONTACTOR_990XU{n}_IS_CLOSED")),
+                     ix(&format!("A32NX_ELEC_ENG_GEN_{n}_IDG_IS_CONNECTED")), ix(&format!("A32NX_ELEC_ENG_GEN_{n}_LOAD")),
+                     ix(&format!("A32NX_ELEC_ENG_GEN_{n}_POTENTIAL"))]
+                }),
+                ext: std::array::from_fn(|k| {
+                    let n = k + 1;
+                    [ix(&format!("A32NX_EXT_PWR_AVAIL:{n}")), ix(&format!("A32NX_ELEC_CONTACTOR_990XG{n}_IS_CLOSED"))]
+                }),
+                ext_vf: [ix("A32NX_ELEC_EXT_PWR_POTENTIAL"), ix("A32NX_ELEC_EXT_PWR_FREQUENCY")],
+                stat_inv: [ix("A32NX_ELEC_CONTACTOR_7XB_IS_CLOSED"), ix("A32NX_ELEC_CONTACTOR_3XB.2_IS_CLOSED"),
+                           ix("A32NX_ELEC_STAT_INV_POTENTIAL"), ix("A32NX_ELEC_STAT_INV_FREQUENCY")],
+                rat: [ix("A32NX_ELEC_CONTACTOR_5XE_IS_CLOSED"), ix("A32NX_RAT_STOW_POSITION"), ix("A32NX_ELEC_EMER_GEN_LOAD"),
+                      ix("A32NX_ELEC_EMER_GEN_POTENTIAL")],
+                contactors: ["3XC1", "3XC2", "3XB.1", "980XU1", "980XU2", "980XU3", "980XU4", "980XU5", "980XU6", "900XU"]
+                    .map(|c| ix(&format!("A32NX_ELEC_CONTACTOR_{c}_IS_CLOSED"))),
+                galley: [ix("A32NX_ELEC_GALLEY_IS_SHED"), ix("A32NX_OVHD_ELEC_COMMERCIAL_PB_IS_ON"),
+                         ix("A32NX_OVHD_ELEC_GALY_AND_CAB_PB_IS_AUTO")],
+            },
             apu: ApuVars {
                 master: ix("A32NX_OVHD_APU_MASTER_SW_PB_IS_ON"),
                 avail: ix("A32NX_OVHD_APU_START_PB_IS_AVAILABLE"),
@@ -128,7 +190,61 @@ impl SdSource {
     }
 
     pub fn read(&mut self, core: &Core, time: f64) -> SdInput {
-        SdInput { time, page: core.ecam.sd_page, perm: self.permanent(core, time), eng: self.eng(core), apu: self.apu(core) }
+        let apu = self.apu(core);
+        SdInput { time, page: core.ecam.sd_page, perm: self.permanent(core, time), eng: self.eng(core),
+                  elec_ac: self.elec_ac(core, &apu), apu }
+    }
+
+    /// The APU's generators are the APU page's.
+    fn elec_ac(&self, core: &Core, apu: &ApuPage) -> ElecAcPage {
+        let e = &self.elec;
+        let on = |i: Option<usize>| raw(core, i).is_some_and(|v| v > 0.5);
+        // FBW writes NaN for some electrical values without power (see `plugin.rs`, lvar_get).
+        let num = |i: Option<usize>| raw(core, i).filter(|v| v.is_finite()).unwrap_or(0.0) as f32;
+        let sim_on = |d: &str| sim(core, d).is_some_and(|v| v > 0.5);
+        let ac_powered = e.ac[..4].iter().any(|&i| on(i));
+        let [t3xc1, t3xc2, t3xb1, b1, b2, b3, b4, b5, b6, sic] = e.contactors;
+        let unit = |k: usize| {
+            let [avail, closed] = e.ext[k];
+            let (volts, hz) = (num(e.ext_vf[0]), num(e.ext_vf[1]));
+            ExtUnit { state: if on(avail) { ExtState::Available } else { ExtState::Hidden }, connected: on(closed), volts, hz }
+        };
+        let galley = if !on(e.galley[1]) || !ac_powered {
+            Galley::CommercialOff
+        } else if !on(e.galley[2]) {
+            Galley::GalleyShed
+        } else if on(e.galley[0]) {
+            Galley::GalleyPartial
+        } else {
+            Galley::None
+        };
+        ElecAcPage {
+            ac: std::array::from_fn(|k| on(e.ac[k])),
+            ess: on(e.ac[4]),
+            emer: on(e.ac[5]),
+            tr: e.tr.map(on),
+            gens: std::array::from_fn(|k| {
+                let g = e.gen[k];
+                EngGen {
+                    pb_on: on(g[0]),
+                    running: sim_on(XP_RUNNING[XP_ENGINE[k]]),
+                    connected: on(g[1]),
+                    disc: !on(g[2]),
+                    ovht: false,
+                    load: num(g[3]),
+                    volts: num(g[4]),
+                }
+            }),
+            apu_master: apu.master_on,
+            apu: apu.gens,
+            ext: std::array::from_fn(unit),
+            stat_inv: StatInv { dc_closed: on(e.stat_inv[0]), emer_closed: on(e.stat_inv[1]), failed: false,
+                                volts: num(e.stat_inv[2]), hz: num(e.stat_inv[3]) },
+            rat: Rat { contactor_closed: on(e.rat[0]), out: raw(core, e.rat[1]).is_some_and(|v| v > 0.9), load: num(e.rat[2]),
+                       volts: num(e.rat[3]) },
+            ties: Ties { ess_feed: [on(t3xc1), on(t3xc2)], emer: on(t3xb1), btc: [b1, b2, b3, b4, b5, b6].map(on), sic: on(sic) },
+            galley,
+        }
     }
 
     fn apu(&self, core: &Core) -> ApuPage {

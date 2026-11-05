@@ -412,6 +412,12 @@ watch = [
     "A32NX_APU_FLAP_OPEN_PERCENTAGE",
     "A32NX_APU_BLEED_AIR_VALVE_OPEN",
     "A32NX_PNEU_APU_BLEED_CONTAINER_PRESSURE",
+    "A32NX_ELEC_AC_1_BUS_IS_POWERED",
+    "A32NX_ELEC_AC_ESS_SHED_BUS_IS_POWERED",
+    "A32NX_ELEC_CONTACTOR_990XG1_IS_CLOSED",
+    "A32NX_ELEC_CONTACTOR_990XU1_IS_CLOSED",
+    "A32NX_ELEC_CONTACTOR_990XS1_IS_CLOSED",
+    "A32NX_ELEC_EXT_PWR_POTENTIAL",
 ]
 arinc = [
     "A32NX_ADIRS_ADR_1_TOTAL_AIR_TEMPERATURE",
@@ -451,6 +457,44 @@ x = -482.8
 y = -928.5
 sx = 0.66725
 sy = 0.66725
+
+# ELEC AC page (DSC-24-20, p1776 in flight and p1785 on the ground at 400 dpi, DU image 1 123 px wide at (581, 676) and
+# (834, 973), 0.68389 device px per figure px; p1811, p1803 and p1830 at 400 dpi, 1 241 px wide at (669, 635),
+# (669, 635) and (449, 635), 0.61886; bridge/src/sd/elec_ac.rs).
+[[display.sd.reference]]
+file = "p1776hi-1776.png"
+x = -397.3
+y = -462.3
+sx = 0.68389
+sy = 0.68389
+
+[[display.sd.reference]]
+file = "p1785hi-1785.png"
+x = -570.4
+y = -665.4
+sx = 0.68389
+sy = 0.68389
+
+[[display.sd.reference]]
+file = "p1811hi-1811.png"
+x = -414.0
+y = -393.0
+sx = 0.61886
+sy = 0.61886
+
+[[display.sd.reference]]
+file = "p1803hi-1803.png"
+x = -414.0
+y = -393.0
+sx = 0.61886
+sy = 0.61886
+
+[[display.sd.reference]]
+file = "p1830hi-1830.png"
+x = -277.9
+y = -393.0
+sx = 0.61886
+sy = 0.61886
 
 # BRIEF slide 294 (fcom/brief/pages/p294.png, copied to fcom/figs/brief-p294.png), the Trent page at left:
 # 550 x 475 px at (244, 431), 1.39636 device px per pixel; BRIEF runs about 2 px high against QTR (sd/eng.rs).

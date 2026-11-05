@@ -10,6 +10,7 @@
 //! - ENG (eng.rs): DSC-70-90-60 with FBW's Trent 900 (nacelle-sim, 2026-10-22), laid out as BRIEF p294's
 //!   Trent page (N2, N3, FF, oil, vibrations N1/N2/N3, nacelle temperature).
 //! - APU (apu.rs): DSC-49-20-40 with FBW's PW980 (generators, bleed, APU FU, N, EGT, memos).
+//! - ELEC AC (elec_ac.rs): DSC-24-20 with FBW's electrical system (busbars, TRs, generators, EXT, RAT, ties).
 //! Which page shows is the ECAM core's (`ecam::sd_page`).
 //!
 //! Geometry is measured on the FCOM's whole-SD figure (p2592, 400 dpi): the DU image is the black area
@@ -19,10 +20,12 @@ use crate::cds::colour::{AMBER, WHITE};
 use crate::draw::{Canvas, Just, Pt, Rgba};
 
 mod apu;
+mod elec_ac;
 mod eng;
 mod perm;
 
 pub use apu::{ApuBleed, ApuGen, ApuPage};
+pub use elec_ac::{ElecAcPage, EngGen, ExtState, ExtUnit, Galley, Rat, StatInv, Ties};
 pub use eng::{EngColumn, EngPage, Ignition, StartValve};
 pub use perm::{isa_deviation, GLoadMonitor, Line, Permanent, TimeSource, Utc, Word};
 
@@ -110,12 +113,14 @@ pub struct SdInput {
     pub perm: Permanent,
     pub eng: EngPage,
     pub apu: ApuPage,
+    pub elec_ac: ElecAcPage,
 }
 
 #[derive(Default)]
 pub struct Sd {
     eng: eng::EngState,
     apu: apu::ApuState,
+    elec_ac: elec_ac::ElecAcState,
 }
 
 impl Sd {
@@ -123,6 +128,7 @@ impl Sd {
         match inp.page {
             Some(Page::Eng) => self.eng_page(cv, inp),
             Some(Page::Apu) => self.apu_page(cv, inp),
+            Some(Page::ElecAc) => self.elec_ac_page(cv, inp),
             Some(p) => title(cv, p.title()),
             None => {}
         }

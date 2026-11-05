@@ -127,10 +127,10 @@ const OFF_DX: f32 = 69.0;
 const OFF_DY: f32 = 58.0;
 const OFF_SIZE: f32 = 23.0;
 /// Generator load limit (%), for more than 10 s; voltage (V) and frequency (Hz) ranges (p3939).
-const LOAD_MAX: f32 = 108.0;
-const LOAD_S: f64 = 10.0;
-const VOLTS: (f32, f32) = (110.0, 120.0);
-const HZ: (f32, f32) = (390.0, 410.0);
+pub(super) const LOAD_MAX: f32 = 108.0;
+pub(super) const LOAD_S: f64 = 10.0;
+pub(super) const VOLTS: (f32, f32) = (110.0, 120.0);
+pub(super) const HZ: (f32, f32) = (390.0, 410.0);
 
 /// Bleed: valve centre and radius, the triangle above it (apex, base, half width), the box, the label's
 /// centre and baseline, the value's right edge and baseline, PSI's left edge and baseline [measured].
@@ -226,7 +226,7 @@ fn egt_angle(t: f32) -> f32 {
     }
 }
 
-fn within(v: f32, (lo, hi): (f32, f32)) -> bool {
+pub(super) fn within(v: f32, (lo, hi): (f32, f32)) -> bool {
     (lo..=hi).contains(&v)
 }
 

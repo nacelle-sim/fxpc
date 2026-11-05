@@ -1,0 +1,22 @@
+# SD ELEC AC page (docs/60 §4d, bridge/src/sd/elec_ac.rs): the ECP's ELEC AC key (page 6) selects the page, which
+# draws FBW's AC busbars, generators and contactors; here EXT PWR 1 supplies the network on the ground.
+name = "SD: the ECP selects the ELEC AC page; EXT PWR 1 powers the AC busbars"
+start_state = "Apron"
+
+# Minimum counts for the device's own calls in this scenario (tools/fxpc/check.py, plugin-host): the page's
+# flow lines and frames, its labels and values, and the permanent data (measured: 360 lines, 1856 texts).
+[devices.fxpc_sd]
+lines = 324
+texts = 1670
+
+[[step]]
+note = "ground power connected (the systems start stepping during this step)"
+sim = { "sim/cockpit2/electrical/GPU_generator_on" = 1 }
+run_s = 1.0
+
+[[step]]
+note = "EXT PWR 1 pushed, ELEC AC key on the ECP: ELEC AC page (6), AC 1 powered"
+set = { "A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON" = 1 }
+sim = { "fxpc/lvar/A32NX_ECAM_SD_CURRENT_PAGE_INDEX" = 6 }
+run_s = 4.0
+expect = { "A32NX_ELEC_AC_1_BUS_IS_POWERED" = 1, "FXPC_ECAM_SD_PAGE" = 6 }

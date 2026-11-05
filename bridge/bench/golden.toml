@@ -363,3 +363,50 @@ name = "sd_sys_apu"
 display = "sd"
 args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--run", "5",
         "--action", "APU MASTER SW ON", "--run", "10"]
+
+# ---- SD ELEC AC page (FBW's electrical system), manual inputs (defaults: the p1776 figure) -------------------
+[[golden]]
+name = "sd_elec_ac_default"
+display = "sd"
+args = ["--set", "page=6"]
+
+# On the ground (p1785): EXT 1 supplies AC 1, both APU generators supply AC 2 to AC 4 through the bus ties, the
+# engine generators are off (amber GEN, OFF).
+[[golden]]
+name = "sd_elec_ac_ground"
+display = "sd"
+args = ["--set", "page=6", "--set", "elec_gen_run=0", "--set", "elec_gen_conn=0", "--set", "elec_apu_on=1",
+        "--set", "elec_apu_conn=3", "--set", "elec_ext_avail=1", "--set", "elec_ext_conn=1", "--set", "elec_btc=14",
+        "--set", "elec_galley=0"]
+
+# Emergency generation (p1830): the RAT supplies AC ESS and AC EMER, every other busbar and TR amber.
+[[golden]]
+name = "sd_elec_ac_failures"
+display = "sd"
+args = ["--set", "page=6", "--set", "elec_gen_run=0", "--set", "elec_gen_conn=0", "--set", "elec_bus_off=15",
+        "--set", "elec_tr_fail=7", "--set", "elec_ess_feed=0", "--set", "elec_rat=1", "--set", "elec_galley=1"]
+
+# Batteries only (p1803): the static inverter supplies AC EMER, AC ESS and the ESS TR amber.
+[[golden]]
+name = "sd_elec_ac_batteries"
+display = "sd"
+args = ["--set", "page=6", "--set", "elec_gen_run=0", "--set", "elec_gen_conn=0", "--set", "elec_bus_off=31",
+        "--set", "elec_tr_fail=15", "--set", "elec_ess_feed=0", "--set", "elec_emer_feed=0", "--set", "elec_si=1",
+        "--set", "elec_galley=1"]
+
+# Generator states: GEN 1 overheated, GEN 2 off, GEN 3 with its IDG disconnected, GEN 4 overloaded for more than 10 s;
+# EXT 3 available and not supplying, EXT 4 not available; a failed static inverter; the RAT still stowed with its
+# contactor closed; the GALLEY and COMMERCIAL messages' partial forms.
+[[golden]]
+name = "sd_elec_ac_states"
+display = "sd"
+args = ["--set", "page=6", "--set", "elec_ovht=1", "--set", "elec_gen_off=2", "--set", "elec_idg_disc=4",
+        "--set", "elec_load4=112", "--set", "elec_ext_avail=4", "--set", "elec_ext_na=8", "--set", "elec_si=2",
+        "--set", "elec_si_fail=1", "--set", "elec_rat=2", "--set", "elec_galley=4", "--set", "elec_hz=415"]
+
+# ---- SD, FBW's systems: ground power connected, ELEC AC selected on the ECP ---------------------------------
+[[golden]]
+name = "sd_sys_elec_ac"
+display = "sd"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--run", "5",
+        "--sim", "fxpc/lvar/A32NX_ECAM_SD_CURRENT_PAGE_INDEX=6", "--run", "2"]
