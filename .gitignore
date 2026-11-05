@@ -3,6 +3,8 @@ upstream
 fbw-aircraft/
 helpful-repos/
 xplane-sdk/
+# Vihaan2012-cmyk's "A380 for X-Plane 12": a reference only, never committed (docs/10 §7)
+Other-A380-Conversion/
 
 # Stale pre-revamp context snapshot (2026-09-19)
 fxpc-context/

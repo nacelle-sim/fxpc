@@ -26,9 +26,15 @@ anything the licensing audit excludes (`docs/10-licensing-audit.md`).
 A380X's backup PFD (ISIS) to X-Plane. FXPC stays a solo effort and will hand its results to that
 developer once they are complete. For the record: the A380X ISIS (`ISISlegacy`) is a React instrument
 with no msfs-sdk imports, so it is in the portable group of the audit (`docs/10`, row 14). How that
-port was made is not known to us.
+port was made is not known to us. (*Superseded 2026-11-04: there is no hand-off; nacelle-sim keeps FXPC.*)
 
-Repo: https://github.com/nacelle-sim/fxpc (private; being handed off, 2026-10-08).
+**Outside work, noted 2026-11-04:** Vihaan2012-cmyk released "A380 for X-Plane 12 (Ported from FBW A380)"
+(v1.0.0–v1.0.4 from 2026-10-29; Windows-only; FBW's instruments in Chromium). FXPC uses it as a
+**reference only** and writes its own code (`docs/10` §7, comparison in `docs/70`).
+
+Repo: https://github.com/nacelle-sim/fxpc (private while it is built; source and release go public once
+the aircraft is finished; no hand-off: nacelle-sim, 2026-11-04). Platforms: Linux first, Windows later
+once a tester is found.
 
 ## Ground rules
 
@@ -46,7 +52,7 @@ Full list in `CLAUDE.md`. The essentials:
 | **2. Proving tests** | Small hands-on tests that settle the factory's open choices: glTF import routes, one hand-built button, invisible click zones, the Panel Graphics API, a Rust bridge stub | Each test recorded with its result in `docs/` |
 | **3. Factory build** | The repeatable pipeline from `docs/60`: ingest → normalise → convert per subsystem → assemble `.acf` → validate in the sim | One cockpit panel converts end-to-end with no per-node special cases |
 | **4. Scale-up** | Full cockpit, then exterior, cabin, systems, displays, sound | A flyable aircraft in X-Plane |
-| **5. Release** | Public release with `NOTICE.md` and `CREDITS.md` final | Licensing review passed; repo public |
+| **5. Release** | Public release with `NOTICE.md` and `CREDITS.md` final; Linux first, Windows once a tester is found (2026-11-04) | Licensing review passed; repo public |
 
 ## Definition of done for phase 1
 
@@ -96,3 +102,10 @@ Plus: every brief behind these docs is accepted in `orchestration/LEDGER.md`.
 | 2026-10-22 | **Three Airbus sources** for the cockpit: the Qatar Airways FCOM (2017), the Korean Air FCOM (2011) and the Flight Deck and Systems Briefing for Pilots (STL 945.1380/05 Issue 02, March 2006). Source order: QTR FCOM → KAL FCOM → Briefing → FBW's values → [inferred]. FBW's code checks whether FBW's implementation matches them, and fills what they leave out | `CLAUDE.md`, `docs/10` §2, `orchestration/PROTOCOL.md` |
 | 2026-10-22 | **Engine: Rolls-Royce Trent 900**, as FBW's A380X (A380-842). No Trent FCOM is available (both FCOMs are Engine Alliance GP7200 fleets), so engine-specific values (limits, red lines, N1/N2/N3, start values) come from FBW; how the displays show them stays the FCOMs' | `docs/60` §4d |
 | 2026-10-22 | **Taxi camera:** FBW's A380X has none (an MSFS camera limitation); X-Plane's camera system allows one, so FXPC adds it, after the displays | this charter |
+| 2026-11-04 | **Vihaan's port is a reference only.** FXPC stays the base. Vihaan2012-cmyk's "A380 for X-Plane 12" is read and cited, never copied, so the work stays FXPC's own; FBW's code comes only from our upstream; Asobo-derived and similarity paths are closed | `docs/10` §7, `docs/70`, `CLAUDE.md` |
+| 2026-11-04 | No hand-off: nacelle-sim keeps FXPC. Private while it is built; source and release public once finished. Linux first, Windows once a tester is found | this charter, `CLAUDE.md` |
+| 2026-11-04 | Displays stay native from the FCOM (row 13 unchanged; FBW not asked for now); B612 stays; XLua stays; scope stays FBW's aircraft (none of the port's extras) | `docs/10` §7 |
+| 2026-11-04 | **Work order:** … SD → ND → F/O → 7-segment → **FMS → MFD → flight model** (our own `.acf` builder, FBW's C++ control laws, fixes to FBW's Rust, each cross-checked against the FCOM) → OIS → EFB | `CLAUDE.md`, `docs/60` |
+| 2026-11-04 | Factory stays; its output is compared with the port's v1.0.4 release, and what works better (AO bake, texture size choice) is rewritten in FXPC. Liveries: an FXPC tool that converts users' own MSFS liveries locally | `docs/70` |
+| 2026-11-04 | Sounds: nacelle-sim asks FTSiM+ (A380RR pack); if they agree, FXPC writes its own download-and-adapt step | `docs/10` §7 |
+| 2026-11-04 | Brigade (cook/prep agents) stopped: it cost too many tokens. Its branches are reviewed and merged by Claude | `CLAUDE.md` |

@@ -37,4 +37,4 @@ if [ -n "$conv" ]; then
 fi
 echo "== safety check"
 git status --short
-for r in fbw-aircraft helpful-repos/*; do echo "-- $r"; git -C "$r" status --short; done
+for r in fbw-aircraft helpful-repos/* Other-A380-Conversion; do echo "-- $r"; git -C "$r" status --short; done

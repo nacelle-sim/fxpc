@@ -7,18 +7,20 @@ scope, because a study-level one already exists for X-Plane (ToLiss).
 
 **Solo project:** nacelle-sim, Claude (Claude Code) and Google Antigravity (`agy`). nacelle-sim owns every part:
 models, animations, systems, displays, flight model, sound. Repo: https://github.com/nacelle-sim/fxpc
-(**private**: nacelle-sim, 2026-10-08, keeps it private because the project is being handed off to someone else;
-do not make it public without a new decision).
+(**private** while it is built; source and release go public once the aircraft is finished, and there is no
+hand-off: nacelle-sim, 2026-11-04. Do not make it public before then without a new decision).
+**Platforms:** Linux first (nacelle-sim's Fedora); Windows later, once a tester is found (nacelle-sim, 2026-11-04).
 
 **Current phase (since 2026-10-08): factory build (phases 2–3 of `docs/00`).** Phase 1 (docs and
 planning) is closed: nacelle-sim accepted the licensing audit (`docs/10`) and the factory plan (`docs/60`) on
 2026-10-08. The factory lives in `tools/fxpc/` and is run with `./fxpc` (see "Factory" below).
 Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.
-**Display order (nacelle-sim, 2026-10-20):** PFD (done) → EWD (done 2026-10-22, with the ECAM core:
-flight phases, T.O/LDG memos) → SD (frame, permanent data, page selection, the Trent ENG page and the
-APU page done 2026-10-23, the SD seen working in run 11; the other pages next) → ND → F/O → 7-segment (FCU,
-clock, RTPI, BAT, ISIS, RMPs) → OIS → EFB; MFDs wait for the FMS. All on the pinned upstream. Whether
-newer upstream "streams" convert is tested at M7.
+**Work order (nacelle-sim, 2026-11-04; replaces the display order of 2026-10-20):** PFD (done) → EWD (done
+2026-10-22, with the ECAM core: flight phases, T.O/LDG memos) → SD (frame, permanent data, page selection,
+the Trent ENG page and the APU page done 2026-10-23, seen working in run 11; ELEC AC on a branch) → ND → F/O →
+7-segment (FCU, clock, RTPI, BAT, ISIS, RMPs) → **FMS → MFD → flight model** (our own .acf builder, FBW's C++
+control laws, fixes to FBW's Rust) → OIS → EFB. All on the pinned upstream. Whether newer upstream
+"streams" convert is tested at M7.
 **Sim testing:** nacelle-sim tests in X-Plane only when the static readiness gate (`docs/60` §10, checked by
 `./fxpc check`) passes. Claude owns that gate and says when it is green. Since 2026-10-11 Claude may
 also run X-Plane itself (`./fxpc shot`, below) and verifies visual fixes with its own screenshots
@@ -52,6 +54,13 @@ display testing.** nacelle-sim also reviews displays on the bench and leaves cli
   converts only PORTABLE files. Still commit **no** upstream code or assets, and no factory output
   (`out/` is CC BY-NC material). Read the license texts; never rely on memory or summaries. Anything unclear becomes a question for FBW, never a guess. Claude is
   not a lawyer.
+- **Vihaan's port is a reference, never a source** (nacelle-sim, 2026-11-04). Vihaan2012-cmyk's "A380 for
+  X-Plane 12" (a second FBW A380X conversion, v1.0.4, Windows-only, FBW's instruments in Chromium) is
+  cloned at `Other-A380-Conversion/` (gitignored). Read its code and docs for approaches, values and
+  X-Plane findings, and cite them by path:line. **Never copy or translate its code**: FXPC writes its
+  own, so the work stays ours. FBW's code still comes only from our upstream, never from their edited
+  copy. Some paths are closed (Asobo-derived shims, similarity material): `docs/10` §7,
+  PROTOCOL rule 16. Comparison and per-item notes: `docs/70`.
 
 ## Orchestration (Claude + agy)
 
@@ -62,6 +71,8 @@ display testing.** nacelle-sim also reviews displays on the bench and leaves cli
   whole repositories into context: delegate the sweep, then spot-check.
 - The loop lives in `orchestration/`: `PROTOCOL.md` (rules for agy, invocation, safety check),
   `LEDGER.md`, `tasks/`, `reports/`, `reviews/`. Only accepted findings flow into `docs/`.
+- **No brigade** (nacelle-sim, 2026-11-04: it cost too many tokens). Claude does the work itself; agy
+  does the bulk reading.
 
 ## Docs
 
@@ -77,6 +88,7 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 | `docs/40-xplane-12.4-sdk.md` | Draft 1 (briefs 004, 006) |
 | `docs/50-tooling-survey.md` | Draft 1 (briefs 003a–c) |
 | `docs/60-factory-plan.md` | Draft 1 |
+| `docs/70-other-conversion.md` | Vihaan's port compared with FXPC; reference notes per work item (briefs 018a–d) |
 | `docs/sources.md` | Every external repo and doc: URL, SHA or version, license |
 | `docs/archive/` | Pre-revamp docs. Their plans are superseded; their [measured] facts still hold (see its README) |
 
@@ -98,7 +110,8 @@ Tag every claim **[measured]** (seen in real files or output, with path:line or 
 ## Environment
 
 - Fedora Linux 44 (KDE Plasma). nacelle-sim's shell is **fish 4.6.0**; Claude's Bash tool runs **bash**.
-- X-Plane **12.4.4-b4** (beta, installed 2026-10-06) at `/mnt/data/X-Plane 12/`. `Log.txt` is written
+- X-Plane **12.4.4-r1** (release; nacelle-sim updated 2026-10-30 from the betas b4/b5; the binary's version string
+  says `12.4.4-r1`) at `/mnt/data/X-Plane 12/`. `Log.txt` is written
   at launch, so it can lag the installed version.
 - agy **1.4.3** at `~/.local/bin/agy` (updated itself from 1.3.5 on 2026-10-20). Its version can change between sessions, so check
   `agy --version`. `agy models` lists the models. **Every run passes `--model gemini-3.8-flash-high`
@@ -168,7 +181,8 @@ fxpc/
                    mapping.toml (glue), systems.toml (A:var → dataref mapping for the systems bridge)
   blender/         empty; whether it is needed is decided in docs/50–60
   out/             build output (ignored)
-ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, xplane-sdk/, fxpc-context/ (stale copy), orchestration/logs/
+ignored: fbw-aircraft/, upstream (symlink), helpful-repos/, xplane-sdk/, Other-A380-Conversion/ (Vihaan's port, reference
+only), fxpc-context/ (stale copy), orchestration/logs/
 ```
 
 ## Factory

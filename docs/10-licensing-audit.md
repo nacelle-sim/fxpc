@@ -1,7 +1,8 @@
 # 10 — Licensing audit
 
 Status: **accepted by nacelle-sim 2026-10-08** (draft 1 of 2026-10-07); **REIMPLEMENT amended by
-nacelle-sim 2026-10-20** (§2). Encoded as rules in `overlays/classes.toml`. Built from accepted briefs 001, 002 and 005 (`orchestration/reports/`),
+nacelle-sim 2026-10-20** (§2); **§7 (Vihaan's port, reference only) added by nacelle-sim's decision
+2026-11-04**. Encoded as rules in `overlays/classes.toml`. Built from accepted briefs 001, 002 and 005 (`orchestration/reports/`),
 FBW's one reply, and the conservative defaults recorded in `docs/sources.md`. Brief 005 covers
 the A32NX flight management code used by the A380X.
 
@@ -133,3 +134,30 @@ until better information arrives.
 9. **Found by the classifier:** every file that uses the Microsoft-copyright Arinc classes (row 10) also
    imports msfs-sdk (39 files, all already REIMPLEMENT) [measured]; only 11 PORTABLE files import a row
    10–11 module directly (`out/work/classes.md`). Row 10 therefore costs nothing beyond row 13.
+
+## 7. Vihaan2012-cmyk's port ("A380 for X-Plane 12"): a reference only
+
+Decided by nacelle-sim on 2026-11-04. The repo is recorded in `docs/sources.md`; the survey and comparison
+are in `docs/70`.
+
+**What it is.** A second conversion of FBW's A380X to X-Plane 12, released as v1.0.0–v1.0.4 from
+2026-10-29, cloned at `Other-A380-Conversion/` (HEAD `98d4279`). Its code is GPLv3
+(`Other-A380-Conversion/LICENSE:1-2`); its converted models are CC BY-NC 4.0 and ship only in its releases
+(`Other-A380-Conversion/README.md`, "License") [measured]. Vihaan said publicly that others may use the
+work (`docs/sources.md`, Communications).
+
+**The rule.** GPLv3 would let FXPC reuse that code. nacelle-sim nonetheless decided that FXPC makes the work
+**its own**, so that nobody gets upset: the port is read, never copied.
+
+| Class for FXPC | What | Rule |
+|---|---|---|
+| **REFERENCE** | Everything in the tree not listed below: their plugin, crates, converter, tools and docs | May be read for approach, values and measured X-Plane findings, cited by path:line (`docs/70`). **Never copied or translated**: FXPC's code is written fresh, in its own structure. Before a commit in an area where their code was read, a similarity check compares our new files with their tree (`docs/70` §4). Ideas taken are credited in `CREDITS.md`. |
+| **CLOSED** (never opened) | `src/js/` (their MSFS page environment: their own plan says it was written while reading Asobo's fs-base-ui scripts and is "Not clean", `Other-A380-Conversion/docs/superpowers/plans/2026-10-26-licence-clean-js-displays.md:13`); `src/radios.rs` (cites Asobo's `Avionics.js`, `src/radios.rs:15`); `tools/reference/` (an MSFS host emulation); `msfs/` (modules built for MSFS); `xp-ui/lib/gate_all.json` and `xp-ui/tools/gate-*` (similarity material against Microsoft's and Asobo's code); any file or function whose comments cite fs-base-ui or Microsoft SDK internals (e.g. near `src/lib.rs:1203`) | Same standing as `helpful-repos/msfs-avionics-mirror` (rows 10–12, 22): Microsoft and Asobo material stays closed. |
+| **NOT USED** | `fbw/` (their edited copy of FBW's tree); `xp-ui/` and their Chromium display route (FBW's row-13 instruments on a library that "implements the programming interface FlyByWire's instruments use", `distribution/THIRD_PARTY_NOTICES.txt` §2; row 13 stays REIMPLEMENT); `html_ui/`; FBW's display fonts they ship (rows 18–19); SASL (1-sim, closed, no redistribution); FTSiM+'s sounds (until FTSiM+ answers nacelle-sim); liveries and loading screens (permission given to Vihaan only); any release bundle built on xp-kit (their root `THIRD_PARTY_NOTICES.txt` §2: it "reproduces parts of" Microsoft's framework) | FBW's code comes only from our pinned upstream. |
+| **LOCAL COMPARISON ONLY** | Their v1.0.4 release assets (converted models and textures, CC BY-NC 4.0) | Downloaded into gitignored `helpful-repos/vihaan-release-1.0.4/` as untrusted data (extracted only, nothing run). Measured against our factory output; never shipped, committed or copied into `out/`. |
+
+FXPC builds its own versions of the four things the port does that FXPC lacks: the flight model and
+`.acf` builder, the hosting of FBW's C++ control laws, fixes for the FBW Rust bugs their patches point to,
+and an FMS. FBW's PORTABLE files are converted from our upstream (rows 5, 7, 8, 16). REIMPLEMENT parts are
+rebuilt from the FCOM and FBW's values (§2), cross-checked QTR → KAL → BRIEF, with the FCOM winning on a
+conflict.
