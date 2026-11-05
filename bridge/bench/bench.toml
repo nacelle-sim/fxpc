@@ -197,6 +197,62 @@ max = 200.0
 step = 1.0
 
 [[sim]]
+label = "BAT selector (0 ESS, 1 APU, 2 OFF, 3 BAT 1, 4 BAT 2; the glue's L:var)"
+refs = ["fxpc/lvar/A380X_OVHD_ELEC_BAT_SELECTOR_KNOB"]
+min = 0.0
+max = 4.0
+step = 1.0
+
+[[sim]]
+label = "ANN LT switch (0 TEST, 1 BRT, 2 DIM; the glue's L:var)"
+refs = ["fxpc/lvar/A32NX_OVHD_INTLT_ANN"]
+min = 0.0
+max = 2.0
+step = 1.0
+
+[[sim]]
+label = "captain EFIS CP: baro unit (0 hPa, 1 inHg; the glue's L:var)"
+refs = ["fxpc/lvar/A32NX_FCU_EFIS_L_BARO_IS_INHG"]
+min = 0.0
+max = 1.0
+step = 1.0
+
+[[sim]]
+label = "captain EFIS CP: navaid 1 (0 off, 1 ADF, 2 VOR; the glue's L:var)"
+refs = ["fxpc/lvar/A32NX_FCU_EFIS_L_NAVAID_1_MODE"]
+min = 0.0
+max = 2.0
+step = 1.0
+
+[[sim]]
+label = "captain EFIS CP: navaid 2 (0 off, 1 ADF, 2 VOR; the glue's L:var)"
+refs = ["fxpc/lvar/A32NX_FCU_EFIS_L_NAVAID_2_MODE"]
+min = 0.0
+max = 2.0
+step = 1.0
+
+[[sim]]
+label = "F/O EFIS CP: baro unit (0 hPa, 1 inHg; the glue's L:var)"
+refs = ["fxpc/lvar/A32NX_FCU_EFIS_R_BARO_IS_INHG"]
+min = 0.0
+max = 1.0
+step = 1.0
+
+[[sim]]
+label = "F/O EFIS CP: navaid 1 (0 off, 1 ADF, 2 VOR; the glue's L:var)"
+refs = ["fxpc/lvar/A32NX_FCU_EFIS_R_NAVAID_1_MODE"]
+min = 0.0
+max = 2.0
+step = 1.0
+
+[[sim]]
+label = "F/O EFIS CP: navaid 2 (0 off, 1 ADF, 2 VOR; the glue's L:var)"
+refs = ["fxpc/lvar/A32NX_FCU_EFIS_R_NAVAID_2_MODE"]
+min = 0.0
+max = 2.0
+step = 1.0
+
+[[sim]]
 label = "Igniters sparking"
 refs = ["sim/cockpit2/engine/indicators/igniter_sparking"]
 min = 0.0
@@ -327,6 +383,43 @@ x = -267.7
 y = -588.2
 sx = 0.612
 sy = 0.612
+
+[display.bat]
+watch = [
+    "A32NX_ELEC_DC_2_BUS_IS_POWERED",
+    "A32NX_ELEC_BAT_1_POTENTIAL",
+    "A32NX_ELEC_BAT_2_POTENTIAL",
+    "A32NX_ELEC_BAT_3_POTENTIAL",
+    "A32NX_ELEC_BAT_4_POTENTIAL",
+]
+
+# The BAT panel's voltage indication (DSC-24-20-30, p1773 at 400 dpi, the lower figure): its window is not the
+# quad's shape (2.7:1 against 3.52:1), so one scale puts the figure's 48 px tall digits (rows 2736-2783) on
+# ours and its V on ours; the window's lower edge then lies at the visible half's (bridge/src/bat.rs).
+[[display.bat.reference]]
+file = "p1773hi-1773.png"
+x = -691.58
+y = -4690.9
+sx = 1.7278
+sy = 1.7278
+
+[display.fcu]
+watch = [
+    "A32NX_ELEC_108PH_BUS_IS_POWERED",
+    "A32NX_ELEC_DC_2_BUS_IS_POWERED",
+    "A32NX_FCU_LEFT_EIS_BARO_HPA",
+    "A32NX_FCU_RIGHT_EIS_BARO_HPA",
+]
+
+# The EFIS CP figure (DSC-31-20-50, p2538 at 400 dpi): its baro LCD (230 x 141 px) on the captain's baro window,
+# aligned on the top and right edges (our quad is wider than the figure's LCD, 1.94 against 1.63, so left-anchored
+# QNH sits 39 px right of ours). Bench state: c_hpa=1013, c_preset=1013. The digits agree within 3 px.
+[[display.fcu.reference]]
+file = "p2538hi-2538.png"
+x = 264.9
+y = -1080.5
+sx = 0.8793
+sy = 0.8793
 
 [display.ewd]
 watch = [

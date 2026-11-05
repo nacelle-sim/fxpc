@@ -410,3 +410,81 @@ name = "sd_sys_elec_ac"
 display = "sd"
 args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--run", "5",
         "--sim", "fxpc/lvar/A32NX_ECAM_SD_CURRENT_PAGE_INDEX=6", "--run", "2"]
+# ---- BAT voltage display (bridge/src/bat.rs, cds/seg.rs), manual inputs (defaults: BAT 1 at 28.2 V) -----
+# Manual frames draw at 20 s, after the first refresh cycles: every digit holds its value.
+[[golden]]
+name = "bat_default"
+display = "bat"
+args = []
+
+[[golden]]
+name = "bat_off"
+display = "bat"
+args = ["--set", "selector=2"]
+
+[[golden]]
+name = "bat_test"
+display = "bat"
+args = ["--set", "ann=0"]
+
+# ---- BAT, FBW's systems: BAT 1 on ground power; the ANN LT test mid-refresh --------------------------------
+[[golden]]
+name = "bat_sys"
+display = "bat"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--run", "5",
+        "--sim", "fxpc/lvar/A380X_OVHD_ELEC_BAT_SELECTOR_KNOB=3", "--run", "3"]
+
+# The test is selected 120 ms into a refresh cycle and drawn 1 180 ms into it: the first two digits show the new 8,
+# the third still the old voltage (FBW's digit-by-digit refresh).
+[[golden]]
+name = "bat_digit_refresh"
+display = "bat"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on",
+        "--sim", "fxpc/lvar/A380X_OVHD_ELEC_BAT_SELECTOR_KNOB=3", "--run", "10.05",
+        "--sim", "fxpc/lvar/A32NX_OVHD_INTLT_ANN=0", "--run", "1.06"]
+
+# ---- FCU: EFIS CP windows (bridge/src/fcu/), manual inputs (defaults: both CPs powered, QNH 1 024 hPa) -------
+# Manual frames draw at 20 s, past the 4 s self-test. The AFS CP's windows stay empty (recipe 05b).
+[[golden]]
+name = "fcu_efis_default"
+display = "fcu"
+args = []
+
+# STD: the captain's with a preset (the p2539 figure's second state, Std with 1 024 above), the F/O's without.
+[[golden]]
+name = "fcu_efis_std"
+display = "fcu"
+args = ["--set", "c_std=1", "--set", "c_preset=1024", "--set", "f_std=1"]
+
+[[golden]]
+name = "fcu_efis_inhg"
+display = "fcu"
+args = ["--set", "c_inhg=1", "--set", "c_hpa=1013.25", "--set", "f_inhg=1", "--set", "f_hpa=1013.25", "--set", "f_preset=1024"]
+
+# The navaid selectors on: VOR 1 and ADF 2 on the captain's, ADF 1 and VOR 2 on the F/O's.
+[[golden]]
+name = "fcu_efis_navaids"
+display = "fcu"
+args = ["--set", "c_nav1=2", "--set", "c_nav2=1", "--set", "f_nav1=1", "--set", "f_nav2=2"]
+
+[[golden]]
+name = "fcu_efis_test"
+display = "fcu"
+args = ["--set", "ann=0", "--set", "f_std=1"]
+
+[[golden]]
+name = "fcu_efis_off"
+display = "fcu"
+args = ["--set", "c_power=0", "--set", "f_power=0"]
+
+# ---- FCU, FBW's systems: ground power on, drawn 10 s later (past the self-test); X-Plane's baro stand-in 1 013 -----
+[[golden]]
+name = "fcu_efis_sys"
+display = "fcu"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--run", "10"]
+
+# Mid self-test: both channels have been powered for less than 4 s, the windows are still dark.
+[[golden]]
+name = "fcu_efis_sys_self_test"
+display = "fcu"
+args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--run", "3"]

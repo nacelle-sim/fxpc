@@ -7,11 +7,15 @@ use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use crate::core::Core;
 use crate::pfd::Adr;
 
+mod bat;
 mod ewd;
+mod fcu;
 mod pfd;
 mod sd;
 
+pub use bat::{BatSource, BatUnit};
 pub use ewd::{EwdSource, EwdUnit};
+pub use fcu::{FcuSource, FcuUnit};
 pub use pfd::{PfdCapt, PfdSource};
 pub use sd::{SdSource, SdUnit};
 

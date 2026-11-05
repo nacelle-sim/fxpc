@@ -215,6 +215,16 @@ int main(int argc, char **argv) {
     sim("sim/cockpit2/electrical/GPU_generator_on", T_INT, 0);
     /* No SD page selected on the ECP: the glue's flight-file value (core.rs PARKED); 0 would be ENG. */
     sim("fxpc/lvar/A32NX_ECAM_SD_CURRENT_PAGE_INDEX", T_FLOAT, -1);
+    /* BAT selector at OFF and ANN LT at BRT, as core.rs PARKED; 0 would be ESS and TEST (the BAT display). */
+    sim("fxpc/lvar/A380X_OVHD_ELEC_BAT_SELECTOR_KNOB", T_FLOAT, 2);
+    sim("fxpc/lvar/A32NX_OVHD_INTLT_ANN", T_FLOAT, 1);
+    /* FCU windows: baro unit hPa, navaids off on both EFIS CPs, as core.rs PARKED. */
+    sim("fxpc/lvar/A32NX_FCU_EFIS_L_BARO_IS_INHG", T_FLOAT, 0);
+    sim("fxpc/lvar/A32NX_FCU_EFIS_R_BARO_IS_INHG", T_FLOAT, 0);
+    sim("fxpc/lvar/A32NX_FCU_EFIS_L_NAVAID_1_MODE", T_FLOAT, 0);
+    sim("fxpc/lvar/A32NX_FCU_EFIS_L_NAVAID_2_MODE", T_FLOAT, 0);
+    sim("fxpc/lvar/A32NX_FCU_EFIS_R_NAVAID_1_MODE", T_FLOAT, 0);
+    sim("fxpc/lvar/A32NX_FCU_EFIS_R_NAVAID_2_MODE", T_FLOAT, 0);
 
     void *h = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!h) { printf("HOST: dlopen failed: %s\n", dlerror()); return 1; }

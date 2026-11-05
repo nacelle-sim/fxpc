@@ -148,6 +148,18 @@ pub const PARKED: &[(&str, f64)] = &[
     ("sim/flightmodel2/engines/thrust_reverser_deploy_ratio", 0.0),
     ("sim/cockpit2/ice/ice_inlet_heat_on_per_engine", 0.0),
     ("sim/cockpit2/ice/ice_surface_hot_bleed_air_on", 0.0),
+    // BAT voltage display: the BAT selector at OFF and the ANN LT switch at BRT, as FBW's flight files start
+    // (`common/flt/apron.FLT:407, 370`); the glue's L:vars (bridge/src/displays/bat.rs).
+    ("fxpc/lvar/A380X_OVHD_ELEC_BAT_SELECTOR_KNOB", 2.0),
+    ("fxpc/lvar/A32NX_OVHD_INTLT_ANN", 1.0),
+    // FCU windows (bridge/src/displays/fcu.rs): baro unit hPa and both navaid selectors off on each EFIS CP,
+    // the glue's L:vars (0 is also what an unset L:var reads in MSFS).
+    ("fxpc/lvar/A32NX_FCU_EFIS_L_BARO_IS_INHG", 0.0),
+    ("fxpc/lvar/A32NX_FCU_EFIS_R_BARO_IS_INHG", 0.0),
+    ("fxpc/lvar/A32NX_FCU_EFIS_L_NAVAID_1_MODE", 0.0),
+    ("fxpc/lvar/A32NX_FCU_EFIS_L_NAVAID_2_MODE", 0.0),
+    ("fxpc/lvar/A32NX_FCU_EFIS_R_NAVAID_1_MODE", 0.0),
+    ("fxpc/lvar/A32NX_FCU_EFIS_R_NAVAID_2_MODE", 0.0),
     // ENG SD page: high-pressure spool, thrust, fuel flow, oil temperature and igniters of a cold engine.
     ("sim/flightmodel/engine/ENGN_N2_", 0.0),
     ("sim/flightmodel/engine/POINT_thrust", 0.0),

@@ -148,6 +148,18 @@ material = "SCREEN_DU_*"
 material = "SCREEN_OIT_*"
 [[screen]]
 material = "SCREEN_EFB"
+# BAT voltage display on the maintenance panel: drawn natively by the systems plugin (bridge/src/bat.rs). FBW's
+# render target is 256 x 128 and the quad shows its top half (UV v 0-0.5); the device is 512 x 291, square
+# pixels on the quad's 26.62 x 7.56 mm [measured]. The BAT [[override]] below stays for the gate.
+[[screen]]
+material = "BAT"
+device = "fxpc_bat"
+# FCU: AFS CP and EFIS CP windows, six quads on one primitive (node SCREEN_AUTOPILOT) with FBW's 2560 x 1280 render
+# target, UV 0-1 [measured: work/gates.md G11]; the device is 1280 x 640 (0.17 mm per px on the glass), each window
+# drawn inside its UV rectangle (bridge/src/fcu/). Only the EFIS CPs' windows so far. The FCU [[override]] below stays.
+[[screen]]
+material = "FCU"
+device = "fxpc_fcu"
 
 # Material overrides: applied before conversion. Display render targets (MSFS draws instruments into
 # them) are drawn as switched-off black screens until the display lane exists (docs/60 §4d).

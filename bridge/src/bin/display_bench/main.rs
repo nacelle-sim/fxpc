@@ -29,7 +29,9 @@ use serde::Deserialize;
 use systems::shared::arinc429::{Arinc429Word, SignStatus};
 use systems::simulation::StartState;
 
+mod bat;
 mod ewd;
+mod fcu;
 mod pfd;
 mod sd;
 
@@ -174,7 +176,8 @@ trait Screen {
 
 /// Every display on the bench, the first one shown by default.
 fn screens() -> Vec<Box<dyn Screen>> {
-    vec![Box::new(pfd::PfdScreen::default()), Box::new(ewd::EwdScreen::default()), Box::new(sd::SdScreen::default())]
+    vec![Box::new(pfd::PfdScreen::default()), Box::new(ewd::EwdScreen::default()), Box::new(sd::SdScreen::default()),
+         Box::new(bat::BatScreen::default()), Box::new(fcu::FcuScreen::default())]
 }
 
 // ---- systems run -----------------------------------------------------------------------------------

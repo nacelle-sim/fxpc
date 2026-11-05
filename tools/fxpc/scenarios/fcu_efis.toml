@@ -1,0 +1,28 @@
+# FCU: EFIS CP windows (docs/60 §4d, bridge/src/fcu/): ground power on DC ESS (108PH) and DC 2 starts both FCU
+# channels, which show nothing during their 4 s self-test and then draw the baro and ND data windows; the ANN LT
+# switch (the glue's L:var, so `sim`) goes to TEST and lights every segment and legend. The checks read FBW's
+# variables; what the display draws shows in the device's own call counts.
+name = "FCU: the EFIS CP windows draw after the self-test, then the ANN LT test lights every segment"
+start_state = "Apron"
+
+# Minimum counts for the device's own calls in this scenario (tools/fxpc/check.py, plugin-host), 10 % under a
+# run (9 080 polygons, 3 840 texts): the digits, 8.8.8.8 and the legends of both CPs once the self-test is over.
+[devices.fxpc_fcu]
+polygons = 8172
+texts = 3456
+
+[[step]]
+note = "ANN LT at BRT, ground power connected (the systems start stepping during this step)"
+sim = { "sim/cockpit2/electrical/GPU_generator_on" = 1, "fxpc/lvar/A32NX_OVHD_INTLT_ANN" = 1 }
+run_s = 1.0
+
+[[step]]
+note = "EXT PWR 1 pushed: DC 2 powered, the FCU channels self-test"
+set = { "A32NX_OVHD_ELEC_EXT_PWR_1_PB_IS_ON" = 1 }
+run_s = 8.0
+expect = { "A32NX_ELEC_DC_2_BUS_IS_POWERED" = 1, "A32NX_ELEC_108PH_BUS_IS_POWERED" = 1 }
+
+[[step]]
+note = "ANN LT switch to TEST: 8.8.8.8 and TEST in every cell"
+sim = { "fxpc/lvar/A32NX_OVHD_INTLT_ANN" = 0 }
+run_s = 5.0
