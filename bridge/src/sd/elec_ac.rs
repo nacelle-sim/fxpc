@@ -27,7 +27,7 @@
 //!
 //! FBW's inputs and what differs: the AC ESS box reads `AC_ESS_SHED` and the AC EMER box `AC` `_ESS`, because FBW's
 //! bus names are crossed (`shared/mod.rs:411-412`); the TRs read their own `ELEC_TR_n_POTENTIAL_NORMAL` where FBW
-//! takes the AC bus as a proxy (`TransformerRectifier.tsx:35-38`); FBW swaps the voltage and frequency checks on the
+//! takes the AC bus as a proxy (`TransformerRectifier.tsx:32, 41-54`); FBW swaps the voltage and frequency checks on the
 //! APU, EXT and STAT INV readouts (`ApuGenerator.tsx:58-63`, `ExternalPower.tsx`, `StaticInverter.tsx`), has no
 //! 10 s overload timer, shows EXT n on the ground whatever the unit does, and an engine generator's OFF only from
 //! its pushbutton (`EngineGenerator.tsx`; the FCOM figures show OFF on the ground with the engines stopped).

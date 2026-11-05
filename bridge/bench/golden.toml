@@ -358,11 +358,12 @@ args = ["--set", "page=1", "--set", "apu_gen_off=1", "--set", "apu_gen_conn=2", 
         "--set", "apu_fu_xx=1", "--set", "apu_fuel_lo=0", "--set", "apu_air=1"]
 
 # ---- SD, FBW's systems: APU MASTER SW ON selects the APU page; FBW's APU without fuel (stand-in tanks) ---
+# 13 s after APU MASTER SW ON: the intake flap's travel time is random, 6-12 s (air_intake_flap.rs:21-29).
 [[golden]]
 name = "sd_sys_apu"
 display = "sd"
 args = ["--systems", "--state", "Apron", "--action", "Ground power on", "--run", "5",
-        "--action", "APU MASTER SW ON", "--run", "10"]
+        "--action", "APU MASTER SW ON", "--run", "13"]
 
 # ---- SD ELEC AC page (FBW's electrical system), manual inputs (defaults: the p1776 figure) -------------------
 [[golden]]

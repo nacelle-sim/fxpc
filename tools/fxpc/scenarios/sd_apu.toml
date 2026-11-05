@@ -22,7 +22,7 @@ run_s = 4.0
 expect = { "A32NX_ELEC_DC_1_BUS_IS_POWERED" = 1, "FXPC_ECAM_SD_PAGE" = 5 }
 
 [[step]]
-note = "APU MASTER SW ON: APU page (1); the intake flap fully open"
+note = "APU MASTER SW ON: APU page (1); the intake flap fully open. 13 s: FBW draws the flap's travel time at random, 6-12 s (fbw-common/src/wasm/systems/systems/src/apu/air_intake_flap.rs:21-29), so 10 s left it at 83 % or 91 % in about 2 runs in 7"
 set = { "A32NX_OVHD_APU_MASTER_SW_PB_IS_ON" = 1 }
-run_s = 10.0
+run_s = 13.0
 expect = { "FXPC_ECAM_SD_PAGE" = 1, "A32NX_APU_FLAP_OPEN_PERCENTAGE" = 100 }
