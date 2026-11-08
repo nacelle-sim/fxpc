@@ -11,7 +11,9 @@ models, animations, systems, displays, flight model, sound. Repo: https://github
 hand-off: nacelle-sim, 2026-11-04. Do not make it public before then without a new decision).
 **Platforms:** Linux first (nacelle-sim's Fedora); Windows later, once a tester is found (nacelle-sim, 2026-11-04).
 
-**Current phase (since 2026-10-08): factory build (phases 2–3 of `docs/00`).** Phase 1 (docs and
+**Resting (nacelle-sim, 2026-11-08):** the project is paused and offered to Vihaan2012-cmyk's conversion, which is further along and has FBW's support.
+
+**Last phase (2026-10-08 to 2026-11-08): factory build (phases 2–3 of `docs/00`).** Phase 1 (docs and
 planning) is closed: nacelle-sim accepted the licensing audit (`docs/10`) and the factory plan (`docs/60`) on
 2026-10-08. The factory lives in `tools/fxpc/` and is run with `./fxpc` (see "Factory" below).
 Proving tests (`docs/60` §4) are run as the factory reaches them, not as a separate gate.

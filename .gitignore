@@ -27,3 +27,10 @@ xplane-log-runs/
 
 # Reference manuals (airline/Airbus documents): local reference only, never commit or quote at length
 fcom/
+
+# Generic local clutter
+*.pyc
+.venv/
+target/
+.DS_Store
+*.swp

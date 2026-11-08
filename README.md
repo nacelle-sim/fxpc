@@ -15,6 +15,12 @@
 
 ---
 
+> **Status (2026-11-08): resting.** FXPC is paused. Vihaan2012-cmyk's FBW A380X conversion for
+> X-Plane 12 is further along and has FlyByWire's support, so this repo is offered to that project
+> as-is: the factory, the systems bridge, the native displays (PFD, EWD, SD pages, BAT, FCU EFIS CP)
+> and the docs. Nothing upstream, no Airbus documents and no build output are in it; see
+> `.gitignore` and `docs/10`.
+
 ## What this is
 
 **FXPC** (F.B.W. X-Plane Conversion) takes [FlyByWire's](https://github.com/flybywiresim/aircraft)
